@@ -44,3 +44,11 @@ Domains can read authoritative data across these boundaries while preserving vie
 - [Development guide](docs/development.md) for setup, configuration and operator commands.
 
 To run locally with PostgreSQL available, use `bin/setup --skip-server` and then `bin/dev`. Run `bin/ci` for the repository checks. See [AGENTS.md](AGENTS.md) before making changes.
+
+## Copyright
+
+Copyright © 2026 Adam Belton. All rights reserved.
+
+Glutton's source code is publicly accessible for transparency and educational reference. No open-source licence is granted. Except as permitted by applicable law or GitHub's Terms of Service, reproduction, redistribution, modification or commercial use requires prior written permission.
+
+Third-party components and content remain subject to their respective licences and terms.

@@ -49,7 +49,7 @@ module Views
                 render ::Account::TasteProfile.new(profile: sample_profile)
               end
             end
-            frequently_asked_questions
+            render ::Identity::FrequentlyAskedQuestions.new
             section(class: "demo-entry", aria: { label: t("identity.entry.demo.get_started") }) do
               h2 { t("identity.entry.demo.get_started") }
               p { t("identity.entry.demo.invitation") }
@@ -104,20 +104,6 @@ module Views
           render RubyUI::Link.new(href: new_registration_path, class: "ui-link preview-register-desktop") { t("ui.register") }
           render RubyUI::Link.new(href: new_registration_path, variant: :ghost,
             class: "ui-action-button preview-register-mobile") { t("ui.register") }
-        end
-      end
-
-      def frequently_asked_questions
-        section(class: "marketing-faq", aria: { labelledby: "faq-heading" }) do
-          h2(id: "faq-heading") { t("identity.entry.faq.title") }
-          t("identity.entry.faq.questions").each do |question|
-            details do
-              summary { question.fetch(:question) }
-              div(class: "marketing-faq-answer") do
-                question.fetch(:answer).each { |paragraph| p { paragraph } }
-              end
-            end
-          end
         end
       end
 

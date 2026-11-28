@@ -19,34 +19,36 @@ module Shared
 
       render Document.new(title: @title) do
         a(href: "#main-content", class: "skip-link") { t("ui.skip") }
-        header(class: "ui-header", data: header_data) do
-          div(class: "ui-width ui-header-inner") do
-            a(href: wordmark_path, class: "wordmark", aria: { label: t("ui.wordmark") }) { t("ui.wordmark") }
-            if user.present?
-              primary_navigation(user, recommendations_unlocked:, community_access:)
-              mobile_navigation(user, recommendations_unlocked:, community_access:)
-            end
-            if user.present? && user.can_view_account?
-              div(class: "ui-header-tools") do
-                render Community::NotificationBell.new(viewer: user)
+        div(class: "ui-page-header") do
+          header(class: "ui-header", data: header_data) do
+            div(class: "ui-width ui-header-inner") do
+              a(href: wordmark_path, class: "wordmark", aria: { label: t("ui.wordmark") }) { t("ui.wordmark") }
+              if user.present?
+                primary_navigation(user, recommendations_unlocked:, community_access:)
+                mobile_navigation(user, recommendations_unlocked:, community_access:)
+              end
+              if user.present? && user.can_view_account?
+                div(class: "ui-header-tools") do
+                  render Community::NotificationBell.new(viewer: user)
+                  render ThemeToggle.new
+                end
+              else
                 render ThemeToggle.new
               end
-            else
-              render ThemeToggle.new
-            end
-            if user.nil? || user.can_register?
-              div(class: [ "ui-auth-links", ("ui-auth-links-desktop" unless @header_entry_on_mobile) ]) do
-                render Identity::AccountEntryControls.new(guest_entry: user.nil?)
-                render Identity::DiscardGuestConfirmationDialog.new if user&.can_register?
+              if user.nil? || user.can_register?
+                div(class: [ "ui-auth-links", ("ui-auth-links-desktop" unless @header_entry_on_mobile) ]) do
+                  render Identity::AccountEntryControls.new(guest_entry: user.nil?)
+                  render Identity::DiscardGuestConfirmationDialog.new if user&.can_register?
+                end
               end
             end
           end
-        end
-        if user&.can_register?
-          render HeaderBanner.new(message: t("identity.entry.guest_banner"), link_label: t("identity.entry.save_progress"),
-            link_path: new_registration_path, class_name: "guest-banner", aria: { label: t("identity.entry.guest_banner_label") })
-        elsif community_access && community_page? && Community::Membership::Access.suspended?(user:)
-          render Community::SuspensionNotice.new(in_header: true)
+          if user&.can_register?
+            render HeaderBanner.new(message: t("identity.entry.guest_banner"), link_label: t("identity.entry.save_progress"),
+              link_path: new_registration_path, class_name: "guest-banner", aria: { label: t("identity.entry.guest_banner_label") })
+          elsif community_access && community_page? && Community::Membership::Access.suspended?(user:)
+            render Community::SuspensionNotice.new(in_header: true)
+          end
         end
         div(class: "ui-notifications") do
           render Toast.new(message: flash[:notice]) if flash[:notice].present?
@@ -58,6 +60,7 @@ module Shared
         div(class: "ui-width ui-content") do
           yield user.present? && mobile_navigation_title == @title
         end
+        render Footer.new
       end
     end
 

@@ -215,17 +215,53 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_select ".demo-entry form[action=?]", guest_session_path
     assert_select ".demo-entry a[href=?]", new_registration_path
     assert_select ".demo-entry a[href=?]", new_session_path, count: 0
-    assert_equal [ "Who makes Glutton?", "Is Glutton free?", "Why should I write notes about films?",
-      "How does Glutton recommend films?", "Are my ratings and notes private?",
-      "Can I change my ratings and notes?", "How can I help make Glutton better?" ], document.css(".marketing-faq summary").map(&:text)
+    questions = I18n.t("identity.entry.faq.questions")
+    assert_equal questions.pluck(:question), document.css(".marketing-faq summary").map(&:text)
     assert_select ".marketing-faq details:not([open]) > summary", count: 7
     assert_equal "marketing-faq", document.at_css(".demo-entry").previous_element["class"]
     document.css(".marketing-feature").each do |section|
       assert_equal "marketing-preview", section.element_children.last["class"]
     end
-    assert_includes document.at_css(".marketing-faq").text, "update your rating and notes in Library"
     assert_no_match(/\bwe(?:'re|'ve|'ll)?\b|\bre-review\b|trying to|hoping to|I want to/i, document.at_css("main").text)
     assert_no_match(/translation missing/i, response.body)
+  end
+
+  test "public information and policies are linked from the shared footer" do
+    get root_path
+    landing_faq = Nokogiri::HTML(response.body).at_css(".marketing-faq").text
+    assert_select "body > footer nav" do
+      assert_select "a[href=?]", about_path, text: I18n.t("identity.about.title")
+      assert_select "a[href=?]", about_path(anchor: "contact"), text: I18n.t("identity.about.contact.title")
+      assert_select "a[href=?]", terms_of_service_path
+      assert_select "a[href=?]", privacy_notice_path
+      assert_select "a[href=?]", community_code_of_conduct_path
+    end
+    assert_select "body > footer p", text: I18n.t("ui.footer.copyright", year: Date.current.year)
+
+    [ terms_of_service_path, privacy_notice_path, community_code_of_conduct_path ].each do |path|
+      get path
+      assert_response :success
+      assert_select "body > footer a[href=?]", about_path
+    end
+
+    get about_path
+    assert_response :success
+    assert_select "main h1", I18n.t("identity.about.title")
+    assert_select "main h2", text: I18n.t("identity.about.recommendations.title")
+    assert_select "main h3", text: I18n.t("identity.about.community.curations.title")
+    assert_select "main h3", text: I18n.t("identity.about.community.debriefs.title")
+    assert_equal landing_faq, Nokogiri::HTML(response.body).at_css(".marketing-faq").text
+    email = I18n.t("identity.about.contact.email")
+    assert_select "#contact a[href=?]", "mailto:#{email}", text: email
+    assert_equal 0, Identity::User.count
+
+    user = registered_user
+    get new_session_path
+    assert_select "body > footer a[href=?]", about_path
+    login(user)
+    get library_path
+    assert_response :success
+    assert_select "body > footer a[href=?]", about_path
   end
 
   test "missing catalogue preserves the profile and entry with clear film fallbacks" do
