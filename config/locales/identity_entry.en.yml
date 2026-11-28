@@ -46,44 +46,28 @@ en:
       faq:
         title: Frequently asked questions
         questions:
-          - question: "Who makes Glutton?"
+          - question: "How do I journal about a film I’ve just watched?"
             answer:
-              - "I'm Adam. I'm a Canadian living in the UK, a Liverpool FC supporter, a horror junkie, and the solo developer behind Glutton."
-              - "Horror is deeply subjective. You can love a terrible film and hate a critically acclaimed masterpiece. I'm building something that understands my personal taste, helps me discover more of the horror I crave, and becomes part of my ritual of consuming it."
-          - question: "Is Glutton free?"
+              - "In Library, search for the film and choose Mark watched. Find it under Watched and open its rating. Choose how much you enjoyed it, write your notes in Journal, then select Save."
+          - question: "What should I put in my notes?"
             answer:
-              - "Yes. Glutton is completely free to use, with no ads."
-              - "Right now, I'm more interested in building something people love than making money from it."
-              - "Eventually, I'll need to figure out how to make Glutton financially sustainable, but I haven't decided what that looks like yet."
-          - question: "Why should I write notes about films?"
+              - "Start with one thing you’d tell a friend on the way home. “I kept watching the dark doorway behind her” tells Glutton what held your attention. A line about when you lost interest can be just as helpful."
+              - "Notes are optional. You can save a rating on its own and come back when you have something to add."
+          - question: "When will I get recommendations?"
             answer:
-              - "Because sometimes a rating just isn't enough."
-              - "Maybe a film genuinely frightened you. Maybe its atmosphere stuck with you for days. Or maybe everyone else loved it, but something about it just didn't work for you."
-              - "Your notes give those experiences somewhere to live. They're a personal record you can revisit, and they help Glutton understand your taste. Longer term, they could even help improve recommendations for other horror fans."
-              - "You don't need to write reviews. A few words about what stayed with you are enough."
-          - question: "How does Glutton recommend films?"
+              - "Rate five films. Once Glutton has assessed those ratings, it can suggest your first film. Keep adding notes as you watch. The details you record help Glutton pick out what you enjoyed, even in a film you gave a low rating overall."
+          - question: "Where can I reread or change my notes?"
             answer:
-              - "Glutton looks at the qualities that shape each film's experience and identifies patterns in how you respond to them."
-              - "Your ratings provide the starting point. Your notes help explain why particular things worked for you, or why they didn't."
-              - "That means Glutton can find connections between films that genres, popularity and conventional ratings might miss."
-              - "Rate five films to get started with recommendations. Glutton assesses those ratings before recommendations become available."
-          - question: "Are my ratings and notes private?"
+              - "Find the film under Watched in Library. Open its rating and select Journal to read your notes. If a rewatch changed how you feel, edit your notes or rating and select Save."
+          - question: "Who can read my journal?"
             answer:
-              - "Yes. Your ratings and notes are personal to you. They aren't published or shared with other Glutton users."
-              - "Glutton uses your notes to understand your taste and improve your recommendations, including processing them through AI partners."
-              - "The core experience is personal and private. You should be able to explore your relationship with horror without feeling like you're writing for an audience."
-          - question: "Can I change my ratings and notes?"
+              - "Your ratings, notes and Glutton Profile are private. Glutton processes notes with AI partners to understand your taste and personalise your recommendations. Other members see only what you choose to share in Community."
+          - question: "Where can I talk about a film or ask for suggestions?"
             answer:
-              - "Absolutely. And you should."
-              - "Your taste changes over time, and so can your experience of a film. Something that didn't work for you the first time might become a favourite, or a film you once loved might lose some of its appeal."
-              - "If a rewatch changes how you feel, update your rating and notes in Library. Your Glutton Profile will evolve alongside your taste."
-          - question: "How can I help make Glutton better?"
+              - "Register and set up your Community profile to join the conversation. Mark a film as Watched to see its Film Debrief if one has been started. To find more films with a particular feel, browse Community Curations or start one of your own and invite members to nominate films."
+          - question: "Is Glutton free, and do I need an account?"
             answer:
-              - "By sharing your experiences."
-              - "Today, Glutton uses your ratings and notes to understand which known qualities of a film matter to you. But there's much more to horror than what's easy to categorise."
-              - "The particular kind of dread a film creates, the way its atmosphere gets under your skin, or why an ending stays with you long after the credits. These are the kinds of experiential qualities I'm building Glutton to understand."
-              - "I'm developing richer ways to identify those qualities across films. As Glutton builds a deeper understanding of the experiences different films offer, it becomes better at recognising patterns and connecting people with exactly the kind of horror they're looking for."
-              - "By contributing your experiences, you can help shape that future and make Glutton better for everyone."
+              - "Glutton is free to use today, with no ads. You can start your journal as a guest. To keep what you’ve saved, register and confirm your email before your 24-hour guest session expires."
       demo:
         description:
           - Every horror fan has their own taste. The films that get under your skin, the moments that stay with you, and the things everyone else seems to love that just don't work for you.

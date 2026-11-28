@@ -60,7 +60,8 @@ class CommunityCodeOfConductTest < ActionDispatch::IntegrationTest
     get community_path
     assert_response :success
     assert_select "h2", text: I18n.t("community.conduct.title"), count: 0
-    assert_select "a[href=?]", community_code_of_conduct_path, count: 0
+    assert_select "main a[href=?]", community_code_of_conduct_path, count: 0
+    assert_select "footer a[href=?]", community_code_of_conduct_path
   end
 
   test "direct profile writes require current acceptance" do

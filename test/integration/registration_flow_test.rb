@@ -24,8 +24,7 @@ class RegistrationFlowTest < ActionDispatch::IntegrationTest
     Rails.application.routes.draw do
       get "community", to: "community/board#show", as: :community
       resources :notifications, only: :index, controller: "community/notifications"
-      get "privacy", to: "privacy_notices#show", as: :privacy_notice
-      get "terms", to: "terms_of_service#show", as: :terms_of_service
+      draw :public_information
       root "landing#show"
       get "admin", to: "admin#show", as: :admin
       get "account/settings", to: "account_settings#show", as: :account_settings

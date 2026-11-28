@@ -5,9 +5,7 @@ Rails.application.routes.draw do
   # Can be used by load balancers and uptime monitors to verify that the app is live.
   get "up" => "rails/health#show", as: :rails_health_check
 
-  get "privacy", to: "privacy_notices#show", as: :privacy_notice
-  get "terms", to: "terms_of_service#show", as: :terms_of_service
-  get "community/code-of-conduct", to: "community/code_of_conduct#show", as: :community_code_of_conduct
+  draw :public_information
   get "community", to: "community/board#show", as: :community
   post "community/code-of-conduct/acceptance", to: "community/code_of_conduct#accept", as: :community_code_of_conduct_acceptance
   resources :notifications, only: :index, controller: "community/notifications" do

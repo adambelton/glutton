@@ -22,6 +22,7 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
       assert_select "a", text: /\A(?:Admin|Registry|Identity)\z/, count: 0
     end
     assert_select "header.ui-header, .ui-card", count: 0
+    assert_select "body.admin-page > footer", count: 0
     assert_select ".admin-sidebar > a.admin-wordmark:first-child[href=?]", library_path
     assert_equal [ "/admin/users", "/admin/films", "/admin/qualities", "/admin/quality-categories" ],
       [ admin_users_path, admin_films_path, admin_qualities_path, admin_quality_categories_path ]

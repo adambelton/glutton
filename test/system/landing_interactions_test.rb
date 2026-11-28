@@ -94,19 +94,20 @@ class LandingInteractionsTest < ApplicationSystemTestCase
     visit root_path
     within ".marketing-faq" do
       assert_selector "details:not([open])", count: 7
-      question = find("summary", text: "Who makes Glutton?")
-      assert_no_text "I'm Adam."
+      first, second = I18n.t("identity.entry.faq.questions").first(2)
+      question = find("summary", text: first.fetch(:question))
+      assert_no_text first.fetch(:answer).first
       question.send_keys(:enter)
       assert_selector "details[open]", count: 1
-      assert_text "I'm Adam."
+      assert_text first.fetch(:answer).first
       assert_equal question, page.evaluate_script("document.activeElement")
       question.send_keys(:space)
       assert_no_selector "details[open]"
-      assert_no_text "I'm Adam."
+      assert_no_text first.fetch(:answer).first
       question.send_keys(:tab)
-      assert_equal find("summary", text: "Is Glutton free?"), page.evaluate_script("document.activeElement")
-      find("summary", text: "Is Glutton free?").send_keys(:space)
-      assert_text "Glutton is completely free to use, with no ads."
+      assert_equal find("summary", text: second.fetch(:question)), page.evaluate_script("document.activeElement")
+      find("summary", text: second.fetch(:question)).send_keys(:space)
+      assert_text second.fetch(:answer).first
     end
   end
 

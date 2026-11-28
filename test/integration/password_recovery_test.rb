@@ -157,8 +157,7 @@ class PasswordRecoveryTest < ActionDispatch::IntegrationTest
   test "unrelated guest and its pending registration survive reset without merging" do
     Rails.application.routes.draw do
       get "community", to: "community/board#show", as: :community
-      get "privacy", to: "privacy_notices#show", as: :privacy_notice
-      get "terms", to: "terms_of_service#show", as: :terms_of_service
+      draw :public_information
       root "ratings#new"
       resource :library, only: :show, controller: :library
       resource :recommendation, only: :show, controller: :recommendations
