@@ -129,7 +129,7 @@ Bulk seed and ordinary missing-film imports will share canonical enrichment/init
   - [ ] Verify HTTPS, secure cookies and client-IP attribution at the production ingress. Keep the web tier to one process and one instance while limits use local memory. Verify shared counters before running more than one web process or instance.
   - [x] Agree the public-launch request limits for Community posting, replies and report intake.
   - [ ] Verify Community request throttling and draft retention after deployment.
-- [ ] Add a `SECURITY.md` with a private vulnerability reporting mechanism.
+- [x] Add a `SECURITY.md` with a private vulnerability reporting mechanism.
 - [ ] Review third-party content and metadata redistribution restrictions.
 
 ## Working-record lifecycle
