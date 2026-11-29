@@ -26,6 +26,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     evaluation = result.fetch(:film_quality_eval).reload
     assert_equal assessment_result, evaluation.output
     assert_equal "1", evaluation.output.dig("question_policy", "version")
+    assert_equal client.requests.first.dig(:state, "evidence_policy"), evaluation.output.dig("question_policy", "evidence_policy")
     assert_equal film, evaluation.film
     assert_equal [ evaluation.id ], film.film_qualities.distinct.pluck(:film_quality_eval_id)
     assert_equal client.requests.map { |request| request.fetch(:questions).deep_stringify_keys }, evaluation.input.map { |call| call.dig("request", "questions") }
@@ -35,7 +36,9 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     assert_equal [ "selected", "selected", "below_threshold" ], evaluation.output.fetch("selection_decisions").sort_by { |decision| decision.fetch("quality_id") }.map { |decision| decision.fetch("reason") }
     assert_equal 100, assessment_result.fetch("input_tokens")
     assert_equal [ "quality-support" ], client.requests.map { |request| request.fetch(:phase) }
-    assert_equal overview, client.requests.first.dig(:state, "tmdb_overview")
+    assert_equal film.title, client.requests.first.dig(:state, "film_title")
+    assert_not client.requests.first.fetch(:state).key?("tmdb_overview")
+    assert_equal overview, assessment_result.dig("source", "tmdb_metadata", "details", "overview")
     assert_equal film.wikipedia_context.fetch("source_paragraphs"), client.requests.first.dig(:state, "source_paragraphs")
     assert_not client.requests.first.fetch(:state).key?("categories")
     assert_equal "Do the supplied film evidence support First in this film?", client.requests.first.dig(:questions, "quality_#{first.id}", "instructions")
@@ -64,7 +67,11 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
   end
 
   test "missing unready empty vocabulary and incomplete definitions fail before provider calls" do
-    unready = Registry::Film.create!(title: "No source")
+    unready = Registry::Film.new(tmdb_id: 800002)
+    unready.import_with_available_sources!(
+      tmdb_data: { title: "TMDB-only film", release_date: nil, tmdb_metadata: { "details" => { "overview" => "A house is haunted by an evil spirit." } } },
+      wikidata_id: nil, wikipedia_context: {}
+    )
     error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: unready.id, client: Object.new) }
     assert_equal :unready_film, error.reason
     film = imported_assignment_film
