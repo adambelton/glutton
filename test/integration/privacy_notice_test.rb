@@ -17,15 +17,23 @@ class PrivacyNoticeTest < ActionDispatch::IntegrationTest
     get terms_of_service_path
     assert_response :success
     assert_select "h1", text: I18n.t("identity.terms_of_service.title")
+    assert_select "main a[href=?]", privacy_notice_path, count: 0
+    assert_select "footer a[href=?]", privacy_notice_path
 
     get privacy_notice_path
     assert_response :success
     assert_select "h1", text: I18n.t("identity.privacy_notice.title")
+    assert_select "main .ui-page-body > p:nth-of-type(2) a[href='mailto:hello@glutton.watch']", text: "hello@glutton.watch"
+    assert_select "main a[href='https://ico.org.uk/make-a-complaint/data-protection-complaints/']"
     assert_select "p", text: /\AVersion \d+\z/, count: 0
     assert_select "p", text: I18n.t("identity.privacy_notice_v#{version}.backups.description")
     assert_select "#ai-providers"
     assert_select "dt", text: I18n.t("identity.privacy_notice_v#{version}.providers.typesafe.name")
     assert_select "dt", text: I18n.t("identity.privacy_notice_v#{version}.providers.openai.name")
+    assert_select "dd", text: /sends the current profile text and relevant film quality information to TypeSafe/
+    assert_select "p", text: /analyse what members share about films in Community.*TypeSafe AI and OpenAI.*keeps indefinitely and updates periodically/
+    assert_select "p", text: /Pending and escalated reports keep their copied evidence/
+    assert_select "p", text: /A protected curation and its discussion can remain with your authorship removed/
   end
 
   test "privacy always shows the current notice without a version label" do
@@ -43,7 +51,11 @@ class PrivacyNoticeTest < ActionDispatch::IntegrationTest
       get terms_of_service_path(version:)
       assert_response :success
       assert_select "p", text: /\AVersion \d+\z/, count: 0
-      assert_select "p", text: /Guest access lasts 24 hours/
+      assert_select "p", text: /Guest access lasts up to 24 hours/
+      assert_select "h2", text: "Community contributions"
+      assert_select "p", text: /permission to host and display your contributions.*including with AI.*shared film information and discovery/
+      assert_select "h2", text: "Community safety, reports and appeals"
+      assert_select "main .ui-page-body > p:nth-of-type(2) a[href='mailto:hello@glutton.watch']", text: "hello@glutton.watch"
     end
   end
 end

@@ -1,0 +1,55 @@
+# Community safety assessments
+
+Assessment date: 29 November 2026  
+Accountable operator: Adam Belton
+
+## UK scope and children's access
+
+The intended audience is horror-film fans. In this assessment, “children” has the statutory meaning of people under 18, including older teenagers. It describes an age group for the assessment. [Ofcom Children's Access Assessments Guidance, section 1.3](https://www.ofcom.org.uk/siteassets/resources/documents/consultations/category-1-10-weeks/statement-age-assurance-and-childrens-access/childrens-access-assessments-guidance.pdf?v=395679)
+
+- **Scope.** Treat Community as a UK-linked user-to-user service. Glutton targets the UK and members create their own curations, discussion posts and replies that other members can encounter. That goes beyond comments on provider-authored material. Standalone film search looks up a film catalogue and Community search surfaces Glutton's own posts. The assessment covers Community content, profiles, discovery, recommendations of user-generated content if introduced, and exposure through notifications. Ofcom's guidance ties the illegal-content assessment timeline to service launch and also calls for assessment before significant changes. The owner confirmed UK access during early access. Establish the first date regulated Community functionality was available and confirm the applicable timing against that date. [Ofcom regulation checker](https://www.ofcom.org.uk/os-toolkit/regulation-checker/regulation-checker) · [Illegal content duties](https://www.ofcom.org.uk/online-safety/illegal-and-harmful-content/illegal-content-duties-under-the-online-safety-act)
+- **Stage 1, access.** Children can access Community. Registered, email-confirmed viewers can read, and members can participate after accepting the conduct rules and setting up a profile. The launch design uses no highly effective age assurance. Film Debrief discussions also require the film to be marked Watched. These controls affect what a viewer can do or see without establishing their age.
+- **Stage 2, child user condition.** Unmet as assessed on 29 November 2026. The evidence below supports neither significant current use by under-18s nor an expectation of significant under-18 uptake under the assessed launch plans. Significance is judged in the context of Glutton's audience and service. [Ofcom assessment tool](https://www.ofcom.org.uk/os-toolkit/child-access-assessment/childrens-access-assessment-tool)
+
+### Evidence and reasoning for Stage 2
+
+- **Actual use.** The service owner recruited the UK-accessible pilot from friends and colleagues known to them, and confirmed that every participant was an adult. This evidence is specific to the invited pilot. It gives limited evidence about uptake once access broadens.
+- **Likely uptake.** The owner confirmed that launch promotion does not target under-18s. The [product brief](../product_brief.md#2-users-and-principles), [product positioning](../glutton-product-identity.md) and [landing-page copy](../../config/locales/identity_entry.en.yml) show a focused offering for horror enthusiasts, centred on film discovery, post-watch journaling and discussion. User profiles and discussion could appeal to some older teenagers. The reviewed design and launch plans give no specific reason to expect material under-18 uptake. The judgement draws on the service's content, features and promotion strategy. No comparable-audience data was used.
+- **Outcome and review.** On this finding, the access assessment does not trigger a separate children's risk assessment. Repeat the access assessment by 29 November 2027, or sooner before a relevant significant change to the service or if evidence indicates a significant increase in under-18 use. Reconsider the evidence if promotion or features change in a way that could materially shift the audience. [Ofcom guidance, sections 4–5 and annex 1](https://www.ofcom.org.uk/siteassets/resources/documents/consultations/category-1-10-weeks/statement-age-assurance-and-childrens-access/childrens-access-assessments-guidance.pdf?v=395679)
+
+## Illegal-content risk assessment
+
+The estimate is for the current pilot functionality and controls. Community has member-authored text, replies, searchable curation titles, stable usernames, preset avatars and in-app reply notifications. There is no member media upload, direct messaging or marketplace in the reviewed design. User-generated text can still contain references or URL strings. Public-to-members discussion and replies are the main interaction pathways. Email confirmation, conduct acceptance, rate limits, member blocking, reporting, removals and suspensions limit some exposure or repeat abuse. Reporting and enforcement depend on someone seeing and responding to a report. Neither an empty Open queue at one point in time nor a small pilot establishes the absence of harm. The owner reported no known off-queue safety incidents or complaints. No anonymised historical queue or response-time review has been completed.
+
+The ratings use Ofcom's general table and the separate image-based CSAM, CSAM URL and grooming tables. They describe existing exposure, without credit for unpublished Terms or unverified operating measures. Most categories have a low likelihood through member-only text and limited distribution. Severe effects on individuals remain possible even where the likelihood is low. For image-based CSAM the reviewed member renderers display escaped text and presets, with no member-upload or embedding path. The audience is currently small and the assessment has no evidence of medium or high risk classification. Reassess if reports or expanded distribution, user media, messaging, or Community-content recommendation materially change the evidence. [Ofcom Risk Assessment Guidance and Risk Profiles](https://www.ofcom.org.uk/siteassets/resources/documents/online-safety/information-for-industry/illegal-harms/updates/risk-assessment-guidance-and-risk-profiles.pdf?v=419947)
+
+| Harm | Likelihood, impact and rationale | Risk |
+| --- | --- | --- |
+| Terrorism | Unlikely in a small film forum, but propaganda references or encouragement could be posted as text. Potential for severe harm. | Low |
+| Child sexual exploitation and abuse overall | Unlikely on the observed surfaces, with severe potential consequences. Public replies and references to off-platform contact remain relevant. | Low |
+| Grooming | Unlikely in the pilot. Repeat replies, usernames and requests to move conversations elsewhere can permit targeted contact. Severe impact. | Low |
+| Image-based child sexual abuse material | Extremely unlikely on the reviewed member surfaces because there are no member uploads or member-selected media embeds. Severe impact if encountered. | Negligible |
+| Child sexual abuse material URLs | Unlikely, but a reference can be shared in text even where it is not clickable. Severe impact and requires a clear escalation procedure. | Low |
+| Hate | Film threads and usernames provide a plausible path for targeted or group abuse. The small audience and limited distribution reduce likelihood and reach. Potential serious psychological harm or intimidation. | Low |
+| Harassment, stalking, threats and abuse | The most direct pathway is repeated public replies or references to a stable member identity. Blocking limits direct interaction when used. The current service lacks direct messaging. Targeted harm could be serious. | Low |
+| Controlling or coercive behaviour | Unlikely, but public replies and recognizable usernames can be used as part of conduct spanning services. Serious potential impact. | Low |
+| Intimate image abuse | Direct image sharing is very unlikely without uploads. Text can still refer users elsewhere or be used in an associated threat. Serious impact. | Low |
+| Extreme pornography | Very unlikely as hosted content. Text references remain possible. Potential for serious harm to viewers. | Low |
+| Sexual exploitation of adults | Unlikely in the pilot. Solicitation and off-platform contact can be introduced in text. Severe potential impact. | Low |
+| Human trafficking | Very unlikely given the service's purpose and lack of transactions or private messaging. An off-platform referral through text is possible. Severe impact. | Low |
+| Unlawful immigration | Very unlikely as a use of this forum. Text could still be used to offer facilitation. Potential severe impact on victims of exploitation. | Low |
+| Fraud and financial services offences | Impersonation, deceptive offers or off-platform referrals could arise in member text. Potential financial and privacy harm. | Low |
+| Proceeds of crime | Very unlikely given the absence of payment and trade features. Off-platform solicitation remains possible. Potential financial harm. | Low |
+| Drugs and psychoactive substances | Unlikely in the pilot. Text can solicit off-platform transactions. Potential serious harm. | Low |
+| Firearms, knives and other weapons | Unlikely in the pilot. Text can solicit off-platform transactions despite the absence of a marketplace. Potential severe harm. | Low |
+| Encouraging or assisting suicide and serious self-harm | Unlikely, but peer replies are a plausible route, particularly if a member expresses distress. The potential impact is severe and prompt intervention matters. | Low |
+| Foreign interference | Very unlikely given the small audience and film-focused discussion. Fake identities or coordinated posting could still be used to influence users. Potential wider societal harm. | Low |
+| Animal cruelty | Unlikely without video or image uploads. Text can encourage cruelty or refer viewers elsewhere. Potential serious harm. | Low |
+| Cyberflashing | Very unlikely through the current product because there are no private messages or member uploads. Unsolicited referrals in text remain possible. Potential serious distress. | Low |
+| Other relevant illegal content | False communications intended to cause harm or disclosures of private information that form part of a relevant offence are possible through targeted text. Current reach is limited. Serious harm to an affected person is possible. | Low |
+
+Ofcom identifies 18 priority categories, with separate user-to-user assessment of grooming, image-based CSAM and CSAM URLs within the CSEA category. Serious self-harm and cyberflashing are included in the updated guidance. [Ofcom's June 2026 statement](https://www.ofcom.org.uk/online-safety/illegal-and-harmful-content/statement-new-priority-offences-serious-self-harm-and-cyberflashing) · [Current Codes and judgements guidance](https://www.ofcom.org.uk/online-safety/illegal-and-harmful-content/online-safety-regulatory-documents)
+
+## Operating measures
+
+Use the [Community moderation procedure](community_moderation.md) for reports, complaints, appeals and statutory escalation. Reassess illegal-content risk when relevant Ofcom guidance changes significantly or before a significant change to Community. The operator reviews the assessment annually and uses incident evidence to check that the measures remain proportionate.

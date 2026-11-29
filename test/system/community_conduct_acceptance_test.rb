@@ -19,7 +19,7 @@ class CommunityConductAcceptanceTest < ApplicationSystemTestCase
 
     assert_selector ".community-conduct-text", text: I18n.t("community.code_of_conduct_v1.intro")
     assert_selector ".community-conduct-text + form input[name=accepted]"
-    assert_link I18n.t("community.code_of_conduct_v1.copyright.email")
+    assert_link I18n.t("identity.about.contact.email")
     assert_no_field I18n.t("community.profile.username.label")
     assert_no_button I18n.t("community.profile.avatar.choose")
 

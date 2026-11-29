@@ -283,10 +283,26 @@ class RegistrationFlowTest < ActionDispatch::IntegrationTest
     created = guest
     get new_registration_path
     signup
+    assert_redirected_to registration_path
     registration = Identity::PendingRegistration.last
     assert_equal created.id, registration.guest_user_id
     token = email_token
+    follow_redirect!
+    assert_response :success
+    assert_select "h1", text: "Check your inbox"
+    assert_select "form[action=?]", registration_email_path
+
     other = open_session
+    other.get registration_path
+    assert_equal 422, other.response.status
+    assert_equal "no-store", other.response.headers["Cache-Control"]
+    assert_equal "no-referrer", other.response.headers["Referrer-Policy"]
+    fallback = Nokogiri::HTML(other.response.body)
+    assert_equal "Check your inbox", fallback.at_css("h1").text
+    assert_includes fallback.at_css("main").text, "open the confirmation link in the browser where you used Glutton as a guest"
+    assert_nil fallback.at_css("form[action='#{registration_email_path}']")
+    refute_includes fallback.at_css("main").text, I18n.l(registration.expires_at, format: :registration)
+
     other.get new_session_path
     confirm(other, token:)
     assert_equal 303, other.response.status

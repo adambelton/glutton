@@ -2,41 +2,52 @@ en:
   identity:
     privacy_notice_v1:
       title: Privacy Notice
-      operator: Adam Belton operates Glutton and is responsible for how it uses your personal data. Contact hello@adambelton.com with privacy questions or requests.
+      operator: Adam Belton operates Glutton and is responsible for how it uses your personal data.
+      contact: Email for privacy questions and requests
+      email: hello@glutton.watch
       data:
         title: What Glutton uses
-        description: Glutton uses your email address and a securely hashed password to manage your account. It uses private ratings, notes, library entries and recommendation activity to provide the service and personalise recommendations. A session cookie keeps you signed in, and local browser storage remembers your theme choice.
+        description: Glutton uses your email address and a securely hashed password to manage your account. It uses private ratings, notes, library entries and recommendation activity to provide the service and personalise recommendations. A session cookie keeps you signed in, and local browser storage remembers your theme choice. Operational logs can include your IP address and technical request information.
+      community:
+        title: Community posts, profiles and reports
+        paragraphs:
+          - Your Community username, avatar and contributions can be seen by other eligible members. Curations, endorsements and discussion posts are shared in Community. Film Debrief discussions are visible to members who have marked the film as watched. Your account email, private rating notes and Glutton Profile are kept private from other members.
+          - Glutton may analyse what members share about films in Community, including curations, endorsements, posts and replies, to improve shared film information and discovery. Glutton may use TypeSafe AI and OpenAI to identify patterns in these contributions. Film information derived from this analysis becomes part of Glutton’s shared film dataset, which Glutton keeps indefinitely and updates periodically.
+          - When someone reports content or a profile, Glutton records the reason, any explanation, a copy of what was reported and identifying details such as the account email and username. Only authorised reviewers can access this information for moderation. Glutton may share necessary details with the relevant authorities when required by law.
+          - Pending and escalated reports keep their copied evidence and identifying details until the report is resolved, including if an account involved in the report is deleted. On resolution, Glutton removes the copied content, explanation and identifying details from the report and keeps a redacted decision record without a fixed expiry.
       lawful_bases:
         title: Why Glutton uses this data
-        description: Glutton uses your account and viewing activity to provide the service you request under the Terms of Service. Glutton has a legitimate interest in keeping the service secure and recoverable, including using operational logs and backups for those purposes.
+        description: Glutton uses your account and viewing activity to provide the service you request under the Terms of Service. Glutton has legitimate interests in keeping the service secure and recoverable, protecting members by reviewing reports and appeals, and improving film information and discovery through film-related Community contributions. Glutton also processes information where necessary to meet its legal obligations.
       providers:
         title: Who helps provide Glutton
-        ai_title: Who analyses your rating notes
-        ai_intro: Rating notes are optional. If you add one, Glutton analyses it to personalise your recommendations. Glutton leaves your account email and password out of AI requests. Any personal details you write in a note are part of the text sent. Please keep notes about the film and leave out sensitive or identifying details about yourself or others. The descriptions below reflect Glutton’s settings and the providers’ published API policies as reviewed on 16 November 2026. TypeSafe and OpenAI may update their policies at any time.
+        ai_title: How Glutton uses AI to personalise recommendations
+        ai_intro: Glutton analyses optional rating notes and uses your Glutton Profile to personalise recommendations. Glutton leaves your account email and password out of AI requests. Details you write in a note may be sent with the note or reflected in your profile. Please keep notes about the film and leave out sensitive or identifying details about yourself or others. The descriptions below reflect Glutton’s settings and the providers’ published API policies as reviewed on 29 November 2026.
         typesafe:
           name: TypeSafe AI
-          description: When Glutton assesses a rating with a note, it sends the note text, an internal rating reference and film quality information to TypeSafe AI in the United States to identify the qualities you describe. TypeSafe says it does not use submitted content to train its models. It keeps submitted content as long as reasonably necessary to provide the service and publishes no fixed retention period.
+          description: Glutton sends TypeSafe AI in the United States the text of a rating note, an internal rating reference and relevant film quality information to identify the qualities you describe. When Glutton assesses a rating using your Glutton Profile, it sends the current profile text and relevant film quality information to TypeSafe to assess which qualities may matter to you. TypeSafe says it does not use submitted content to train its models. It keeps submitted content as long as reasonably necessary to provide the service and publishes no fixed retention period.
         openai:
           name: OpenAI
           description: Glutton sends note text and film context directly to OpenAI to build or refresh your taste profile. A refresh may also include information from your existing profile. OpenAI may process these requests outside the UK. Glutton turns off response storage for these requests and has not opted in to share API data for model training. OpenAI may retain submitted text in abuse monitoring logs for up to 30 days, with exceptions for legal or safety reasons.
         paragraphs:
           - Render hosts Glutton and its database in Frankfurt, Germany.
-          - When account email delivery is enabled, Resend processes recipient email addresses and account messages in the United States. Fastmail handles correspondence sent to Glutton’s contact address.
-          - Your browser connects to The Movie Database to load posters and to Google’s YouTube service when a trailer appears. These requests give the services information such as your IP address and the poster or trailer requested. The services handle those requests under their own privacy policies.
+          - Resend processes recipient email addresses and account messages in the United States. Fastmail handles correspondence sent to Glutton’s contact address and may process it outside the UK. Glutton uses Honeycomb for technical diagnostics such as request timings and error information.
+          - Your browser connects to The Movie Database to load posters and to Google’s YouTube services to load trailer previews and embedded players. These services receive information such as your IP address and which image or video was requested. They handle those requests under their own privacy policies.
       international_transfers:
         title: How Glutton protects international transfers
         paragraphs:
           - Germany is covered by the UK’s adequacy regulations. For transfers to the United States that are covered by Render’s UK Extension to the EU–US Data Privacy Framework certification, Render’s agreement uses that framework. It provides contractual safeguards for UK transfers where the framework does not apply.
-          - The data processing agreements for TypeSafe, OpenAI and Resend include standard contractual clauses with the UK International Data Transfer Addendum for restricted transfers from the UK. You can contact hello@adambelton.com for a copy of the applicable safeguards and information about where your data is processed.
+          - The data processing agreements for TypeSafe, OpenAI and Resend include standard contractual clauses with the UK International Data Transfer Addendum for restricted transfers from the UK. You can contact hello@glutton.watch for a copy of the applicable safeguards and information about where your data is processed.
       retention:
         title: How long Glutton keeps your data
-        description: Glutton keeps your account and saved activity while your account is open. An unfinished registration expires after one hour, and guest access expires after 24 hours. Expired records are removed during cleanup.
+        description: Glutton keeps your account and saved activity while your account is open. An unfinished registration expires after one hour, and guest access expires after 24 hours. Expired records are removed during cleanup. Render retains operational logs for up to 30 days, depending on the workspace plan. Technical diagnostics in Honeycomb expire at the end of the configured retention period.
       account_deletion:
         title: Deleting your account
-        description: You can delete your account in Account Settings. This ends your sessions and deletes your sign-in details, ratings, notes, library entries, recommendation activity and taste profile from the live service. Any copies already held by TypeSafe or OpenAI follow the provider retention described above. Guest activity is temporary and is deleted when expired guest accounts are cleaned up.
+        description: You can delete your account in Account Settings. This ends your sessions and deletes your sign-in details, ratings, notes, library entries, recommendation activity and Glutton Profile from the live service. Your Community profile and active endorsements are removed. Curations eligible for permanent deletion are removed along with their discussions. A protected curation and its discussion can remain with your authorship removed. Your comment text and attribution are removed from discussions that remain, and replies by other members can survive. The report retention rules above still apply. Any copies already held by TypeSafe or OpenAI follow the provider retention described above. Guest activity is temporary and is deleted when expired guest accounts are cleaned up.
       backups:
         title: Backups
-        description: If you delete your account, a copy may remain in backups until they expire. Glutton keeps a limited deletion record with Cloudflare so your account stays deleted if a backup is restored. The deletion record has no fixed expiry.
+        description: If you delete your account, a copy may remain in backups until they expire. The production database has a three-day recovery window. Glutton keeps a limited deletion record with Cloudflare so your account stays deleted if a backup is restored. The deletion record has no fixed expiry.
       rights:
         title: Your privacy rights
-        description: You can contact hello@adambelton.com to request access to, correction of or deletion of your personal data, or to exercise other applicable data protection rights. You can also complain to the UK Information Commissioner's Office.
+        description: Contact Glutton using the email address above to ask for your data, correct it or ask for it to be deleted. Where applicable, you can ask us to restrict how we use your data or request a portable copy.
+        objection: You have the right to object to our use of your data where we rely on legitimate interests.
+        complaint: Complain to the UK Information Commissioner’s Office
