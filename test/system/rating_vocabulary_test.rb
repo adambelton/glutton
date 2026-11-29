@@ -156,18 +156,10 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
     dropdown.click
     click_button "England"
     long_label = find("#rating-panel .rating-choice-caption span", exact_text: "Not My Cup of Tea")
-    lines = page.evaluate_script(<<~JS, long_label)
-      ((label) => {
-        const text = document.createRange()
-        text.selectNodeContents(label)
-        return text.getClientRects().length
-      })(arguments[0])
-    JS
-    assert_equal 2, lines if width == 320
-    choice = element_rectangle(long_label.ancestor(".rating-choice"))
+    caption = element_rectangle(long_label.ancestor(".rating-choice-caption"))
     text = element_rectangle(long_label)
-    assert_operator text.y, :>=, choice.y
-    assert_operator text.y + text.height, :<=, choice.y + choice.height
+    assert_operator text.y, :>=, caption.y + 7
+    assert_operator text.y + text.height, :<=, caption.y + caption.height - 7
     assert_equal before, choices.map { |choice| card_position(choice) }
     cancel.click
     assert_no_selector "#rating-vocabulary-editor"

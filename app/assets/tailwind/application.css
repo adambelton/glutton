@@ -330,6 +330,9 @@ body:has(#library-action-confirmation[open]) .film-search-tooltip[data-library-a
 .rating-choice-caption { flex: 1; display: flex; align-items: center; min-width: 0; block-size: 62px; gap: 8px; padding: 8px 16px; font-size: 14px; line-height: 1.4; }
 .rating-choice-caption svg { flex-shrink: 0; }
 .rating-choice-caption span { overflow-wrap: anywhere; }
+@media (max-width: 380px) {
+  .rating-choice-caption { block-size: calc(3lh + 16px); }
+}
 .rating-vocabulary-inline { display: contents; }
 .rating-vocabulary-fields { width: 100%; margin: auto; }
 .rating-vocabulary-heading { display: grid; place-items: center; min-height: 46px; margin-block-end: 8px; font-size: 13px; font-weight: 500; }
