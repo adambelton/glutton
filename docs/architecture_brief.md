@@ -395,6 +395,10 @@ Follow [current progress](implementation_plan.md) and [repository instructions](
 
 Implementation tasks belong to one domain/supporting area and one focused capability where practical. First review any apparent cross-domain work for an incorrect boundary or misplaced invariant. If ownership remains sound, consume established contracts without modifying the other domain; necessary changes require separately scoped work. UI wiring is no exception. Introduce concrete structures only when needed.
 
+### Mobile page layout
+
+At widths of 650px and below, shared pages use 16px content gutters and a 16px bottom inset, with a flat outer page container. The shared stylesheet removes the page container’s surface, border, rounding and inner padding whether the heading is inside or outside the container. New pages inherit this behavior from `Views::Base#page`. Cards within a page, dialogs and controls keep their own styles.
+
 ### User-facing copy
 
 Use standard Rails i18n locale entries for application UI, flash/error text, mail subjects/bodies and custom validation messages. Start with English only; use semantic keys, interpolation and standard Active Model error symbols. Translate at rendering/action time, not in constants evaluated at boot. Keep locale values plain text and let views escape them. Missing translations raise in development/test. Developer diagnostics and static emergency error pages remain independent of translated application rendering.
@@ -422,7 +426,7 @@ Use one top-level controller named after each product domain for now: `RatingsCo
 
 The Library is a singular resource (`LibraryController#show`); the current rating interaction is a singular resource exposing `new`, `create` and `dismiss` through `RatingsController`. Use `/library` and `/rating` routes rather than implying a collection of libraries or a ratings index.
 
-Controllers that require a session opt in with `before_action :require_identity`. The private ApplicationController method uses existing Identity session resolution and raises `Identity::Errors::Required` for absence. Controllers own their signed-out responses and also retain handling of domain service identity failures. This is not a global callback: public Identity entry points remain accessible. Services still validate fresh user state independently.
+`ApplicationController` includes `Identity::Authentication`, which requires an active session by default. Public actions on its subclasses declare `allow_unauthenticated_access(only:)`. Signed-out HTML GET requests redirect to sign-in and can remember an eligible destination. Other signed-out requests raise `Identity::Errors::Required`, which defaults to an unauthorized response. Controllers can handle that error and domain service identity failures. Services still validate fresh user state independently.
 
 Library card actions resolve the owner-scoped LibraryFilm ID. LibraryFilm owns permissions and transitions. Library services lock the viewer and existing entry for marking Watched, moving to Watchlist and removing a film. The shortcuts from Ratings and Recommendations pass the shared Film ID to Library, which owns creating the entry if needed and publishing the resulting change. A stale existing-entry ID cannot recreate a removed relationship.
 

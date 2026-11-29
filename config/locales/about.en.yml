@@ -33,6 +33,11 @@ en:
         paragraphs:
           - Glutton is developed independently in the UK. Commercial partnerships could help fund its continued development.
           - Film recommendations are based on how well a film matches your tastes. Sponsors cannot buy higher match scores, a place in your recommendations or endorsements in a Community Curation.
+      credits:
+        title: Credits
+        tmdb_name: The Movie Database (TMDB)
+        attribution: Film information and posters from TMDB.
+        tmdb_notice: This product uses the TMDB API but is not endorsed or certified by TMDB.
       contact:
         title: Contact
         email: hello@adambelton.com

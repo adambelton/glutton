@@ -1,6 +1,9 @@
 # Run using bin/ci
 
 CI.run do
+  step "Security: No ignored files tracked", "bin/check-ignored-files"
+  next unless success?
+
   step "Setup", "bin/setup --skip-server"
 
   step "Style: Ruby", "bin/rubocop"

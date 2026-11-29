@@ -1,12 +1,69 @@
 require "application_system_test_case"
 
 class SharedPageLayoutTest < ApplicationSystemTestCase
+  test "signed-out pages use the shared mobile inset and reserve header entry controls for desktop" do
+    [ root_path, about_path, terms_of_service_path, privacy_notice_path, community_code_of_conduct_path, new_session_path ].each do |path|
+      visit path
+      set_viewport(651, 844)
+      assert_equal "72px", find(".ui-content").style("padding-block-end").fetch("padding-block-end"), path
+      within "header.ui-header" do
+        assert_link I18n.t("ui.log_in"), href: new_session_path
+        assert_link I18n.t("ui.register"), href: new_registration_path
+        assert_button I18n.t("identity.entry.try_it_out")
+      end
+      set_viewport(650, 844)
+      assert_equal "16px", find(".ui-content").style("padding-block-end").fetch("padding-block-end"), path
+      within "header.ui-header" do
+        assert_no_link I18n.t("ui.log_in"), href: new_session_path
+        assert_no_link I18n.t("ui.register"), href: new_registration_path
+        assert_no_button I18n.t("identity.entry.try_it_out")
+      end
+    end
+  ensure
+    reset_viewport
+  end
+
+  test "the mobile selector displays secondary page titles and navigates to main destinations" do
+    set_viewport(390, 844)
+    visit about_path
+    assert_no_selector "select.ui-primary-navigation"
+    visit new_session_path
+    member = sign_in_member
+    curation = Community::Curations::PublishCuration.call(community_user: member.community_user, title: "Isolated landscapes",
+      description: "Films with a strong sense of place.", reference_film_ids: [], reference_comments: {})
+
+    within "footer.ui-footer" do
+      click_link I18n.t("identity.about.title"), href: about_path
+    end
+    assert_current_path about_path
+    assert_selector "select.ui-primary-navigation option:checked[hidden]:disabled", exact_text: I18n.t("identity.about.title"), visible: :all
+
+    { terms_of_service_path => I18n.t("identity.terms_of_service.title"),
+      privacy_notice_path => I18n.t("identity.privacy_notice.title"),
+      community_code_of_conduct_path => I18n.t("community.conduct.title"),
+      community_post_path(curation) => curation.title }.each do |path, title|
+      visit path
+      within "select.ui-primary-navigation" do
+        assert_selector "option:checked[hidden]:disabled", exact_text: title, visible: :all
+        assert_no_selector "option:not([hidden])", exact_text: title, visible: :all
+      end
+    end
+
+    find("select.ui-primary-navigation").select(I18n.t("community.title"))
+    assert_current_path community_path
+    assert_select I18n.t("ui.navigation"), selected: I18n.t("community.title")
+    assert_no_selector "select.ui-primary-navigation option[hidden]", visible: :all
+  ensure
+    reset_viewport
+  end
+
   test "main cards use the content inset and leave room for headings and back links" do
     set_viewport(1400, 1000)
 
     standalone_paths = [ new_password_reset_path, community_code_of_conduct_path, privacy_notice_path, terms_of_service_path ]
     standalone_paths.each do |path|
       assert_in_delta 48, card_gap(path), 1, path
+      assert_equal "1px", main_card.style("border-top-width").fetch("border-top-width"), path
     end
     [ privacy_notice_path, terms_of_service_path ].each do |path|
       visit path
@@ -36,6 +93,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     assert_operator headed_gap, :>, 48
     [ community_path, account_settings_path, new_rating_path ].each do |path|
       assert_in_delta headed_gap, card_gap(path), 1, path
+      assert_equal "1px", main_card.style("border-top-width").fetch("border-top-width"), path
     end
 
     set_viewport(768, 1000)
@@ -55,6 +113,14 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
       assert_selector ".ui-page-heading input[type=search]"
       row = element_rectangle(heading)
       assert_in_delta 16, element_rectangle(main_card).y - (row.y + row.height), 1, path
+    end
+    [ *standalone_paths, about_path, library_path, community_path, community_post_path(curation), new_community_post_path ].each do |path|
+      visit path
+      assert_equal({ "background-color" => "rgba(0, 0, 0, 0)", "border-top-width" => "0px",
+        "border-top-left-radius" => "0px", "padding-inline-start" => "0px", "padding-block-start" => "0px" },
+        main_card.style("background-color", "border-top-width", "border-top-left-radius", "padding-inline-start", "padding-block-start"), path)
+      assert_in_delta 16, element_rectangle(main_card).x, 1, path
+      assert_equal "16px", find(".ui-content").style("padding-block-end").fetch("padding-block-end"), path
     end
   ensure
     reset_viewport

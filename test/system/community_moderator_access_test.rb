@@ -28,21 +28,37 @@ class CommunityModeratorWorkspaceTest < ApplicationSystemTestCase
       fill_in I18n.t("identity.sessions.password"), with: password
       click_button I18n.t("identity.sessions.sign_in")
       assert_current_path library_path
+      11.times do |index|
+        Community::Curations::PublishCuration.call(community_user: member.community_user, title: "Curation #{index + 1}",
+          description: "Films with a strong sense of place.", reference_film_ids: [], reference_comments: {})
+      end
       visit community_path
+      moderation_label = I18n.t("community.moderation.title")
+      within ".ui-page-heading" do
+        assert_field I18n.t("community.search.label")
+        assert_no_link moderation_label
+      end
+      within ".community-board-actions" do
+        assert_link I18n.t("community.curations.create")
+        assert_link moderation_label, href: community_moderation_reports_path
+      end
+      assert_selector "a[href='#{community_moderation_reports_path}']", count: 1
+
       set_viewport(390, 844)
       within ".community-board-actions" do
         assert_link I18n.t("community.curations.create")
-        assert_no_link I18n.t("community.moderation.title")
+        assert_no_link moderation_label
       end
-      reset_viewport
-      within ".ui-page-heading" do
-        assert_field I18n.t("community.search.label")
-        assert_no_link I18n.t("community.moderation.title")
+      assert_selector "a[href='#{community_moderation_reports_path}']", count: 1
+      within ".community-board-pagination" do
+        click_link I18n.t("community.pagination.next")
+        assert_text I18n.t("community.pagination.page", number: 2)
       end
-      within ".community-board-actions" do
-        assert_link I18n.t("community.curations.create")
-        click_link I18n.t("community.moderation.title")
-      end
+      assert_selector ".community-curation-card", count: 1
+      pagination = element_rectangle(find(".community-board-pagination"))
+      moderation = find_link(moderation_label, href: community_moderation_reports_path)
+      assert_operator element_rectangle(moderation).y, :>=, pagination.y + pagination.height
+      moderation.click
       assert_current_path community_moderation_reports_path
     ensure
       reset_viewport

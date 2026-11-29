@@ -24,6 +24,21 @@
 !/tmp/pids/
 !/tmp/pids/.keep
 
+# Operational database backups and data exports.
+/backups/
+/exports/
+*.sql
+*.sql.*
+*.dump
+*.dump.*
+*.backup
+*.backup.*
+community-users*.json*
+catalogue-export.*
+catalogue-export-*
+user-export.*
+user-export-*
+
 /public/assets
 
 # Ignore key files for decrypting credentials and more.
