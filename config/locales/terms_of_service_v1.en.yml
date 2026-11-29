@@ -2,27 +2,31 @@ en:
   identity:
     terms_of_service_v1:
       title: Terms of Service
-      operator: Glutton is operated by Adam Belton. You can use the contact address below to ask about these terms.
+      operator: Glutton is operated by Adam Belton.
+      contact: Email for Terms questions, safety reports and appeals
+      email: hello@glutton.watch
       service:
         title: Using Glutton
         description: Glutton lets you keep a private film library, rate films, get recommendations for personal use and discuss films with other members in Community. Recommendations reflect the information available to Glutton and are suggestions.
       account:
         title: Your account
-        description: Keep your sign-in details secure and use an email address you have access to. You can delete your account in Account Settings. Guest access lasts 24 hours. If you complete registration before it expires, you keep your guest activity. The Privacy Notice explains how Glutton handles your data, including optional rating notes.
+        description: Keep your sign-in details secure and use an email address you have access to. You can delete your account in Account Settings. Guest access lasts up to 24 hours. To keep your guest activity, start signup from the browser where you used Glutton and finish registering before guest access expires.
       acceptable_use:
         title: Acceptable use
         description: Respect other people's rights and keep your use lawful. Do not try to gain access to another account or disrupt the service. Glutton may suspend access when reasonably necessary to protect the service or its users.
+      community_contributions:
+        title: Community contributions
+        description: By contributing to Community, you give Glutton permission to host and display your contributions and to analyse what you share about films, including with AI, to improve shared film information and discovery.
       community_safety:
         title: Community safety, reports and appeals
         paragraphs:
           - Illegal content is prohibited in Community. Glutton reviews reports promptly and removes content it determines is illegal as quickly as possible. Moderators review reports and evidence directly. Glutton may restrict participation or remove an account when necessary.
           - Glutton prioritises reports of terrorism content and removes accounts it has reasonable grounds to believe are operated by or on behalf of a banned terrorist organisation. Glutton prioritises reports of child sexual exploitation or abuse, removes illegal content swiftly and reports it where required by law. Glutton prioritises other illegal content reports by the risk of harm and removes illegal content swiftly.
-          - Use the Report option on a Community post, comment or profile if you can access it. You can also email us if you cannot use that option, if you want to complain about how Glutton handled a safety matter, or if you want to appeal the removal of your content or a restriction on your account. You can email us without a Glutton account.
+          - Use the Report option on a Community post, comment or profile if you can access it. Use the email address above to report a concern if you cannot use that option, complain about how Glutton handled a safety matter, or appeal the removal of your content or a restriction on your account. You can email us without a Glutton account.
           - Include the link or enough detail to identify the content or decision, and explain your concern. Do not send copies of illegal material. Glutton reviews the evidence and any information you provide, and takes appropriate action. If we reverse a decision on appeal, we will correct the action where appropriate and possible. We handle complaints privately and explain the outcome when we can do so safely.
-        email: hello@glutton.watch
       changes:
         title: Changes to Glutton
-        description: Glutton may add, update or retire features during early access.
+        description: Glutton may add, update or retire features.
       terms_changes:
         title: Changes to these terms
         description: Glutton publishes each version of these Terms. If a change materially affects your rights or obligations, Glutton will notify registered users in advance and explain when the change takes effect. You can stop using Glutton and delete your account if you do not want to continue under the updated Terms.

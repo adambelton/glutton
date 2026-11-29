@@ -8,6 +8,12 @@ module Views
       def view_template
         page(title: notice_text("title"), pending_reminder: false) do
           p { notice_text("operator") }
+          p do
+            strong { notice_text("contact") }
+            plain " "
+            email = notice_text("email")
+            text_link(email, "mailto:#{email}")
+          end
           %i[data community lawful_bases providers international_transfers retention account_deletion backups rights].each do |topic|
             section do
               h2 { notice_text("#{topic}.title") }
@@ -16,6 +22,12 @@ module Views
                 notice_text("#{topic}.paragraphs").each { |paragraph| p { paragraph } }
               else
                 p { notice_text("#{topic}.description") }
+              end
+              if topic == :rights
+                p { notice_text("rights.objection") }
+                p do
+                  text_link(notice_text("rights.complaint"), "https://ico.org.uk/make-a-complaint/data-protection-complaints/")
+                end
               end
             end
           end
