@@ -1,5 +1,6 @@
 module Community
   class PostCommentsController < ApplicationController
+    include RequestRateLimits
     include CurationCommentActions
     include CurationReplyActions
     include DebriefCommentActions

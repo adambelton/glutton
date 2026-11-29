@@ -14,6 +14,147 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     @previous_forgery_protection.each { |controller, enabled| controller.allow_forgery_protection = enabled }
   end
 
+  test "a curation flood is limited per member and the composer retains the draft" do
+    sign_in(@author)
+    freeze_time do
+      4.times do |index|
+        get new_community_post_path
+        submit_curation(title: index.zero? ? "" : "Curation #{index}")
+        assert_response(index.zero? ? :unprocessable_content : :see_other)
+      end
+
+      get new_community_post_path
+      assert_no_difference "Community::PostCommunityCuration.count" do
+        submit_curation(title: "The next curation")
+      end
+      assert_response :too_many_requests
+      assert_equal "120", response.headers["Retry-After"]
+      assert_select "input[name='curation[title]'][value='The next curation']"
+      assert_includes Nokogiri::HTML(response.body).text, I18n.t("errors.messages.contribution_limit_reached", count: 120)
+    end
+
+    sign_in(member("another_curator"))
+    get new_community_post_path
+    submit_curation(title: "An independent contribution")
+    assert_response :see_other
+  end
+
+  test "curation requests still count against the hourly limit after the burst window clears" do
+    sign_in(@author)
+    freeze_time do
+      started_at = Time.current
+      get new_community_post_path
+      6.times do |index|
+        travel_to(started_at + index * 2.minutes)
+        4.times do
+          submit_curation(title: "")
+          assert_response :unprocessable_content
+        end
+      end
+
+      travel_to(started_at + 59.minutes)
+      submit_curation(title: "The next curation")
+      assert_response :too_many_requests
+      assert_equal "60", response.headers["Retry-After"]
+
+      travel_to(started_at + 1.hour)
+      submit_curation(title: "The next curation")
+      assert_response :see_other
+    end
+  end
+
+  test "an endorsement batch consumes one save and a member can replace films at the curation limit" do
+    curation = publish_with
+    endorser = member("batch_endorser")
+    films = Array.new(26) do |index|
+      watched = film("Endorsement batch #{index}")
+      watch(endorser, watched)
+      watched
+    end
+    sign_in(endorser)
+    travel 1.minute do
+      get edit_community_curation_endorsements_path(curation)
+      submit_endorsements(curation, film_ids: films.first(25).map(&:id))
+      assert_response :see_other
+      assert_equal 25, curation.film_endorsements.active.count
+    end
+
+    activity = curation.reload.updated_at
+    travel 2.minutes do
+      get edit_community_curation_endorsements_path(curation)
+      assert_no_difference [ "Community::FilmEndorsement.count", "Community::CommentContent.count" ] do
+        submit_endorsements(curation, film_ids: films.map(&:id), comments: { films.last.id => "My opening comment." })
+      end
+      assert_response :unprocessable_content
+      assert_nil response.headers["Retry-After"]
+      assert_select "li", text: I18n.t("activerecord.errors.models.community/post_community_curation.attributes.base.endorsements_per_member_limit", count: 25)
+      assert_select "textarea", text: "My opening comment."
+
+      submit_endorsements(curation, film_ids: films.drop(1).map(&:id), comments: { films.last.id => "My opening comment." })
+      assert_response :see_other
+      assert_equal films.drop(1).map(&:id).sort, curation.film_endorsements.active.pluck(:film_id).sort
+      assert_equal "My opening comment.", curation.comments.sole.content.body
+      assert_operator curation.reload.updated_at, :>, activity
+    end
+  end
+
+  test "publishing a curation counts its reference films towards the author endorsement limit" do
+    films = Array.new(26) do |index|
+      watched = film("Reference film #{index}")
+      watch(@author, watched)
+      watched
+    end
+    sign_in(@author)
+    get new_community_post_path
+
+    assert_no_difference [ "Community::PostCommunityCuration.count", "Community::FilmEndorsement.count" ] do
+      submit_curation(title: "A long list of references", reference_film_ids: films.map(&:id))
+    end
+    assert_response :unprocessable_content
+    assert_select "input[name='curation[title]'][value='A long list of references']"
+    assert_select "li", text: I18n.t("activerecord.errors.models.community/post_community_curation.attributes.base.endorsements_per_member_limit", count: 25)
+
+    submit_curation(title: "A long list of references", reference_film_ids: films.first(25).map(&:id))
+    curation = Community::PostCommunityCuration.find_by!(title: "A long list of references")
+    assert_redirected_to community_post_path(curation)
+    assert_equal films.first(25).map(&:id).sort, curation.film_endorsements.active.where(user: @author).pluck(:film_id).sort
+  end
+
+  test "a batch of opening comments uses one editor request and a throttled save retains the draft" do
+    curation = publish_with
+    endorser = member("comment_batch_endorser")
+    film_ids = Array.new(22) do |index|
+      watched = film("Comment batch #{index}")
+      watch(endorser, watched)
+      watched.id
+    end
+    sign_in(endorser)
+
+    freeze_time do
+      get edit_community_curation_endorsements_path(curation)
+      comments = film_ids.first(21).index_with { |film_id| "Opening comment for film #{film_id}" }
+      assert_difference "Community::CommentContent.count", 21 do
+        submit_endorsements(curation, film_ids:, comments:)
+      end
+      assert_response :see_other
+      assert_equal 22, curation.film_endorsements.active.where(user: endorser).count
+
+      11.times do
+        get edit_community_curation_endorsements_path(curation)
+        submit_endorsements(curation, film_ids:)
+        assert_response :see_other
+      end
+
+      get edit_community_curation_endorsements_path(curation)
+      assert_no_difference "Community::CommentContent.count" do
+        submit_endorsements(curation, film_ids:, comments: { film_ids.last => "Unpublished opening comment." })
+      end
+      assert_response :too_many_requests
+      assert_equal "60", response.headers["Retry-After"]
+      assert_select "textarea", text: "Unpublished opening comment."
+    end
+  end
+
   test "publishes a tagged curation and displays one endorsement for every reference" do
     first = film("The Watchers")
     second = film("A Field at Night")

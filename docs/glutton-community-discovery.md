@@ -68,11 +68,11 @@ A Community Curation post has a short title and a required written prompt descri
 
 Examples include horror set in isolated research facilities, found footage that builds dread through atmosphere, and films where the creature is never clearly revealed.
 
-Authors can select any number of canonical reference films marked Watched in their own Library. References are optional. Each one starts the list with one endorsement from the author and gives contributors a concrete example of the prompt. An author might start a list for slow-burn modern folk horror with two films that show what they mean. Other members can endorse those examples as the list grows.
+Authors can select up to 25 canonical reference films marked Watched in their own Library. References are optional. Each one starts the list with one endorsement from the author and gives contributors a concrete example of the prompt. An author might start a list for slow-burn modern folk horror with two films that show what they mean. Other members can endorse those examples as the list grows.
 
 ### Nominate, endorse and discuss
 
-Members choose **Endorse films** to make their first contribution and **Edit endorsements** to manage their existing films and opening comments. They can select any number of eligible Watched films. The first endorsement introduces a film and later endorsements contribute to its total. Each member can have one active endorsement per film. Each film appears once with its total and its discussions.
+Members choose **Endorse films** to make their first contribution and **Edit endorsements** to manage their existing films and opening comments. They can endorse up to 25 eligible Watched films per curation, including any reference films they added as the author. The first endorsement introduces a film and later endorsements contribute to its total. Each member can have one active endorsement per film. Each film appears once with its total and its discussions.
 
 An endorsement allows one optional comment explaining why the film fits. The member adds it in the endorsement editor and edits published text inline alongside any replies. A saved text change shows an edited marker. They can delete just the opening comment from its own Delete action and add a fresh one later. Any replies remain attached to the original conversation. The composer asks why the member endorses the film, how it fits the request and to avoid spoilers. New or edited comments and replies have a shared 4,000-character limit across Community. It starts a branching conversation. Other members can reply to it or to its replies. Comment and reply activity leave endorsement totals unchanged.
 

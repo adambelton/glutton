@@ -23,6 +23,67 @@ class CommunityReportIntakeTest < ActionDispatch::IntegrationTest
     @forgery_protection.each { |controller, enabled| controller.allow_forgery_protection = enabled }
   end
 
+  test "the report request allowance rolls forward and preserves a throttled draft before onboarding" do
+    curation = publish_curation
+    path = community_post_report_path(curation)
+    sign_in(@reporter)
+    freeze_time do
+      get new_community_post_report_path(curation)
+      draft = fields(path, explanation: "The incident falls under the conduct rules.")
+      assert_difference "Community::Report.count", 1 do
+        post path, params: draft
+        assert_redirected_to community_post_path(curation)
+      end
+
+      assert_no_difference "Community::Report.count" do
+        9.times do
+          post path, params: draft
+          assert_redirected_to community_post_path(curation)
+        end
+        post path, params: draft
+        assert_response :too_many_requests
+        assert_equal "60", response.headers["Retry-After"]
+        assert_select "textarea", text: "The incident falls under the conduct rules."
+
+        travel 1.minute
+        post path, params: draft
+        assert_redirected_to community_post_path(curation)
+        assert_equal I18n.t("community.reports.already_open"), flash[:alert]
+      end
+    end
+  end
+
+  test "the hourly report limit applies after the minute allowance recovers" do
+    curation = publish_curation
+    path = community_post_report_path(curation)
+    sign_in(@reporter)
+    freeze_time do
+      started_at = Time.current
+      get new_community_post_report_path(curation)
+      draft = fields(path)
+      assert_difference "Community::Report.count", 1 do
+        4.times do |minute|
+          travel_to(started_at + minute.minutes)
+          10.times do
+            post path, params: draft
+            assert_redirected_to community_post_path(curation)
+          end
+        end
+      end
+
+      travel_to(started_at + 4.minutes)
+      post path, params: draft
+      assert_response :too_many_requests
+      assert_equal "3360", response.headers["Retry-After"]
+
+      travel_to(started_at + 1.hour)
+      assert_no_difference "Community::Report.count" do
+        post path, params: draft
+        assert_redirected_to community_post_path(curation)
+      end
+    end
+  end
+
   test "a username report compares replacements and permits only reviewed username removal" do
     curation = publish_curation
     profile = @author.community_user

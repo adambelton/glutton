@@ -50,6 +50,14 @@ module ActivityMonitoring
     SEARCH_FILMS = "search films".freeze
     RANK_RECOMMENDATION_FILMS = "rank recommendation films".freeze
     CREATE_RATING_FILM = "create rating film".freeze
+    PUBLISH_COMMUNITY_CURATION = "publish community curation".freeze
+    OPEN_FILM_DEBRIEF = "open film debrief".freeze
+  end
+
+  module CommunityOutcomes
+    DUPLICATE = "duplicate".freeze
+    PUBLISHED = "published".freeze
+    OPENED_EXISTING = "opened_existing".freeze
   end
 
   module AssessmentOutcomes
