@@ -1,4 +1,9 @@
 en:
+  errors:
+    messages:
+      contribution_limit_reached:
+        one: "You've reached the limit for this action. Try again in %{count} second."
+        other: "You've reached the limit for this action. Try again in %{count} seconds."
   community:
     member_blocks:
       block: Block
@@ -335,6 +340,7 @@ en:
         community_username: Public username
         community_avatar_preset: Public avatar
       community/report:
+        base: Report
         reason: Reason
         explanation: Explanation
         resolution_outcome: Decision
@@ -369,6 +375,7 @@ en:
               opening_comment_too_long: "Each opening comment must be %{count} characters or fewer."
               unavailable_reference: Reference films must be eligible horror films in your Watched list.
               endorsement_film_required: Choose at least one film to endorse.
+              endorsements_per_member_limit: "Choose up to %{count} films to endorse in this curation."
               repeated_endorsement_film: "Choose %{film} only once."
               unavailable_endorsement_film: One or more selected films are no longer eligible. Choose horror films currently marked Watched in your Library.
               edit_opening_comment_on_post: "Edit the published comment for %{film} on the curation."

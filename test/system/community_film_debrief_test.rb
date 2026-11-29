@@ -1,6 +1,43 @@
 require "application_system_test_case"
 
 class CommunityFilmDebriefBrowserTest < ApplicationSystemTestCase
+  test "a throttled comment remains editable in its debrief composer" do
+    password = "a long test password"
+    member = create_community_account(email_address: "debrief-limit@example.test", password:, password_confirmation: password,
+      email_confirmed_at: Time.current, community_username: "debrief_limit", community_avatar_preset: "moth",
+      community_code_of_conduct_version: Community::CodeOfConduct.current.version, community_code_of_conduct_accepted_at: Time.current)
+    film = Registry::Film.create!(title: "The Busy Discussion")
+    Library::LibraryFilm.new(user: member, film:).add_to_watched!
+    debrief = Community::FilmDebriefs::OpenFilmDebrief.call(community_user: member.community_user, film_id: film.id)
+
+    visit new_session_path
+    fill_in I18n.t("identity.sessions.email"), with: member.email_address
+    fill_in I18n.t("identity.sessions.password"), with: password
+    click_button I18n.t("identity.sessions.sign_in")
+    assert_current_path library_path
+
+    freeze_time do
+      visit community_post_path(debrief)
+      20.times do |index|
+        body = "Comment #{index + 1}."
+        within "#film-debrief-#{debrief.id}-composer" do
+          fill_in I18n.t("community.comment_editing.body"), with: body
+          click_button I18n.t("community.film_debriefs.publish_comment")
+        end
+        assert_selector "article.community-comment", text: body
+      end
+
+      within "#film-debrief-#{debrief.id}-composer" do
+        label = I18n.t("community.comment_editing.body")
+        fill_in label, with: "The unpublished comment."
+        click_button I18n.t("community.film_debriefs.publish_comment")
+        assert_text I18n.t("errors.messages.contribution_limit_reached", count: 60)
+        assert_field label, with: "The unpublished comment."
+      end
+      assert_equal 20, debrief.comments.count
+    end
+  end
+
   test "search creates a debrief directly and the unfiltered board links to it" do
     password = "a long test password"
     member = create_community_account(email_address: "debrief-browser@example.test", password:, password_confirmation: password,

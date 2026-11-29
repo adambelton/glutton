@@ -5,6 +5,7 @@ module Community
 
     TITLE_LIMIT = 120
     DESCRIPTION_LIMIT = 2_000
+    ENDORSEMENTS_PER_MEMBER_LIMIT = 25
     ENDORSERS_FOR_PROTECTION = 3
     COMMENTS_FOR_PROTECTION = 5
     COMMENTERS_FOR_PROTECTION = 2
@@ -46,7 +47,9 @@ module Community
 
     def publish(reference_film_ids:, reference_comments:)
       valid?
-      errors.add(:base, :duplicate_references) if reference_film_ids.uniq != reference_film_ids
+      unique_reference_ids = reference_film_ids.uniq
+      errors.add(:base, :duplicate_references) if unique_reference_ids != reference_film_ids
+      validate_endorsement_count(unique_reference_ids.size)
       validate_opening_comment_lengths(reference_comments)
       return self if errors.any?
 
@@ -67,6 +70,9 @@ module Community
 
       selected_ids = film_ids.to_set
       additions = selected_ids.to_a - endorsements.keys
+      validate_endorsement_count(selected_ids.size) if additions.any?
+      return if errors.any?
+
       films = yield additions
       validate_endorsement_selection(endorsements:, film_ids:, additions:, films:, comments:)
       validate_opening_comment_lengths(comments)
@@ -158,6 +164,12 @@ module Community
     end
 
     private
+
+    def validate_endorsement_count(count)
+      if count > ENDORSEMENTS_PER_MEMBER_LIMIT
+        errors.add(:base, :endorsements_per_member_limit, count: ENDORSEMENTS_PER_MEMBER_LIMIT)
+      end
+    end
 
     def owned_by?(community_user:)
       community_user_id.present? && community_user_id == community_user&.id
