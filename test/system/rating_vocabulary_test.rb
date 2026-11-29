@@ -116,6 +116,15 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
     skip = find_button(I18n.t("ratings.browser.dismiss"))
     watchlist = find_button(I18n.t("library.detail.add_to_watchlist"))
     choices = all("#rating-panel .rating-choice", count: 4)
+    choices.each do |choice|
+      label = choice.find(".rating-choice-caption")
+      icon = element_rectangle(label.find("svg"))
+      caption = element_rectangle(label.find("span"))
+      assert_in_delta 20, icon.width, 1
+      assert_in_delta 20, icon.height, 1
+      assert_in_delta 16, icon.x - element_rectangle(label).x, 1
+      assert_in_delta 8, caption.x - (icon.x + icon.width), 1
+    end
     before = choices.map { |choice| card_position(choice) }
     skip_position = card_position(skip)
     watchlist_position = card_position(watchlist)
@@ -155,6 +164,10 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
       })(arguments[0])
     JS
     assert_equal 2, lines if width == 320
+    choice = element_rectangle(long_label.ancestor(".rating-choice"))
+    text = element_rectangle(long_label)
+    assert_operator text.y, :>=, choice.y
+    assert_operator text.y + text.height, :<=, choice.y + choice.height
     assert_equal before, choices.map { |choice| card_position(choice) }
     cancel.click
     assert_no_selector "#rating-vocabulary-editor"

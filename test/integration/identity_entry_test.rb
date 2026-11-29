@@ -228,6 +228,8 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
 
   test "public information and policies are linked from the shared footer" do
     get root_path
+    assert_select "main a[href=?]", privacy_notice_path, count: 0
+    assert_not_includes response.body, I18n.t("identity.about.credits.tmdb_notice")
     landing_faq = Nokogiri::HTML(response.body).at_css(".marketing-faq").text
     assert_select "body > footer nav" do
       assert_select "a[href=?]", about_path, text: I18n.t("identity.about.title")
@@ -250,6 +252,12 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_select "main h2", text: I18n.t("identity.about.recommendations.title")
     assert_select "main h3", text: I18n.t("identity.about.community.curations.title")
     assert_select "main h3", text: I18n.t("identity.about.community.debriefs.title")
+    assert_select "#credits" do
+      assert_select "h2", text: I18n.t("identity.about.credits.title")
+      assert_select "a[href=?] img[alt=?]", "https://www.themoviedb.org", I18n.t("identity.about.credits.tmdb_name")
+      assert_select "p", text: I18n.t("identity.about.credits.attribution")
+      assert_select "p", text: I18n.t("identity.about.credits.tmdb_notice")
+    end
     assert_equal landing_faq, Nokogiri::HTML(response.body).at_css(".marketing-faq").text
     email = I18n.t("identity.about.contact.email")
     assert_select "#contact a[href=?]", "mailto:#{email}", text: email
@@ -307,7 +315,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_select "header a[href=?]", new_session_path
     assert_select "header a[href=?]", new_registration_path
     assert_select "header form[action=?]", session_path, count: 0
-    assert_select 'header .ui-auth-links a[href=?] + div > button[aria-haspopup="dialog"]', new_registration_path, text: "Discard"
+    assert_select 'header .ui-auth-links button[aria-haspopup="dialog"]', text: "Discard"
     assert_select "header dialog form[action=?]", guest_session_path do
       assert_select 'input[name="_method"][value="delete"]'
       assert_select "button", "Discard"

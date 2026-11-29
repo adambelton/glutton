@@ -18,6 +18,7 @@ module Views
             post_list
             text_link(t("community.curations.complete_setup"), account_community_path) unless @can_post || suspended
             pagination
+            moderation_link("community-board-moderation-mobile") if @can_access_moderation
           end
         end
       end
@@ -26,12 +27,14 @@ module Views
 
       def board_actions
         div(class: "community-board-actions flex flex-wrap items-center gap-2 pb-2") do
-          if @can_access_moderation
-            render RubyUI::Link.new(href: community_moderation_reports_path, class: "ui-link community-moderation-link") do
-              t("community.moderation.title")
-            end
-          end
+          moderation_link("community-moderation-link") if @can_access_moderation
           create_curation_action if @can_post
+        end
+      end
+
+      def moderation_link(class_name)
+        render RubyUI::Link.new(href: community_moderation_reports_path, class: "ui-link #{class_name}") do
+          t("community.moderation.title")
         end
       end
 

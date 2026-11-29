@@ -13,8 +13,6 @@ en:
       try_it_out: Try it out
       guest_explanation: Try it without an account. Register later to keep your progress.
       back: Back to browsing
-      attribution: Film information and posters from TMDB.
-      tmdb_disclaimer: This product uses the TMDB API but is not endorsed or certified by TMDB.
       guest_banner_label: Guest account reminder
       guest_banner: You are browsing as a guest.
       save_progress: Register to save your progress.

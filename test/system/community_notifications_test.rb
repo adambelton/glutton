@@ -21,11 +21,12 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
     click_button I18n.t("identity.sessions.sign_in")
     assert_current_path library_path
     set_viewport(390, 850)
-    navigation = find("select.ui-primary-navigation")
-    assert_equal I18n.t("community.notifications.title"), navigation.all("option").last.text
-    navigation.select(I18n.t("community.notifications.title"))
+    inbox_title = I18n.t("community.notifications.title")
+    assert_no_selector "select.ui-primary-navigation option", exact_text: inbox_title, visible: :all
+    click_link inbox_title, href: notifications_path
     assert_current_path notifications_path
-    assert_select I18n.t("ui.navigation"), selected: I18n.t("community.notifications.title")
+    assert_selector "select.ui-primary-navigation option:checked[hidden]:disabled", exact_text: inbox_title, visible: :all
+    assert_no_selector "select.ui-primary-navigation option[value='#{notifications_path}']", visible: :all
     click_link "Notification settings"
     assert_selector "#notification-settings"
     settings_form = find(".community-notification-settings")

@@ -44,8 +44,21 @@ class LandingInteractionsTest < ApplicationSystemTestCase
         assert_operator bounds.fetch("right"), :<=, width
       end
       closing = find(".demo-entry")
+      assert_equal "0px", closing.style("border-top-width").fetch("border-top-width")
+      assert_equal "0px", closing.style("padding-top").fetch("padding-top")
+      faq = element_rectangle(find(".marketing-faq"))
+      profile = element_rectangle(preview(:profile))
+      assert_in_delta faq.y - (profile.y + profile.height), element_rectangle(closing).y - (faq.y + faq.height), 1
+      all(".marketing-feature", count: 4).each do |feature|
+        intro = element_rectangle(feature.find(".marketing-feature-intro"))
+        example = element_rectangle(feature.find(".marketing-preview"))
+        assert_in_delta 24, example.y - (intro.y + intro.height), 1
+      end
       closing_actions = closing.find(".preview-actions")
+      guest_explanation = I18n.t("identity.entry.guest_explanation")
+      assert closing.has_text?(guest_explanation)
       unless mobile
+        assert_no_selector ".demo-intro p", exact_text: guest_explanation
         assert_selector ".preview-actions a.ui-link", exact_text: I18n.t("ui.register")
         assert_no_selector ".preview-actions a.ui-action-button", exact_text: I18n.t("ui.register")
         next
@@ -58,8 +71,14 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       assert_in_delta element_rectangle(hero).width, element_rectangle(guest).width, 1
       assert_operator element_rectangle(login).y, :>, element_rectangle(guest).y + element_rectangle(guest).height
       assert_full_width_entry_actions(row, hero, selector: "a.ui-action-button", count: 2)
-      description = element_rectangle(hero.all("p").last)
+      description = element_rectangle(hero.all(":scope > p").last)
       assert_operator element_rectangle(row).y - (description.y + description.height), :>, 28
+      hero_note = row.find("p", exact_text: guest_explanation)
+      assert_equal "center", hero_note.style("text-align").fetch("text-align")
+      note = element_rectangle(hero_note)
+      assert_operator note.y, :>, element_rectangle(login).y + element_rectangle(login).height
+      assert_in_delta element_rectangle(hero).x, note.x, 1
+      assert_in_delta element_rectangle(hero).width, note.width, 1
       guest.send_keys(:tab)
       assert_equal login, page.evaluate_script("document.activeElement")
 
@@ -94,6 +113,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
     visit root_path
     within ".marketing-faq" do
       assert_selector "details:not([open])", count: 7
+      assert_equal "1px", find("details:last-child").style("border-bottom-width").fetch("border-bottom-width")
       first, second = I18n.t("identity.entry.faq.questions").first(2)
       question = find("summary", text: first.fetch(:question))
       assert_no_text first.fetch(:answer).first

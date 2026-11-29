@@ -656,7 +656,15 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     assert_equal first_poster.x, second_poster.x
     assert_operator first_poster.y + first_poster.height, :<=, second_poster.y
 
+    desktop_style = card.style("background-color", "border-top-width", "padding-inline-start")
+    assert_equal "1px", desktop_style.fetch("border-top-width")
+    assert_equal "12px", desktop_style.fetch("padding-inline-start")
+
     set_viewport(430, 900)
+    mobile_style = card.style("background-color", "border-top-width", "padding-inline-start")
+    assert_equal desktop_style.fetch("background-color"), mobile_style.fetch("background-color")
+    assert_equal "1px", mobile_style.fetch("border-top-width")
+    assert_equal "10px", mobile_style.fetch("padding-inline-start")
     assert_operator element_rectangle(shorter_card).y + element_rectangle(shorter_card).height, :<=, element_rectangle(card).y
     assert_equal element_rectangle(shorter_card).x, element_rectangle(card).x
     action_row = find(".ui-page-body.ui-card .community-board-actions")

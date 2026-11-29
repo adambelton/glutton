@@ -6,12 +6,15 @@ module Views
       end
 
       def view_template
-        render Shared::Layout.new(title: t("identity.entry.title"), header_entry_on_mobile: false) do
+        render Shared::Layout.new(title: t("identity.entry.title")) do
           main(id: "main-content", tabindex: "-1", class: "landing-demo") do
             header(class: "demo-intro") do
               h1 { hero_heading }
               t("identity.entry.demo.description").each { |paragraph| p { paragraph } }
-              div(class: "hero-entry-actions") { render ::Identity::AccountEntryControls.new(prominent: true) }
+              div(class: "hero-entry-actions") do
+                render ::Identity::AccountEntryControls.new(prominent: true)
+                p(class: "col-span-full text-center muted") { t("identity.entry.guest_explanation") }
+              end
             end
             feature_section(:ratings) do
               if @examples.present?
@@ -55,12 +58,6 @@ module Views
               p { t("identity.entry.demo.invitation") }
               entry_actions
               p(class: "muted") { t("identity.entry.guest_explanation") }
-              p { text_link(t("identity.privacy_notice.title"), privacy_notice_path) }
-              p(class: "preview-attribution") do
-                a(href: "https://www.themoviedb.org", rel: "noreferrer") { t("identity.entry.attribution") }
-                plain " "
-                plain t("identity.entry.tmdb_disclaimer")
-              end
             end
           end
         end
