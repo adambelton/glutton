@@ -1,11 +1,14 @@
 module Community
   class ReportsController < ApplicationController
+    include RequestRateLimits
+
     before_action :require_member_access
     before_action :validate_target_identifiers
 
     rescue_from Errors::MembershipRequired, with: -> { head :forbidden }
     rescue_from ActiveRecord::RecordNotFound, Errors::NominationUnavailable, Errors::ReportTargetUnavailable, with: -> { head :not_found }
     rescue_from Errors::ReportAlreadyOpen do
+      ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::CommunityOutcomes::DUPLICATE)
       redirect_to return_path, alert: t("community.reports.already_open"), status: :see_other
     end
 
@@ -16,6 +19,11 @@ module Community
     def create
       fields = params.expect(report: [ :reason, :explanation, :revision ])
       reason, explanation, revision = fields.values_at(:reason, :explanation, :revision)
+      if (retry_after = request_retry_after(:report))
+        draft = rate_limited_draft(Report.new(reason:, explanation:), retry_after:)
+        return render_form(draft, status: contribution_error_status(draft))
+      end
+
       report = report_workflow.submit(reporter_id: current_user.id, reason:, explanation:,
         revision: revision.is_a?(String) ? revision : nil)
       if report.persisted?

@@ -11,6 +11,12 @@ module Community
       body = params[:body]
       raise ActionController::BadRequest unless body.nil? || body.is_a?(String)
 
+      if (retry_after = request_retry_after(:discussion))
+        composer = Discussions::PublishCurationReply.load_for_reply(curation_id: post_id, comment_id:, community_user: current_user.community_user)
+        reply = rate_limited_draft(CommentContent.new(body:), retry_after:)
+        return render_curation_reply_editor(composer.merge(reply:), status: contribution_error_status(reply))
+      end
+
       composer = Discussions::PublishCurationReply.call(curation_id: post_id, comment_id:,
         community_user: current_user.community_user, body:)
       reply = composer.fetch(:reply)

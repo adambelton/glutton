@@ -14,6 +14,63 @@ class CommunityFilmDebriefTest < ActionDispatch::IntegrationTest
     @previous_forgery_protection.each { |controller, enabled| controller.allow_forgery_protection = enabled }
   end
 
+  test "reading existing debriefs stays available at the debrief submission limit" do
+    films = Array.new(11) do |index|
+      film = create_film("Debrief limit film #{index.to_s.rjust(2, '0')}")
+      watch(@member, film)
+      film
+    end
+    sign_in(@member)
+    path = community_posts_path
+    freeze_time do
+      films.first(10).each do |film|
+        get community_path(q: film.title)
+        post path, params: debrief_publication_fields(path)
+        assert_response :see_other
+      end
+
+      get community_path(q: films.last.title)
+      assert_no_difference "Community::PostFilmDebrief.count" do
+        post path, params: debrief_publication_fields(path)
+        assert_response :too_many_requests
+        assert_equal "60", response.headers["Retry-After"]
+
+        get community_post_path(Community::PostFilmDebrief.find_by!(film: films.first))
+        assert_response :success
+      end
+    end
+  end
+
+  test "standalone comments and replies share a request limit that releases capacity as requests age out" do
+    debrief = open_discussion
+    root = publish_comment(debrief, "A root for replies.")
+    sign_in(@member)
+    path = community_post_comments_path(debrief)
+    reply_path = reply_community_post_comment_path(debrief, root)
+    freeze_time do
+      get community_post_path(debrief)
+      token = form_token(path)
+      20.times do
+        post path, params: { authenticity_token: token, body: "" }
+        assert_response :unprocessable_content
+      end
+
+      get new_reply_community_post_comment_path(debrief, root)
+      submission = { authenticity_token: form_token(reply_path), body: "A draft reply." }
+      assert_no_difference "Community::Comment.count" do
+        post reply_path, params: submission
+      end
+      assert_response :too_many_requests
+      assert_equal "60", response.headers["Retry-After"]
+      assert_select "textarea[name=body]", text: "A draft reply."
+
+      travel 1.minute
+      post reply_path, params: submission
+      assert_response :see_other
+      assert_equal "A draft reply.", debrief.comments.find_by!(parent: root).content.body
+    end
+  end
+
   test "a Watched-film placeholder opens one system-owned thread which survives account closure" do
     film = Registry::Film.create!(id: 1_000_000_000, title: "The Quiet House", release_date: Date.new(1987, 4, 1),
       tmdb_metadata: { details: { poster_path: "/quiet-house.jpg" } })

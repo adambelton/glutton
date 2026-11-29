@@ -1,5 +1,7 @@
 module Community
   class PostsController < ApplicationController
+    include RequestRateLimits
+
     before_action :require_member_access
     rescue_from Errors::MembershipRequired, Identity::Errors::Unavailable, with: -> { head :forbidden }
     rescue_from Errors::CurationEditUnavailable, Errors::CurationDeletionUnavailable, with: -> { head :forbidden }
@@ -87,7 +89,15 @@ module Community
     private
 
     def publish_curation
+      ActivityMonitoring.current_operation_span&.set_operation(ActivityMonitoring::Operations::PUBLISH_COMMUNITY_CURATION)
       title, description, reference_film_ids, reference_comments = publication_fields
+      if (retry_after = request_retry_after(:curation))
+        return head :forbidden unless Membership::PostingAccess.allowed?(user: current_user)
+
+        draft = rate_limited_draft(PostCommunityCuration.new(title:, description:), retry_after:)
+        return render_form(draft, reference_film_ids:, reference_comments:, status: contribution_error_status(draft))
+      end
+
       community_user = current_user.community_user
       curation = Curations::PublishCuration.call(community_user:, title:, description:, reference_film_ids:, reference_comments:)
       if curation.errors.any?
@@ -98,8 +108,22 @@ module Community
     end
 
     def open_film_debrief
+      ActivityMonitoring.current_operation_span&.set_operation(ActivityMonitoring::Operations::OPEN_FILM_DEBRIEF)
       film_id = discussion_id(params[:film_id])
+      if (retry_after = request_retry_after(:debrief))
+        return head :forbidden unless Membership::PostingAccess.allowed?(user: current_user)
+
+        contribution_retry_after(retry_after)
+        return render plain: t("errors.messages.contribution_limit_reached", count: retry_after), status: :too_many_requests
+      end
+
       debrief = FilmDebriefs::OpenFilmDebrief.call(community_user: current_user.community_user, film_id:)
+      outcome = if debrief.previously_new_record?
+        ActivityMonitoring::CommunityOutcomes::PUBLISHED
+      else
+        ActivityMonitoring::CommunityOutcomes::OPENED_EXISTING
+      end
+      ActivityMonitoring.current_operation_span&.set_outcome(outcome)
       redirect_to community_post_path(debrief), status: :see_other
     end
 
