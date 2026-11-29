@@ -18,7 +18,8 @@ module Community
         section do
           public_send(@topic_heading) { t("#{scope}.copyright.title") }
           p { t("#{scope}.copyright.description") }
-          text_link(t("#{scope}.copyright.email"), "mailto:#{t("#{scope}.copyright.email")}")
+          email = t("identity.about.contact.email")
+          text_link(email, "mailto:#{email}")
         end
       end
     end

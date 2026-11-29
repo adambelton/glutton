@@ -26,6 +26,9 @@ class PrivacyNoticeTest < ActionDispatch::IntegrationTest
     assert_select "#ai-providers"
     assert_select "dt", text: I18n.t("identity.privacy_notice_v#{version}.providers.typesafe.name")
     assert_select "dt", text: I18n.t("identity.privacy_notice_v#{version}.providers.openai.name")
+    assert_select "dd", text: /sends the current profile text and relevant film quality information to TypeSafe/
+    assert_select "p", text: /Pending and escalated reports keep their copied evidence/
+    assert_select "p", text: /A protected curation and its discussion can remain with your authorship removed/
   end
 
   test "privacy always shows the current notice without a version label" do
@@ -44,6 +47,8 @@ class PrivacyNoticeTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "p", text: /\AVersion \d+\z/, count: 0
       assert_select "p", text: /Guest access lasts 24 hours/
+      assert_select "h2", text: "Community safety, reports and appeals"
+      assert_select "a[href='mailto:hello@glutton.watch']", text: "hello@glutton.watch"
     end
   end
 end

@@ -333,7 +333,6 @@ en:
       copyright:
         title: Copyright complaints
         description: Custom avatars may be subject to copyright infringement notices. If we receive a complaint about your avatar, we may remove it. Send copyright notices to the address below.
-        email: hello@adambelton.com
   activerecord:
     attributes:
       community/community_user:

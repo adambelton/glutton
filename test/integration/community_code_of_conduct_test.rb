@@ -23,7 +23,7 @@ class CommunityCodeOfConductTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "h1", I18n.t("community.conduct.title")
       assert_select ".community-conduct-text p", text: /\AVersion \d+\z/, count: 0
-      assert_select "a[href='mailto:#{I18n.t("community.code_of_conduct_v1.copyright.email")}']"
+      assert_select "a[href='mailto:#{I18n.t("identity.about.contact.email")}']"
       assert_select "header .ui-auth-links a[href=?]", new_session_path
       assert_select "header .ui-auth-links a[href=?]", new_registration_path
     end

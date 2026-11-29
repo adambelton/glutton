@@ -8,13 +8,11 @@ module Views
       def view_template
         page(title: notice_text("title"), pending_reminder: false) do
           p { notice_text("operator") }
-          %i[data lawful_bases providers international_transfers retention account_deletion backups rights].each do |topic|
+          %i[data community lawful_bases providers international_transfers retention account_deletion backups rights].each do |topic|
             section do
               h2 { notice_text("#{topic}.title") }
-              if topic == :providers
-                ai_providers
-                notice_text("providers.paragraphs").each { |paragraph| p { paragraph } }
-              elsif topic == :international_transfers
+              ai_providers if topic == :providers
+              if %i[community providers international_transfers].include?(topic)
                 notice_text("#{topic}.paragraphs").each { |paragraph| p { paragraph } }
               else
                 p { notice_text("#{topic}.description") }
