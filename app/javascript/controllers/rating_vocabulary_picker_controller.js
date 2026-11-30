@@ -65,19 +65,40 @@ export default class extends Controller {
   submitEnd({ detail: { success } }) {
     if (!success) return
 
-    this.savedValue = this.submitted
     if (this.hasDialogTarget) {
-      this.valueTarget.form.dataset.formSubmissionBaselineValue = JSON.stringify({ vocabulary: this.savedValue })
+      this.valueTarget.form.dataset.formSubmissionBaselineValue = JSON.stringify({ vocabulary: this.submitted })
     }
-    this.symbolTarget.replaceChildren(...this.copyChildren(this.choice(this.savedValue).firstElementChild))
     Turbo.cache.clear()
+    this.applyVocabulary(this.submitted)
+  }
+
+  applyPreview() {
+    const key = this.valueTarget.value
+    this.applyVocabulary(key)
+    this.dispatch("preview-applied", { detail: { key } })
+  }
+
+  syncPreview({ target, detail: { key } }) {
+    if (target === this.element || !target.closest(".demo-carousel")?.contains(this.element)) return
+
+    this.setVocabulary(key)
+    this.reset()
+  }
+
+  applyVocabulary(key) {
+    this.setVocabulary(key)
     this.close()
+  }
+
+  setVocabulary(key) {
+    this.savedValue = key
+    this.symbolTarget.replaceChildren(...this.copyChildren(this.choice(key).firstElementChild))
   }
 
   reset() {
     this.preview(this.savedValue)
     this.optionsTarget.open = false
-    this.errorTarget.textContent = ""
+    if (this.hasErrorTarget) this.errorTarget.textContent = ""
   }
 
   choice(key) {

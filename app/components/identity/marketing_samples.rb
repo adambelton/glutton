@@ -24,27 +24,17 @@ module Identity
     PROFILE_QUALITY_RANKINGS = {
       top: [
         { key: "slow_building_tension", score: 32 },
-        { key: "paranoia_and_distrust", score: 30 },
-        { key: "practical_creature_effects", score: 28 },
+        { key: "expressive_practical_effects", score: 28 },
         { key: "believable_environments", score: 25 },
         { key: "human_vulnerability", score: 23 },
-        { key: "atmospheric_sound", score: 21 },
-        { key: "visual_storytelling", score: 19 },
-        { key: "distinctive_creature_design", score: 17 },
-        { key: "isolated_settings", score: 15 },
-        { key: "ambiguous_mysteries", score: 12 }
+        { key: "atmospheric_sound_and_imagery", score: 21 }
       ],
       bottom: [
-        { key: "cheap_jump_scares", score: -29 },
-        { key: "formulaic_modern_remakes", score: -26 },
-        { key: "repetitive_loud_stings", score: -23 },
-        { key: "false_alarm_scares", score: -21 },
-        { key: "predictable_scare_rhythms", score: -19 },
-        { key: "disposable_characters", score: -16 },
-        { key: "spectacle_over_atmosphere", score: -14 },
-        { key: "excessive_exposition", score: -12 },
-        { key: "empty_nostalgia", score: -10 },
-        { key: "overexplained_endings", score: -8 }
+        { key: "predictable_jump_scares", score: -29 },
+        { key: "loud_scare_cues", score: -23 },
+        { key: "thematic_repetition", score: -16 },
+        { key: "effects_without_dramatic_purpose", score: -10 },
+        { key: "thin_characterisation", score: -8 }
       ]
     }.freeze
 

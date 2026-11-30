@@ -11,6 +11,7 @@ module Views
             header(class: "demo-intro") do
               h1 { hero_heading }
               t("identity.entry.demo.description").each { |paragraph| p { paragraph } }
+              p(class: "demo-positioning") { t("identity.entry.demo.positioning") }
               div(class: "hero-entry-actions") do
                 render ::Identity::AccountEntryControls.new(prominent: true)
                 p(class: "col-span-full text-center muted") { t("identity.entry.guest_explanation") }
@@ -27,13 +28,19 @@ module Views
                 empty_preview
               end
             end
+            feature_section(:profile) do
+              div(class: "demo-browser account-page") do
+                h3 { t("account.profile") }
+                render ::Account::TasteProfile.new(profile: sample_profile)
+              end
+            end
             feature_section(:recommendations) do
               films = ::Identity::MarketingSamples::RECOMMENDATION_FILM_IDS.filter_map { |id| @films[id] }
               if films.present?
                 render ::Identity::PreviewCarousel.new(feature: :recommendations, labels: films.map(&:title)) do |index|
                   film = films.fetch(index)
                   match_percentage = ::Identity::MarketingSamples::RECOMMENDATION_MATCHES.fetch(film.tmdb_id)
-                  render ::Recommendations::FilmCard.new(film:, match_percentage:, readonly: true)
+                  render ::Recommendations::FilmCard.new(film:, match_percentage:, readonly: true, sample_active: index.zero?)
                 end
               else
                 empty_preview
@@ -46,12 +53,7 @@ module Views
                 empty_preview
               end
             end
-            feature_section(:profile) do
-              div(class: "demo-browser account-page") do
-                h3 { t("account.profile") }
-                render ::Account::TasteProfile.new(profile: sample_profile)
-              end
-            end
+            feature_section(:community)
             render ::Identity::FrequentlyAskedQuestions.new
             section(class: "demo-entry", aria: { label: t("identity.entry.demo.get_started") }) do
               h2 { t("identity.entry.demo.get_started") }
@@ -87,9 +89,7 @@ module Views
             h2(id: "#{feature}-preview-heading") { t("identity.entry.features.#{feature}.title") }
             p { t("identity.entry.features.#{feature}.description") }
           end
-          div(class: "marketing-preview") do
-            yield
-          end
+          div(class: "marketing-preview") { yield } if block_given?
         end
       end
 

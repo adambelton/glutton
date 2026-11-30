@@ -110,24 +110,24 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "curated controls are static with distinct field groups and unique ids" do
+  test "curated mutation controls are read-only with distinct field groups and unique ids" do
     create_marketing_catalogue
     get root_path
     assert_response :success
     assert_select ".demo-frame", count: 6
-    assert_select ".marketing-preview a[href], .marketing-preview iframe", count: 0
+    assert_select ".marketing-preview a[href]", count: 0
     assert_select ".marketing-preview form", count: 0
     assert_select '.library-preview-search[disabled] input[type="search"]', count: 2
     assert_select '.demo-controls .demo-dot[aria-current="true"]', count: 2
     assert_select ".demo-controls .demo-rotation", count: 0
     assert_select ".demo-frame textarea[readonly]", count: 3
     notes = Nokogiri::HTML(response.body).css(".demo-frame textarea[readonly]").map { |field| field.text.strip }
+    assert_equal %w[alien the_thing the_substance].map { |film| I18n.t("identity.entry.demo.examples.#{film}.notes") }, notes
     assert_operator notes.first.split("\n\n").size, :>=, 3
-    assert_equal I18n.t("identity.entry.demo.examples.the_thing.notes"), notes.second
     assert_equal 1, notes.second.lines.size
     assert_select '.demo-browser input[name="rating_film_id"]', count: 0
     assert_select ".demo-browser .rating-choices[disabled]", count: 3
-    assert_select ".demo-browser .rating-actions button[disabled]", count: 9
+    assert_select ".demo-browser .rating-actions[data-readonly] button[disabled]", count: 9
     assert_select ".demo-browser fieldset[disabled] input[checked]", count: 3
     document = Nokogiri::HTML(response.body)
     groups = document.css('.demo-frame input[type="radio"]').map { |node| node["name"] }.uniq
@@ -136,7 +136,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_equal ids.uniq, ids
   end
 
-  test "previews retain safe poster and source presentation with static trailer imagery" do
+  test "previews retain safe images and source labels and load only the selected trailer" do
     create_marketing_catalogue(poster_paths: { 1091 => "https://evil.test/poster.jpg" })
     get root_path
     assert_select 'img[src="https://image.tmdb.org/t/p/w500/poster.jpg"]'
@@ -145,21 +145,22 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_select '[aria-labelledby="ratings-preview-heading"] .rating-film-links', count: 3
     assert_select ".rating-film-link", text: I18n.t("registry.film_presentation.wikipedia")
     assert_select ".rating-film-link", text: I18n.t("registry.film_presentation.tmdb")
-    assert_select 'img.recommendation-trailer-still[src="https://i.ytimg.com/vi/97OQ7MQC5Ck/hqdefault.jpg"]'
-    assert_select ".recommendation-trailer-still", count: 3
-    assert_select '.recommendation-trailer-play[aria-hidden="true"] svg', count: 3
-    assert_select ".recommendation-trailer-caption", count: 0
-    assert_select ".marketing-preview iframe, .marketing-preview a[href]", count: 0
+    assert_select ".marketing-preview a[href], .recommendation-trailer img", count: 0
+    assert_select ".recommendation-trailer iframe[loading=lazy][allowfullscreen]", count: 3
+    assert_select ".recommendation-trailer iframe[src]", count: 1
+    assert_select '.recommendation-trailer iframe[src="https://www.youtube.com/embed/yAmO3vanfDQ"][title=?]',
+      I18n.t("recommendations.trailer_for", title: "Ring"), count: 1
+    assert_select ".demo-frame[hidden] iframe:not([src])", count: 2
   end
 
-  test "marketing explains the four features in order using complete static app previews" do
+  test "marketing introduces five features in order with read-only product previews" do
     create_marketing_catalogue
     get root_path
     assert_response :success
     document = Nokogiri::HTML(response.body)
-    assert_equal %w[ratings-preview-heading recommendations-preview-heading library-preview-heading profile-preview-heading],
+    assert_equal %w[ratings-preview-heading profile-preview-heading recommendations-preview-heading library-preview-heading community-preview-heading],
       document.css(".marketing-feature-intro h2").map { |heading| heading["id"] }
-    %w[ratings recommendations library profile].each do |feature|
+    %w[ratings profile recommendations library community].each do |feature|
       assert_select "##{feature}-preview-heading", I18n.t("identity.entry.features.#{feature}.title")
     end
     assert_select ".marketing-preview .recommendation-film button[disabled]", count: 9
@@ -167,14 +168,15 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "Illustrative example"
     assert_not_includes response.body, "These examples use fictional ratings and notes."
     assert_select ".marketing-preview .profile-narrative", count: 1
-    assert_select ".marketing-preview .profile-quality-item", count: 20
+    assert_select ".marketing-preview .profile-quality-item", count: 10
     profile_text = document.at_css(".profile-narrative").text
-    assert_includes profile_text, "Quiet does not have to mean uneventful: a change in trust"
+    assert_includes profile_text, "quiet anticipation and grotesque excess can work for the same reason"
+    assert_includes 120..180, profile_text.split.size
     assert_not_includes profile_text, "=>"
     assert_select ".marketing-preview .profile-evidence-list, .marketing-preview .profile-annotation", count: 0
-    assert_select ".marketing-preview details.profile-quality-item:not([open])", count: 20
-    assert_select ".marketing-preview .profile-quality-item > summary", count: 20
-    assert_equal %w[+32 +30 +28 +25 +23 +21 +19 +17 +15 +12 -29 -26 -23 -21 -19 -16 -14 -12 -10 -8],
+    assert_select ".marketing-preview details.profile-quality-item:not([open])", count: 10
+    assert_select ".marketing-preview .profile-quality-item > summary", count: 10
+    assert_equal %w[+32 +28 +25 +23 +21 -29 -23 -16 -10 -8],
       document.css(".marketing-preview .profile-quality-score").map(&:text)
     assert_select ".marketing-preview .library-films", count: 2
     assert_select ".marketing-preview .library-film h3 a", count: 0
@@ -206,9 +208,9 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
   test "marketing entry actions and FAQ surround the feature demonstrations" do
     get root_path
     document = Nokogiri::HTML(response.body)
-    assert_equal %w[header section section section section section section], document.css("main.landing-demo > *").map(&:name)
+    assert_equal %w[header section section section section section section section], document.css("main.landing-demo > *").map(&:name)
     assert_select ".demo-intro > p + .hero-entry-actions", count: 1
-    %w[ratings recommendations library profile].each do |feature|
+    %w[ratings profile recommendations library community].each do |feature|
       assert_select "[aria-labelledby='#{feature}-preview-heading'] .marketing-feature-intro > p:not(.preview-eyebrow)",
         count: 1, text: I18n.t("identity.entry.features.#{feature}.description")
     end
@@ -219,9 +221,10 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_equal questions.pluck(:question), document.css(".marketing-faq summary").map(&:text)
     assert_select ".marketing-faq details:not([open]) > summary", count: 7
     assert_equal "marketing-faq", document.at_css(".demo-entry").previous_element["class"]
-    document.css(".marketing-feature").each do |section|
-      assert_equal "marketing-preview", section.element_children.last["class"]
-    end
+    assert_select ".demo-intro .demo-positioning", text: I18n.t("identity.entry.demo.positioning")
+    assert_select ".marketing-feature > .marketing-preview", count: 4
+    assert_select '[aria-labelledby="community-preview-heading"] + .marketing-faq'
+    assert_select '[aria-labelledby="community-preview-heading"] .marketing-preview', count: 0
     assert_no_match(/\bwe(?:'re|'ve|'ll)?\b|\bre-review\b|trying to|hoping to|I want to/i, document.at_css("main").text)
     assert_no_match(/translation missing/i, response.body)
   end
@@ -276,7 +279,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     @film.destroy!
     get root_path
     assert_response :success
-    assert_select ".marketing-feature", count: 4
+    assert_select ".marketing-feature", count: 5
     assert_select ".preview-empty", count: 3
     assert_select ".profile-narrative"
     assert_select ".demo-entry form[action=?]", guest_session_path
@@ -291,7 +294,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
       assert_select ".recommendation-media.recommendation-backdrop[src=?][alt=?]", "https://image.tmdb.org/t/p/w780/still.jpg",
         I18n.t("recommendations.backdrop_for", title: backdrop_film.title), count: 1
       assert_select '.recommendation-media.recommendation-placeholder[aria-hidden="true"]', count: 1
-      assert_select ".recommendation-trailer-still, iframe", count: 0
+      assert_select "iframe", count: 0
     end
   end
 

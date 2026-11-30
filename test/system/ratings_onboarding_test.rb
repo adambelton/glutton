@@ -38,6 +38,34 @@ class RatingsOnboardingTest < ApplicationSystemTestCase
     assert_equal border, find_button(I18n.t("recommendations.reject")).style(*border.keys)
   end
 
+  test "mobile action rows fill the content and the sticky picker masks the poster gutters" do
+    films = Array.new(8) { |index| Registry::Film.create!(title: "Candidate #{index}") }
+    visit new_rating_path
+    set_viewport(320, 780, mobile: true)
+    click_button I18n.t("identity.entry.try_it_out")
+    content = element_rectangle(find(".ui-content"))
+    choose = find_button(I18n.t("ratings.onboarding.choose"))
+    surprise = find_button(I18n.t("ratings.onboarding.surprise"))
+    assert_mobile_button_row(content, choose, surprise)
+
+    choose.click
+    picker = find(".rating-picker-actions")
+    start = find_button(I18n.t("ratings.onboarding.start"), disabled: true)
+    back = find_button(I18n.t("ratings.onboarding.cancel"))
+    assert_mobile_button_row(content, start, back)
+
+    first_choice = find("input[type=checkbox][value='#{films.first.id}']")
+    first_choice.check
+    first_choice.evaluate_script("this.closest('.rating-film-option').scrollIntoView({ block: 'start' })")
+    assert_selector ".rating-picker-actions[data-stuck]"
+    assert_equal [ 0, 0, 320 ], picker.evaluate_script("(({ x, y, width }) => [x, y, width])(this.getBoundingClientRect())")
+    assert picker.evaluate_script("document.elementFromPoint(13, 8).closest('.rating-picker-actions') === this")
+    assert_equal 320, page.evaluate_script("document.documentElement.scrollWidth")
+    assert first_choice.checked?
+  ensure
+    reset_viewport
+  end
+
   test "scrolling loads the next ranked batch and preserves selections" do
     first = Registry::Film.create!(title: "Z first", tmdb_metadata: { details: { vote_count: 50 } })
     middle = Array.new(23) { |index| Registry::Film.create!(title: "Middle #{index}", tmdb_metadata: { details: { vote_count: 10 } }) }
@@ -63,6 +91,11 @@ class RatingsOnboardingTest < ApplicationSystemTestCase
     assert_in_delta 0, page.evaluate_script("document.querySelector('.rating-picker-actions').getBoundingClientRect().top"), 1
     assert_selector ".rating-picker-actions[data-stuck]"
     assert_not_equal initial_border, actions.style("border-bottom-color")
+    card = element_rectangle(find(".ui-page-body"))
+    bar = element_rectangle(actions)
+    assert_in_delta card.x + 1, bar.x, 1
+    assert_in_delta card.width - 2, bar.width, 1
+    assert actions.evaluate_script("document.elementFromPoint(this.firstElementChild.getBoundingClientRect().left - 3, 8).closest('.rating-picker-actions') === this")
     click_button I18n.t("ratings.onboarding.start")
 
     assert_selector "h2", text: first.title
@@ -70,6 +103,14 @@ class RatingsOnboardingTest < ApplicationSystemTestCase
   end
 
   private
+
+  def assert_mobile_button_row(content, first, second)
+    first, second = [ first, second ].map { |button| element_rectangle(button) }
+    assert_in_delta content.x, first.x, 1
+    assert_in_delta first.y, second.y, 1
+    assert_in_delta first.width, second.width, 1
+    assert_in_delta content.x + content.width, second.x + second.width, 1
+  end
 
   def open_picker
     visit new_rating_path

@@ -30,17 +30,21 @@ en:
           description: "Two people can love the same film for completely different reasons. Rate your own experience, then capture whatever made an impression. There's no review format to follow, just your experience in your own words."
         recommendations:
           samples: Recommendation samples
-          eyebrow: 02 / Recommendations
+          eyebrow: 03 / Recommendations
           title: "Find horror that gets you."
-          description: "Glutton looks beyond genres and conventional ratings to find connections between what films offer and what you personally respond to. Your ratings reveal patterns in your taste, while your notes help explain why particular films connected with you."
+          description: "Glutton looks beyond genres to match films with the qualities you respond to. Rate five films to get your first personalised recommendation, even as a guest. Your notes help explain why particular films connected with you."
         library:
-          eyebrow: 03 / Library
+          eyebrow: 04 / Library
           title: "Your horror history, all in one place."
           description: "Keep track of everything you've watched, everything you want to watch, and everything you thought along the way. Your Library brings your ratings, notes and Watchlist together in one personal record of your relationship with horror."
         profile:
-          eyebrow: 04 / Glutton Profile
+          eyebrow: 02 / Glutton Profile
           title: "Discover what makes horror work for you."
           description: "Your taste is more than a collection of favourite genres. Your Glutton Profile brings together patterns in your ratings and notes to reveal the qualities you respond to, why they matter to you, and how your taste develops over time."
+        community:
+          eyebrow: 05 / Community
+          title: "Talk about what you watched. Find what to watch next."
+          description: "Register to browse Community. Film Debriefs are visible for films marked Watched in your Library, so you can avoid spoilers for films you haven’t seen. Community Curations collect films around a theme or quality. Set up a Community profile to endorse horror films from your Watched list that you think belong in a collection."
       faq:
         title: Frequently asked questions
         questions:
@@ -65,8 +69,9 @@ en:
               - "Register and set up your Community profile to join the conversation. Mark a film as Watched to see its Film Debrief if one has been started. To find more films with a particular feel, browse Community Curations or start one of your own and invite members to nominate films."
           - question: "Is Glutton free, and do I need an account?"
             answer:
-              - "Glutton is free to use today, with no ads. You can start your journal as a guest. To keep what you’ve saved, register and confirm your email before your 24-hour guest session expires."
+              - "You can start your journal for free as a guest. To keep what you’ve saved, register and confirm your email before your 24-hour guest session expires."
       demo:
+        positioning: Independently developed in the UK. Free to use, with no ads.
         description:
           - Every horror fan has their own taste. The films that get under your skin, the moments that stay with you, and the things everyone else seems to love that just don't work for you.
           - Glutton helps you explore what makes horror work for you. Rate the films you've watched, capture what stayed with you, and discover new favourites through recommendations shaped by your experiences.

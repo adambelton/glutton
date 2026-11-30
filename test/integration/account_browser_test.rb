@@ -125,10 +125,10 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     assert_select 'section[aria-labelledby="bottom-qualities-heading"] .profile-quality-score', text: "-3", count: 1
     assert_select ".profile-quality-item p", text: positives.last.match_rule, count: 1
     assert_select 'section[aria-labelledby="top-qualities-heading"] .profile-quality-name' do |items|
-      assert_equal [ positives.last, *positives.first(9) ].map(&:name), items.map(&:text)
+      assert_equal [ positives.last, *positives.first(4) ].map(&:name), items.map(&:text)
     end
     assert_select 'section[aria-labelledby="bottom-qualities-heading"] .profile-quality-name' do |items|
-      assert_equal [ negatives.last, *negatives.first(9) ].map(&:name), items.map(&:text)
+      assert_equal [ negatives.last, *negatives.first(4) ].map(&:name), items.map(&:text)
     end
   end
 

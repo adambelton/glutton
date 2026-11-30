@@ -1,5 +1,7 @@
 module Account
   class TasteProfile < Shared::Base
+    QUALITY_DISPLAY_LIMIT = 5
+
     def initialize(profile:)
       @profile = profile
     end
@@ -21,12 +23,12 @@ module Account
 
     def quality_list(kind, qualities)
       section(aria: { labelledby: "#{kind}-qualities-heading" }) do
-        h3(id: "#{kind}-qualities-heading") { t("account.quality_rankings.#{kind}") }
+        h3(id: "#{kind}-qualities-heading") { t("account.quality_rankings.#{kind}", count: QUALITY_DISPLAY_LIMIT) }
         if qualities.empty?
           p { t("account.quality_rankings.#{kind}_empty") }
         else
           ul(class: "profile-quality-list", role: "list") do
-            qualities.each { |quality| li { render Shared::ProfileQualityExpansionItem.new(quality:) } }
+            qualities.first(QUALITY_DISPLAY_LIMIT).each { |quality| li { render Shared::ProfileQualityExpansionItem.new(quality:) } }
           end
         end
       end

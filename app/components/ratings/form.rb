@@ -24,8 +24,8 @@ module Ratings
             input(type: "hidden", name: "previous_rating_id", value: @previous_rating_id) if @method == :patch
           end
         end
-        if !@readonly && current_user.can_view_account?
-          render ::Identity::RatingVocabularyPicker.new(inline: true) do |picker|
+        if @readonly || current_user.can_view_account?
+          render ::Identity::RatingVocabularyPicker.new(inline: true, preview: @readonly, id_prefix: @prefix) do |picker|
             workspace(picker:)
             actions
             picker.inline_actions
@@ -62,7 +62,7 @@ module Ratings
               div(class: "rating-vocabulary-fields") do
                 div(class: "rating-vocabulary-heading") do
                   div(class: "rating-vocabulary-prompt", data: { rating_vocabulary_picker_target: "prompt" }) do
-                    span(id: "rating-choice-prompt") { t("ratings.browser.choice") }
+                    span(id: "#{@prefix}rating-choice-prompt") { t("ratings.browser.choice") }
                     picker.inline_trigger
                   end
                   picker.inline_editor
@@ -114,8 +114,8 @@ module Ratings
 
     def rating_fields(picker: nil)
       fieldset(disabled: @readonly, aria: { describedby: ("rating-errors" if @errors.present?),
-        labelledby: ("rating-choice-prompt" if picker.present?), live: ("polite" if picker.present?) }, class: "rating-choices",
-        data: ({ action: "change->rating-selection#update", rating_vocabulary_picker_target: ("choices" if picker.present?) } unless @readonly)) do
+        labelledby: ("#{@prefix}rating-choice-prompt" if picker.present?), live: ("polite" if picker.present?) }, class: "rating-choices",
+        data: { action: ("change->rating-selection#update" unless @readonly), rating_vocabulary_picker_target: ("choices" if picker.present?) }) do
         legend { t("ratings.browser.choice") } unless picker.present?
         Ratings::Rating::Values::ALL.each do |value|
           id = "#{@prefix}rating-#{value}"
@@ -145,7 +145,7 @@ module Ratings
     end
 
     def actions
-      div(class: "rating-actions film-actions", data: { readonly: ("true" if @readonly) }) do
+      render Shared::ActionRow.new(layout: :film, class_name: "rating-actions", data: { readonly: ("true" if @readonly) }) do
         valid_rating = Ratings::Rating::Values::ALL.include?(@value)
         tooltip = t(@saved_rating.present? && valid_rating ? "ratings.browser.save_unchanged" : "ratings.browser.save_disabled") unless @readonly
         render Shared::PrimaryButton.new(type: :submit, form: ("rating-form" unless @readonly), class: "ui-submit",

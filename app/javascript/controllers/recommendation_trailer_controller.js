@@ -1,10 +1,28 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["toggle"]
+  static targets = ["toggle", "player"]
 
   connect() {
     this.toggleTarget.hidden = false
+    if (this.hasPlayerTarget) this.setSampleActive(!this.element.closest("[hidden]"))
+  }
+
+  syncSample({ target, detail: { activePanel } }) {
+    if (target.contains(this.element)) this.setSampleActive(activePanel.contains(this.element))
+  }
+
+  setSampleActive(active) {
+    if (!active) {
+      this.deactivateSample()
+    } else if (!this.playerTarget.hasAttribute("src")) {
+      this.playerTarget.src = this.playerTarget.dataset.trailerSrc
+    }
+  }
+
+  deactivateSample() {
+    this.playerTarget.removeAttribute("src")
+    this.setExpanded(false)
   }
 
   toggle() {
