@@ -7,10 +7,14 @@ module Community
           raise Errors::ModerationAccessDenied unless moderator.present?
 
           report = Report.lock.find_by(id: report_id)
-          return report.escalate!(moderator:) if report.present?
+          unless report.present?
+            Report.require_review_access!(moderator:)
+            raise ActiveRecord::RecordNotFound
+          end
 
-          Report.require_review_access!(moderator:)
-          raise ActiveRecord::RecordNotFound
+          report.escalate!(moderator:)
+          DeliverReportAlertJob.enqueue!(report_id: report.id)
+          report
         end
       end
     end

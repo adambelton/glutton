@@ -17,6 +17,36 @@ module Community
       normalize_value_for(:body, body).to_s.length > BODY_LIMIT
     end
 
+    def self.visible_notification_sources(viewer:)
+      watched_ids = Library::CollectionManagement::BrowseWatchedFilms.film_ids(user_id: viewer.id)
+      visible_posts = Post.where(type: PostCommunityCuration.sti_name)
+        .or(Post.where(type: PostFilmDebrief.sti_name, film_id: watched_ids))
+      blocked_by_viewer = MemberBlock.where(blocker_id: viewer.id).select(:blocked_id)
+      blocking_viewer = MemberBlock.where(blocked_id: viewer.id).select(:blocker_id)
+      joins(:comment).where(comments: { post_id: visible_posts.select(:id) })
+        .where.not(community_user_id: blocked_by_viewer).where.not(community_user_id: blocking_viewer)
+    end
+
+    def require_notification_access!(viewer:)
+      Posts::ReadPost.call(id: comment.post_id, viewer:)
+      MemberBlock.require_visible!(viewer_id: viewer.id, member_id: community_user_id)
+    end
+
+    def notification_message
+      post = comment.post
+      title = post.title.presence || post.film.title
+      return I18n.t("community.notifications.direct_reply", title:) if comment.parent_id.present?
+
+      endorsement = comment.film_endorsement
+      return I18n.t("community.notifications.curation_comment", title:, film: endorsement.film.title) if endorsement.present?
+
+      I18n.t("community.notifications.debrief_comment", title:)
+    end
+
+    def notification_path(routes:)
+      routes.community_post_path(comment.post_id, reply: comment.id, anchor: "comment-#{comment.id}")
+    end
+
     def reportable_attributes
       { "body" => body }
     end

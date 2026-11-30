@@ -65,7 +65,7 @@ module Community
           next if recipient.community_user&.member_hidden?(content.community_user_id)
 
           post = Posts::ReadPost.call(id: content.comment.post_id, viewer: recipient, lock: lock_post)
-          Notification.record_comment!(recipient:, content:) if yield(recipient, post)
+          Notification.record!(recipient:, source: content) if yield(recipient, post)
         end
       rescue ActiveRecord::RecordNotFound
         # The recipient lost access, or moderation removed the source.
