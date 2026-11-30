@@ -2,6 +2,8 @@
 
 ## Setup and verification
 
+Develop and test locally. Render production is the only hosted Glutton environment.
+
 Use the Ruby version in [`.ruby-version`](../.ruby-version), the Bundler version in [`Gemfile.lock`](../Gemfile.lock), PostgreSQL 17 and Node 22 for the browser suite. PostgreSQL must be running and the local role must be able to create databases. Rails honours the standard PostgreSQL connection environment variables.
 
 ```sh
@@ -43,7 +45,7 @@ Once the PR merges, check local changes and preserve any unrelated edits or untr
 
 ### Operational data
 
-Keep production and staging data, database backups, catalogue exports and exports containing user information in private storage outside the Git checkout. Use synthetic data for fixtures and examples.
+Keep production data, database backups, catalogue exports and exports containing user information in private storage outside the Git checkout. Use synthetic data for fixtures and examples.
 
 Git ignores common dump and export filenames. `bin/check-ignored-files` checks the Git index against the repository's `.gitignore` and runs first in `bin/ci`. It catches force-added files covered by those rules. The check uses filenames, so review staged changes before pushing, including exports saved under other names. Hosted CI runs after the push.
 
