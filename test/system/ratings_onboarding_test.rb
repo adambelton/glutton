@@ -43,16 +43,16 @@ class RatingsOnboardingTest < ApplicationSystemTestCase
     visit new_rating_path
     set_viewport(320, 780, mobile: true)
     click_button I18n.t("identity.entry.try_it_out")
-    content = element_rectangle(find(".ui-content"))
+    assert_selector "h2", exact_text: I18n.t("ratings.onboarding.heading")
     choose = find_button(I18n.t("ratings.onboarding.choose"))
     surprise = find_button(I18n.t("ratings.onboarding.surprise"))
-    assert_mobile_button_row(content, choose, surprise)
+    assert_mobile_button_row(element_rectangle(choose.ancestor(".ui-content")), choose, surprise)
 
     choose.click
     picker = find(".rating-picker-actions")
     start = find_button(I18n.t("ratings.onboarding.start"), disabled: true)
     back = find_button(I18n.t("ratings.onboarding.cancel"))
-    assert_mobile_button_row(content, start, back)
+    assert_mobile_button_row(element_rectangle(picker.ancestor(".ui-content")), start, back)
 
     first_choice = find("input[type=checkbox][value='#{films.first.id}']")
     first_choice.check
