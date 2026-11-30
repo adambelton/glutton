@@ -18,13 +18,17 @@ class CommunityUsernameTest < ApplicationSystemTestCase
     submit = I18n.t("community.profile.username.save")
     change = I18n.t("community.profile.username.change")
     cancel = I18n.t("identity.settings.cancel")
+    assert_no_selector "dialog[open]"
+    username_row = find(".account-community-username")
+    assert_equal "12px", username_row.style("margin-block-start").fetch("margin-block-start")
+    click_button I18n.t("community.profile.username.choose")
+    assert_selector 'dialog[open][aria-labelledby="account-community-username-title"]'
     assert_button submit, disabled: true
-    assert_username_actions_align(label, submit)
     fill_in label, with: "Glutton"
     assert_button submit, disabled: false
     click_button submit
 
-    assert_selector '[role="alert"]', text: "Public username is reserved."
+    assert_selector 'dialog[open] [role="alert"]', text: "Public username is reserved."
     assert_field label, with: "Glutton"
     assert_nil user.reload.community_user&.community_username
 
@@ -45,32 +49,17 @@ class CommunityUsernameTest < ApplicationSystemTestCase
     fill_in label, with: "Ghoul_13"
     assert_button submit, disabled: true
     assert_selector "#community_username:focus"
-    field = find_field(label)
-    assert_operator field.evaluate_script("this.getBoundingClientRect().width"), :<=, 320
-    assert_username_actions_align(label, submit, cancel)
-    hint = find("#community_username_hint")
-    hint_layout = hint.evaluate_script(<<~JS)
-      (() => {
-        const field = document.getElementById("community_username")
-        const submit = this.closest("form").querySelector("button[type=submit]")
-        const bounds = this.getBoundingClientRect()
-        return {
-          smallerThanField: parseFloat(getComputedStyle(this).fontSize) < parseFloat(getComputedStyle(field).fontSize),
-          gapAfterField: bounds.top - field.getBoundingClientRect().bottom,
-          gapBeforeSubmit: submit.getBoundingClientRect().top - bounds.bottom
-        }
-      })()
-    JS
-    assert hint_layout.fetch("smallerThanField")
-    assert_operator hint_layout.fetch("gapAfterField"), :>, 0
-    assert_operator hint_layout.fetch("gapAfterField"), :<, hint_layout.fetch("gapBeforeSubmit")
-
+    assert_selector "#community_username_hint", text: I18n.t("community.profile.username.hint")
     begin
       set_viewport(430, 780)
-      content = element_rectangle(find(".account-page > .ui-page-body"))
-      assert_in_delta content.x, element_rectangle(field).x, 1
-      assert_in_delta content.width, element_rectangle(field).width, 1
-      assert_username_actions_align(label, submit, cancel)
+      dialog = element_rectangle(find("dialog[open]"))
+      field = element_rectangle(find_field(label))
+      assert_operator dialog.x, :<, field.x
+      assert_operator field.x + field.width, :<, dialog.x + dialog.width
+      within "dialog[open] .ui-actions" do
+        assert_button cancel
+        assert_button submit, disabled: true
+      end
     ensure
       reset_viewport
     end
@@ -79,13 +68,16 @@ class CommunityUsernameTest < ApplicationSystemTestCase
     click_button cancel
     assert_current_path account_community_path
     assert_no_field label
+    assert_field label, with: "Ghoul_13", visible: :all
     assert_selector ".account-settings-field p", exact_text: "Ghoul_13"
     assert_equal "Ghoul_13", user.reload.community_user&.community_username
 
     click_button change
+    assert_field label, with: "Ghoul_13"
+    assert_button submit, disabled: true
     fill_in label, with: "Support"
     click_button submit
-    assert_selector '[role="alert"]', text: "Public username is reserved."
+    assert_selector 'dialog[open] [role="alert"]', text: "Public username is reserved."
     assert_field label, with: "Support"
     assert_equal "Ghoul_13", user.reload.community_user&.community_username
 
@@ -94,20 +86,5 @@ class CommunityUsernameTest < ApplicationSystemTestCase
     assert_no_field label
     assert_selector ".account-settings-field p", exact_text: "New_Ghoul"
     assert_equal "New_Ghoul", user.reload.community_user&.community_username
-  end
-
-  private
-
-  def assert_username_actions_align(label, *actions)
-    field = element_rectangle(find_field(label))
-    buttons = actions.map { |action| element_rectangle(find_button(action, disabled: :all)) }
-
-    assert_in_delta field.x, buttons.first.x, 1
-    assert_in_delta field.x + field.width, buttons.last.x + buttons.last.width, 1
-    buttons.each do |button|
-      assert_equal buttons.first.y, button.y
-      assert_in_delta buttons.first.width, button.width, 1
-      assert_in_delta field.height, button.height, 1
-    end
   end
 end

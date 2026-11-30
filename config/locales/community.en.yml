@@ -22,6 +22,7 @@ en:
       username:
         label: Public username
         hint: Use 3–24 letters (A–Z), numbers or underscores.
+        choose: Choose username
         change: Change username
         save: Save username
         saved: Your Community username was saved.

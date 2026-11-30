@@ -1,8 +1,8 @@
 module Views
   module Identity
     class RegistrationNew < ::Views::Base
-      def initialize(registration:)
-        @registration = registration
+      def initialize(registration:, referral: nil, badge_visible: false)
+        @registration, @referral, @badge_visible = registration, referral, badge_visible
       end
 
       def view_template
@@ -21,6 +21,14 @@ module Views
             label(for: "registration_terms_accepted", class: "registration-terms") do
               input(type: :checkbox, id: "registration_terms_accepted", name: "registration[terms_accepted]", value: "1", required: true)
               span { t("identity.registration.terms_acceptance") }
+            end
+            if @referral.present?
+              fieldset(class: "referral-registration") do
+                legend { t("identity.reciprocal_referrals.title") }
+                input(type: :hidden, name: "registration[referral_preview_id]", value: @referral.id)
+                render ::Identity::ReferralBadgeChoice.new(referral: @referral, visible: @badge_visible,
+                  name: "registration[referral_badge_visible]", registration: true)
+              end
             end
             validated_submit(t("identity.registration.submit"))
           end

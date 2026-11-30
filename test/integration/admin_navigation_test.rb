@@ -17,7 +17,8 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", admin_films_path, text: "Films"
       assert_select "a[href=?]", admin_qualities_path, text: "Qualities"
       assert_select "a[href=?]", admin_quality_categories_path, text: "Quality categories"
-      assert_select "a", count: 4
+      assert_select "a[href=?]", admin_reciprocal_referrals_path, text: "Reciprocal Referrals"
+      assert_select "a", count: 5
       assert_select "a[href=?]", account_taste_profile_path, count: 0
       assert_select "a", text: /\A(?:Admin|Registry|Identity)\z/, count: 0
     end
@@ -26,6 +27,11 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
     assert_select ".admin-sidebar > a.admin-wordmark:first-child[href=?]", library_path
     assert_equal [ "/admin/users", "/admin/films", "/admin/qualities", "/admin/quality-categories" ],
       [ admin_users_path, admin_films_path, admin_qualities_path, admin_quality_categories_path ]
+
+    get admin_reciprocal_referrals_path
+    assert_response :success
+    assert_select "main h1.sr-only", text: "Reciprocal Referrals"
+    assert_select ".admin-navigation a[href=?][aria-current=location]", admin_reciprocal_referrals_path
 
     [ admin_films_path, admin_qualities_path, admin_quality_categories_path ].each do |path|
       get path

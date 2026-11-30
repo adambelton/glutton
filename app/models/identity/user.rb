@@ -40,6 +40,10 @@ module Identity
       false
     end
 
+    def attribute_reciprocal_referral!(**)
+      raise Errors::Unavailable
+    end
+
     def can_view_account?
       false
     end

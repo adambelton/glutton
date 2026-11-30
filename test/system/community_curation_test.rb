@@ -132,7 +132,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     visit community_path
     within ".community-curation-card", text: "Quiet horror" do
       protected_badge = find(".community-post-tag", text: I18n.t("community.curation_protection.badge"))
-      protected_badge.hover
+      find(".community-curation-card-link").hover
       assert_no_selector "[role=tooltip]", visible: :all
       assert_equal "pointer", protected_badge.style("cursor").fetch("cursor")
       desktop_badge_size = protected_badge.style("font-size").fetch("font-size").to_f
@@ -678,7 +678,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
       counts = find(".community-curation-card-counts")
       assert_equal 1, counts.all("li", count: 3).map { |item| element_rectangle(item).y }.uniq.size
       assert counts.evaluate_script("Array.from(this.children).every(item => item.scrollWidth <= item.clientWidth)")
-      first(".community-curation-card-posters .film-poster").click
+      find(".community-curation-card-link").click
     end
     assert_current_path community_post_path(curation)
   ensure

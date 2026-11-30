@@ -4,6 +4,8 @@ module Identity
   class UserRegistered < User
     has_secure_password reset_token: { expires_in: 15.minutes }
 
+    has_one :reciprocal_referral_attribution, class_name: "Identity::ReciprocalReferralAttribution", foreign_key: :user_id, inverse_of: :user
+
     has_one :community_user, class_name: "Community::CommunityUser", foreign_key: :user_id, inverse_of: :user
 
     normalizes :email_address, with: ->(email) { email.strip.downcase }
@@ -21,6 +23,28 @@ module Identity
 
     def can_view_account?
       active?
+    end
+
+    def attribute_reciprocal_referral!(referral:, badge_visible:, expected_referral_id: nil, expected_badge_visible: nil)
+      raise Errors::Unavailable unless can_view_account?
+
+      attribution = reciprocal_referral_attribution
+      if attribution&.reciprocal_referral_id != expected_referral_id || attribution&.badge_visible != expected_badge_visible ||
+          (expected_referral_id == referral.id && expected_badge_visible == badge_visible)
+        raise Errors::ReciprocalReferralAssignmentConflict
+      end
+
+      if attribution.present?
+        attribution.change_assignment!(referral:, badge_visible:)
+      else
+        create_reciprocal_referral_attribution!(reciprocal_referral: referral, badge_visible:)
+      end
+    end
+
+    def change_referral_badge_visibility!(visible:)
+      raise Errors::Unavailable unless can_view_account? && reciprocal_referral_attribution.present?
+
+      reciprocal_referral_attribution.change_badge_visibility!(visible:)
     end
 
     def change_rating_vocabulary!(vocabulary:)

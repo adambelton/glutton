@@ -16,7 +16,11 @@ module Identity
 
       def self.detail(user_id:)
         user = User.find_by(id: user_id) || raise(Errors::Unavailable)
-        { user:, sessions: Session.where(user_id: user.id).order(id: :desc) }
+        if user.can_view_account?
+          attribution = user.reciprocal_referral_attribution
+          referrals = ReciprocalReferral.order(:code)
+        end
+        { user:, sessions: Session.where(user_id: user.id).order(id: :desc), attribution:, referrals: }
       end
     end
   end

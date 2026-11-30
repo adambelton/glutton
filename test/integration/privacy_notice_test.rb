@@ -27,6 +27,8 @@ class PrivacyNoticeTest < ActionDispatch::IntegrationTest
     assert_select "main a[href='https://ico.org.uk/make-a-complaint/data-protection-complaints/']"
     assert_select "p", text: /\AVersion \d+\z/, count: 0
     assert_select "p", text: I18n.t("identity.privacy_notice_v#{version}.backups.description")
+    assert_select "h2", text: I18n.t("identity.privacy_notice_v#{version}.referrals.title")
+    assert_select "h2 + p", text: /discover the wider horror community.*off at any time on the Community tab in your account/
     assert_select "#ai-providers"
     assert_select "dt", text: I18n.t("identity.privacy_notice_v#{version}.providers.typesafe.name")
     assert_select "dt", text: I18n.t("identity.privacy_notice_v#{version}.providers.openai.name")

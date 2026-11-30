@@ -103,14 +103,14 @@ module Identity
       div(class: ("ui-field" unless @inline)) do
         span(id: label_id, class: ("sr-only" if @inline)) { t("rating_vocabulary.title") }
         input(type: "hidden", name: ("vocabulary" unless @preview), value: rating_vocabulary.key, data: { rating_vocabulary_picker_target: "value" })
-        details(class: "rating-vocabulary-options", data: { rating_vocabulary_picker_target: "options" }) do
+        details(class: "rating-vocabulary-options preview-select", data: { rating_vocabulary_picker_target: "options" }) do
           summary(class: "ui-input", aria: { labelledby: "#{label_id} #{current_option_id}" }, data: { rating_vocabulary_picker_target: "summary" }) do
             span(id: current_option_id, data: { rating_vocabulary_picker_target: "currentOption" }) { option_caption(rating_vocabulary) }
           end
-          ul(class: "rating-vocabulary-option-list", role: "list") do
+          ul(class: "rating-vocabulary-option-list preview-select-options", role: "list") do
             @options.each do |option|
               li do
-                button(type: "button", data: { rating_vocabulary_picker_target: "option",
+                button(type: "button", class: "preview-select-option", data: { rating_vocabulary_picker_target: "option",
                   rating_vocabulary_picker_key_param: option.key, action: "rating-vocabulary-picker#choose" }) do
                   option_caption(option)
                 end

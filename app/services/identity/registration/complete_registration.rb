@@ -36,6 +36,7 @@ module Identity
             end
             raise
           end
+          attribute_referral(user:, registration:)
           Session.where(user_id: user.id).delete_all if source_user.present?
           session = Session.create!(user: user)
           registration.destroy!
@@ -47,6 +48,17 @@ module Identity
 
         raise
       end
+
+      def self.attribute_referral(user:, registration:)
+        referral_id = registration.reciprocal_referral_id
+        return if referral_id.nil?
+
+        referral = ReciprocalReferral.active.lock.find_by(id: referral_id)
+        return if referral.nil?
+
+        user.attribute_reciprocal_referral!(referral:, badge_visible: registration.referral_badge_visible)
+      end
+      private_class_method :attribute_referral
 
       def self.lock_registration(token:, candidate:)
         registration = PendingRegistration.lock.resolve_confirmation!(token:)

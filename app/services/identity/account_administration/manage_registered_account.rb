@@ -18,6 +18,10 @@ module Identity
         with_account { |account| account.change_rating_vocabulary!(vocabulary:) }
       end
 
+      def change_referral_badge_visibility(visible:)
+        with_account { |account| account.change_referral_badge_visibility!(visible:) }
+      end
+
       def change_password(current_password:, password:, password_confirmation:)
         with_account do |account|
           account.authorize_credential_change!(current_password:)

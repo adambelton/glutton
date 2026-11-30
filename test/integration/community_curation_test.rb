@@ -236,11 +236,13 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
 
     sign_in(member("preview_reader", accepted: false, username: false, avatar: false))
     get community_path
-    assert_select "a.community-curation-card[href=?]", community_post_path(curation), count: 1 do |links|
-      assert_select "h2[id=?]", links.first["aria-labelledby"], text: curation.title
+    assert_select ".community-curation-card", count: 1 do
+      title_id = "curation-#{curation.id}-title"
+      assert_select "a.community-curation-card-link[href=?][aria-labelledby=?]", community_post_path(curation), title_id, count: 1
+      assert_select "h2[id=?]", title_id, text: curation.title
       assert_select "p", text: curation.description, count: 0
       assert_select "header .community-post-tags + .community-curation-card-author", text: @author.community_user&.community_username do
-        assert_select "img[src*=?] + strong", "community-avatars/#{@author.community_user&.community_avatar_preset}", text: @author.community_user&.community_username
+        assert_select "img[src*=?] + .reciprocal-referral-byline strong", "community-avatars/#{@author.community_user&.community_avatar_preset}", text: @author.community_user&.community_username
       end
       assert_select ".community-post-card-heading h2 + .community-post-tags .community-post-tag > span:first-child", text: I18n.t("community.curations.tag")
       assert_select ".community-post-card-heading [role=tooltip], .community-post-card-heading .community-post-tag[aria-describedby]", count: 0
@@ -478,8 +480,8 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     get community_path(q: "distant marsh")
     assert_response :success
     assert_select ".community-curation-card", count: 1
-    assert_select ".community-curation-card[href=?]", community_post_path(matching_curation)
-    assert_select ".community-curation-card[href=?]", community_post_path(unrelated_curation), count: 0
+    assert_select ".community-curation-card-link[href=?]", community_post_path(matching_curation)
+    assert_select ".community-curation-card-link[href=?]", community_post_path(unrelated_curation), count: 0
 
     get community_path(q: "something else")
     assert_select ".ui-empty", text: I18n.t("community.search.no_matches")
@@ -1615,7 +1617,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     mention = curation.comments.find_by!(parent: reply)
 
     get community_path(q: nominated_film.title)
-    assert_select "a.community-curation-card[href=?]", community_post_path(curation)
+    assert_select "a.community-curation-card-link[href=?]", community_post_path(curation)
     assert_select ".community-curation-card-counts li", text: I18n.t("community.curations.endorsements", count: 0)
     get edit_community_curation_endorsements_path(curation)
     submit_endorsements(curation, film_ids: [ nominated_film.id ], comments: { nominated_film.id => "A fresh opening comment." })
@@ -1675,7 +1677,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select "#nomination-#{nominated_film.id}", count: 0
     get community_path(q: nominated_film.title)
-    assert_select "a.community-curation-card", count: 0
+    assert_select "a.community-curation-card-link", count: 0
   end
 
   private

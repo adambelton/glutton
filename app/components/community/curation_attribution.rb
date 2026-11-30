@@ -13,11 +13,7 @@ module Community
       div(class: @class_name) do
         if @community_user.present?
           render MemberAvatar.new(community_user: @community_user)
-          if @linked
-            render MemberBylineName.new(community_user: @community_user)
-          else
-            strong { @community_user.community_username.presence || t("community.curations.member") }
-          end
+          render MemberBylineName.new(community_user: @community_user, linked: @linked)
         else
           plain t("community.curation_protection.unattributed")
         end

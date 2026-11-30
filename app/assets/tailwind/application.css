@@ -361,16 +361,19 @@ body:has(#library-action-confirmation[open]) .film-search-tooltip[data-library-a
 .rating-vocabulary-emoji { font-size: 1.2em; line-height: 1; }
 .rating-vocabulary-liver-bird { display: block; object-fit: contain; }
 :root:not([data-theme="light"]) .rating-vocabulary-liver-bird { filter: invert(1); }
-.rating-vocabulary-options { position: relative; }
-.rating-vocabulary-options summary { display: flex; align-items: center; gap: 8px; padding-inline: 12px; border-radius: 6px; cursor: pointer; }
-.rating-vocabulary-options summary > span { display: inline-flex; align-items: center; gap: 8px; }
-.rating-vocabulary-options .rating-vocabulary-option-list {
+.preview-select { position: relative; }
+.preview-select > summary.ui-input { display: flex; align-items: center; gap: 8px; min-height: 46px; padding-inline: 12px; border-radius: 6px; font: inherit; cursor: pointer; }
+.preview-select summary > span { display: inline-flex; align-items: center; gap: 8px; }
+.preview-select .preview-select-options {
   position: absolute; inset: 100% 0 auto; z-index: 2; max-block-size: 14rem; overflow-y: auto;
   background: var(--glutton-surface); border: 1px solid var(--glutton-border); border-radius: 6px;
   list-style: none; margin: 0; padding: 0;
 }
-.rating-vocabulary-option-list button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; text-align: start; }
-.rating-vocabulary-option-list button:is(:hover, :focus-visible) { background: var(--color-accent); }
+.preview-select-options .preview-select-option {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px;
+  color: inherit; font: inherit; text-align: start; cursor: pointer;
+}
+.preview-select-option:is(:hover, :focus-visible), .preview-select-option:has(:focus-visible) { background: var(--color-accent); }
 .rating-vocabulary-form .rating-choices { margin-block-start: 8px; }
 .rating-vocabulary-inline .rating-vocabulary-actions { display: none; }
 .rating-vocabulary-inline:has(.rating-panel:not([inert]) .rating-vocabulary-editor:not([hidden])) .rating-actions { display: none; }
@@ -789,18 +792,11 @@ a.rating-film-link { text-decoration: underline; text-underline-offset: 4px; }
   :is(.account-tabs, .library-page .library-tabs) > :is(a, button) { justify-content: center; }
   .account-tabs > a { padding-inline: 4px; text-align: center; white-space: normal; }
 }
-.account-community-form { width: 100%; }
-@media (min-width: 651px) {
-  .account-community-form { max-width: 20rem; }
-}
+.account-community-username { margin-block-start: 12px; }
 .account-community-form .ui-field { margin-block-end: 0; }
 .account-community-hint { margin-block: 8px 18px; line-height: 1.4; }
-.account-community-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--glutton-action-gap); }
-.account-community-actions .ui-action-button { min-height: 46px; }
 .account-avatar-current { display: flex; flex-direction: column; align-items: start; gap: 4px; }
 .account-avatar-current .community-avatar-art { width: 128px; flex: none; border: 1px solid var(--glutton-border); }
-.account-avatar-form { width: min(100%, 32rem); }
-.account-avatar-form legend { font-weight: 600; }
 .account-avatar-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(4px, 1vw, 8px); margin-block: 8px 12px; }
 .account-avatar-choice { position: relative; min-width: 0; cursor: pointer; }
 .account-avatar-option { display: block; padding: 4px; border: 1px solid var(--glutton-border); border-radius: 6px; }
@@ -1141,7 +1137,7 @@ a.rating-film-link { text-decoration: underline; text-underline-offset: 4px; }
   padding: 14px 12px;
   cursor: pointer;
 }
-:is(.profile-quality-item, .rating-vocabulary-options) summary::after {
+:is(.profile-quality-item, .preview-select) summary::after {
   content: "";
   width: 7px;
   height: 7px;
@@ -1151,8 +1147,8 @@ a.rating-film-link { text-decoration: underline; text-underline-offset: 4px; }
   border-width: 0 1px 1px 0;
   transform: rotate(45deg);
 }
-:is(.profile-quality-item, .rating-vocabulary-options) summary:focus-visible { outline: 2px solid var(--glutton-primary); outline-offset: 3px; border-radius: 4px; }
-:is(.profile-quality-item, .rating-vocabulary-options)[open] summary::after { transform: rotate(225deg); }
+:is(.profile-quality-item, .preview-select) summary:focus-visible { outline: 2px solid var(--glutton-primary); outline-offset: 3px; border-radius: 4px; }
+:is(.profile-quality-item, .preview-select)[open] summary::after { transform: rotate(225deg); }
 .profile-quality-item p { padding: 0 12px 14px; font-size: 14px; line-height: 1.6; }
 .profile-quality-name { min-width: 0; }
 .profile-quality-score { color: var(--glutton-muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -1329,8 +1325,17 @@ a.rating-film-link { text-decoration: underline; text-underline-offset: 4px; }
 .admin-alert { padding: 10px 16px; background: var(--glutton-surface); border: 1px solid var(--glutton-border); pointer-events: none; }
 .admin-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-block-end: 6px; color: var(--glutton-primary); font-weight: 550; }
 .admin-back:hover { text-decoration: underline; }
+.admin-referral-form { max-inline-size: 38rem; }
+.admin-referral-form .ui-field:first-child { margin-block-start: 0; }
+.admin-referral-form input[type="color"] { padding: .2rem; width: 4rem; }
+.admin-referral-form .reciprocal-referral-preview { margin-block-end: 18px; }
+.admin-referral-field-label { font-size: 12px; font-weight: 500; color: var(--glutton-muted-foreground); }
+#referral-picker-selection, .admin-referral-option { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; min-inline-size: 0; }
 .admin-collection { --admin-search-width: 38rem; }
 .admin-search { width: min(100%, var(--admin-search-width)); margin-block-end: 20px; }
+.admin-collection-toolbar { display: flex; align-items: start; justify-content: space-between; gap: 12px; margin-block-end: 20px; }
+.admin-collection-toolbar > .admin-search { flex: 0 1 var(--admin-search-width); min-inline-size: 0; margin-block-end: 0; }
+.admin-collection-toolbar > .ui-action-button { flex: none; min-block-size: 46px; }
 .admin-collection > .search-bar { position: relative; flex-wrap: wrap; width: min(100%, calc(var(--admin-search-width) + 2 * var(--search-mode-width) + 14px)); }
 .admin-collection .search-bar-panel { flex: 0 0 min(100%, var(--admin-search-width)); }
 .admin-collection .search-bar-modes { margin-inline-start: auto; }
@@ -1411,3 +1416,90 @@ div:has(> .admin-table) + .admin-pagination { border-block-start: 0; }
   .community-inbox-entry { flex-wrap: wrap; }
   .community-inbox-entry time { margin-inline-start: 0; }
 }
+
+.reciprocal-referral-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .25em;
+  max-inline-size: 100%;
+  padding: .08em .5em;
+  border: 1px solid currentColor;
+  border-radius: .4em;
+  background-color: var(--referral-colour);
+  color: var(--referral-ink);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+a.reciprocal-referral-badge:hover { text-decoration: underline; }
+
+a.reciprocal-referral-badge:focus-visible {
+  outline: 2px solid var(--glutton-foreground);
+  outline-offset: 3px;
+}
+
+.reciprocal-referral-badge-prominent {
+  font-size: 1rem;
+  padding: .2em .55em;
+}
+
+.reciprocal-referral-preview, .referral-url {
+  display: grid;
+  gap: .65rem;
+  justify-items: start;
+  max-inline-size: 100%;
+}
+
+.referral-url { margin-block: 1rem; }
+.referral-url .ui-field { width: min(100%, 38rem); }
+
+.reciprocal-referral-byline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .25rem .5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.reciprocal-referral-preview label {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+}
+
+.referral-registration {
+  min-inline-size: 0;
+  margin-block: 1rem;
+  padding-block: .5rem;
+}
+
+.referral-registration legend { font-weight: 600; }
+
+.community-curation-card { position: relative; cursor: pointer; }
+
+.community-curation-card-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.community-curation-card-link:focus-visible {
+  outline: 2px solid var(--glutton-primary);
+  outline-offset: 2px;
+}
+
+.community-curation-card .community-post-card-details {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.community-curation-card .reciprocal-referral-badge { pointer-events: auto; }
+
+.reciprocal-referral-badge-prominent { margin-block-end: .75rem; }
