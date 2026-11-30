@@ -47,9 +47,9 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       assert_equal "0px", closing.style("border-top-width").fetch("border-top-width")
       assert_equal "0px", closing.style("padding-top").fetch("padding-top")
       faq = element_rectangle(find(".marketing-faq"))
-      profile = element_rectangle(preview(:profile))
-      assert_in_delta faq.y - (profile.y + profile.height), element_rectangle(closing).y - (faq.y + faq.height), 1
-      all(".marketing-feature", count: 4).each do |feature|
+      community = element_rectangle(preview(:community))
+      assert_in_delta faq.y - (community.y + community.height), element_rectangle(closing).y - (faq.y + faq.height), 1
+      all(".marketing-feature:has(.marketing-preview)", count: 4).each do |feature|
         intro = element_rectangle(feature.find(".marketing-feature-intro"))
         example = element_rectangle(feature.find(".marketing-preview"))
         assert_in_delta 24, example.y - (intro.y + intro.height), 1
@@ -97,6 +97,75 @@ class LandingInteractionsTest < ApplicationSystemTestCase
     visit root_path
     within(".hero-entry-actions") { click_button I18n.t("identity.entry.try_it_out") }
     assert_current_path new_rating_path
+  ensure
+    reset_viewport
+  end
+
+  test "the player follows the active sample and restores Ring on mobile" do
+    create_preview_catalogue
+    visit root_path
+    within preview(:recommendations) do
+      click_button I18n.t("identity.entry.demo.select", position: 2, count: 3)
+      assert_selector "iframe[src$='/97OQ7MQC5Ck']", visible: true
+      assert_selector "iframe[src]", count: 1, visible: :all
+      click_button I18n.t("recommendations.expand_trailer")
+      assert_button I18n.t("recommendations.collapse_trailer")
+    end
+    within preview(:ratings) do
+      click_button I18n.t("identity.entry.demo.select", position: 3, count: 3)
+      assert_selector "h2", text: "The Substance"
+    end
+
+    set_viewport(390, 844, mobile: true)
+    within preview(:ratings) do
+      assert_no_selector ".demo-controls"
+      assert_selector ".demo-frame", count: 1
+      assert_selector ".demo-frame h2", text: "Alien"
+      find('[role="tab"]', text: I18n.t("ratings.browser.panels.journal")).send_keys(:enter)
+      assert_includes find("textarea").value, "The industrial spaceship"
+    end
+    within preview(:recommendations) do
+      assert_no_selector ".demo-controls"
+      assert_selector ".demo-frame", count: 1
+      assert_selector ".demo-frame h2", text: "Ring"
+      assert_selector "iframe[src$='/yAmO3vanfDQ'][allowfullscreen]"
+      assert_selector "iframe[src]", count: 1, visible: :all
+      assert_no_selector ".recommendation-film-expanded", visible: :all
+    end
+  ensure
+    reset_viewport
+  end
+
+  test "the public rating card previews and applies vocabulary without saving account activity" do
+    create_preview_catalogue
+    visit root_path
+    set_viewport(320, 780, mobile: true)
+    assert_no_difference [ "Identity::User.count", "Identity::Session.count", "Ratings::Rating.count" ] do
+      within preview(:ratings) do
+        assert_selector "label", exact_text: "Not For Me"
+        trigger = find_button(I18n.t("rating_vocabulary.change"))
+        trigger.send_keys(:enter)
+        find(".rating-vocabulary-editor summary").send_keys(:enter)
+        click_button I18n.t("rating_vocabulary.names.scouse")
+        assert_selector "label", exact_text: "Not Arsed"
+        assert_no_button I18n.t("ratings.browser.save"), disabled: true
+        click_button I18n.t("identity.settings.cancel")
+        assert_selector "label", exact_text: "Not For Me"
+        assert_equal trigger, page.evaluate_script("document.activeElement")
+
+        trigger.click
+        find(".rating-vocabulary-editor summary").click
+        click_button I18n.t("rating_vocabulary.names.canada")
+        click_button I18n.t("rating_vocabulary.apply")
+        assert_selector "label", exact_text: "Wicked"
+        assert_no_selector ".rating-vocabulary-editor"
+        find('[role="tab"]', text: I18n.t("ratings.browser.panels.journal")).click
+        assert_includes find("textarea").value, "The industrial spaceship"
+      end
+      assert_current_path root_path
+      refresh
+      within preview(:ratings) { assert_selector "label", exact_text: "Brilliant" }
+    end
   ensure
     reset_viewport
   end
@@ -180,11 +249,11 @@ class LandingInteractionsTest < ApplicationSystemTestCase
     visit root_path
     within preview(:profile) do
       assert_selector ".profile-narrative", count: 1
-      assert_selector ".profile-quality-item", count: 20
-      assert_text "Slow pacing appeals to you when each quiet scene changes what you expect"
-      assert_text "The Thing (1982) is a favourite"
+      assert_selector ".profile-quality-item", count: 10
+      assert_text "You’re drawn to horror that gives unease time to build"
+      assert_text "quiet anticipation and grotesque excess can work for the same reason"
       assert_no_selector ".profile-evidence-list, .profile-annotation", visible: :all
-      assert_selector ".profile-quality-item:not([open])", count: 20
+      assert_selector ".profile-quality-item:not([open])", count: 10
       definition = I18n.t("identity.entry.profile_sample.qualities.slow_building_tension.definition")
       assert_no_text definition
       find("summary", text: "Slow-building tension").send_keys(:enter)
@@ -193,6 +262,36 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       find("summary", text: "Slow-building tension").send_keys(:enter)
       assert_no_selector ".profile-quality-item[open]"
       assert_no_text definition
+    end
+  end
+
+  test "applied rating vocabulary follows every carousel slide while drafts stay local" do
+    create_preview_catalogue
+    visit root_path
+
+    within preview(:ratings) do
+      click_button I18n.t("rating_vocabulary.change")
+      find(".rating-vocabulary-editor summary").click
+      click_button I18n.t("rating_vocabulary.names.canada")
+      click_button I18n.t("rating_vocabulary.apply")
+
+      click_button I18n.t("identity.entry.demo.select", position: 2, count: 3)
+      assert_selector "h2", text: "The Thing"
+      assert_selector ".rating-vocabulary-inline-trigger", text: "🇨🇦"
+      assert_selector "label", exact_text: "Wicked"
+      click_button I18n.t("rating_vocabulary.change")
+      assert_selector ".rating-vocabulary-editor summary", text: I18n.t("rating_vocabulary.names.canada")
+      find(".rating-vocabulary-editor summary").click
+      click_button I18n.t("rating_vocabulary.names.scouse")
+      assert_selector "label", exact_text: "Boss"
+      click_button I18n.t("identity.settings.cancel")
+
+      click_button I18n.t("identity.entry.demo.select", position: 3, count: 3)
+      assert_selector "h2", text: "The Substance"
+      assert_selector "label", exact_text: "Wicked"
+      click_button I18n.t("identity.entry.demo.select", position: 1, count: 3)
+      assert_selector "h2", text: "Alien"
+      assert_selector "label", exact_text: "Wicked"
     end
   end
 
@@ -269,7 +368,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
 
   test "ratings and recommendation previews disclose long synopses" do
     overview = ("A visitor arrives in a town where nobody goes out after dark. " * 18).strip
-    create_preview_catalogue(overviews: { 348 => overview, 310131 => overview })
+    create_preview_catalogue(overviews: { 348 => overview, 2671 => overview, 310131 => overview })
     visit root_path
 
     %i[ratings recommendations].each do |feature|
@@ -305,10 +404,10 @@ class LandingInteractionsTest < ApplicationSystemTestCase
     synopsis.evaluate_script("this.clientHeight < this.scrollHeight")
   end
 
-  test "complete previews stay static and fit desktop tablet and narrow screens" do
+  test "complete landing fits desktop tablet and mobile widths" do
     create_preview_catalogue
     visit root_path
-    assert_selector ".marketing-feature", count: 4
+    assert_selector ".marketing-feature", count: 5
     primary_properties = %w[background-color color opacity]
     primary_style = find_button(I18n.t("identity.entry.try_it_out")).style(*primary_properties)
     within preview(:ratings) do
@@ -326,42 +425,55 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       assert_equal "default", find(".demo-frame:not([hidden]) textarea").style("cursor").fetch("cursor")
     end
     within preview(:recommendations) do
-      assert_selector ".recommendation-trailer-still", count: 1
-      assert_no_text "Trailer preview"
+      assert_selector ".recommendation-trailer iframe[src]", count: 1
       assert_selector ".recommendation-film button:disabled", count: 3
       accept = find_button(I18n.t("recommendations.accept"), disabled: true)
       assert_equal primary_style, accept.style(*primary_properties)
       assert all(".recommendation-film button:disabled", count: 3).all? { |button| button.style("opacity").fetch("opacity") == "1" }
-      assert_equal "default", find(".recommendation-film button", match: :first).style("cursor").fetch("cursor")
+      assert_equal "default", accept.style("cursor").fetch("cursor")
     end
     within preview(:library) do
       click_button I18n.t("library.browser.views.watched")
       assert_selector 'input[type="search"]:disabled'
       assert_selector ".library-card-actions button:disabled"
     end
-    assert_no_selector ".marketing-preview a[href], .marketing-preview iframe"
+    assert_no_selector ".marketing-preview a[href]"
     assert_selector '.library-preview-search:disabled input[type="search"]', count: 1
     assert_no_selector ".marketing-preview form input:enabled, .marketing-preview form button:enabled"
-    assert_no_selector ".demo-frame button:enabled:not([role=tab], .film-synopsis-toggle), .account-page button:enabled"
+    assert_no_selector ".demo-frame button:enabled:not([role=tab], .film-synopsis-toggle, .recommendation-trailer-toggle, .rating-vocabulary-inline-trigger), .account-page button:enabled"
 
-    [ [ 1400, 1000 ], [ 800, 1000 ], [ 390, 844 ] ].each do |width, height|
-      set_viewport(width, height)
+    [ [ 1400, 1000 ], [ 800, 1000 ], [ 320, 780 ], [ 375, 812 ], [ 390, 844 ], [ 430, 932 ] ].each do |width, height|
+      mobile = width <= 650
+      set_viewport(width, height, mobile:)
       assert_equal width, page.evaluate_script("window.innerWidth")
-      assert_selector ".marketing-feature", count: 4
+      assert_equal %w[ratings profile recommendations library community].map { |feature| "#{feature}-preview-heading" },
+        all(".marketing-feature h2[id$='-preview-heading']", count: 5).map { |heading| heading[:id] }
       assert_equal preview(:recommendations).style("margin-top"), preview(:ratings).style("margin-top")
       all(".marketing-faq details:not([open]) > summary").each { |question| question.click }
       assert_selector ".marketing-faq details[open]", count: 7
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth"), "Overflow at #{width}px"
-      if width <= 650
+      footer = find(".ui-footer")
+      mark = footer.evaluate_script("getComputedStyle(this, '::before').maskImage")
+      if mobile
+        assert_includes mark, "/glutton-mark.svg"
+        assert_equal "rgb(114, 222, 208)", footer.evaluate_script("getComputedStyle(this, '::before').backgroundColor")
+        links = footer.all("nav a", count: 5).map { |link| element_rectangle(link) }
+        assert_equal 5, links.map(&:y).uniq.size
+        links.each do |link|
+          assert_operator link.height, :>=, 44
+          assert_in_delta width / 2.0, link.x + link.width / 2.0, 1
+        end
         within preview(:library) do
           all(".library-tabs button", count: 2).each do |tab|
             assert_equal "center", tab.style("justify-content").fetch("justify-content")
           end
         end
+      else
+        assert_equal "none", mark
       end
       all(".marketing-preview .demo-browser", count: 4).each do |card|
         style = card.style("padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width", "background-color")
-        if width <= 650
+        if mobile
           %w[padding-top padding-right padding-bottom padding-left border-top-width].each { |property| assert_equal "0px", style.fetch(property) }
           assert_equal "rgba(0, 0, 0, 0)", style.fetch("background-color")
         else
@@ -371,6 +483,11 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       end
       %i[ratings recommendations].each do |feature|
         within preview(feature) do
+          if mobile
+            assert_no_selector ".demo-controls"
+            assert_selector ".demo-frame", count: 1
+            next
+          end
           card = find(".demo-browser")
           controls = find(".demo-controls")
           gap = page.evaluate_script("arguments[1].getBoundingClientRect().top - arguments[0].getBoundingClientRect().bottom", card, controls)
@@ -378,13 +495,13 @@ class LandingInteractionsTest < ApplicationSystemTestCase
         end
       end
       within preview(:recommendations) do
-        thumbnail = find(".demo-frame:not([hidden]) .recommendation-trailer-thumbnail")
-        play_symbol = find(".demo-frame:not([hidden]) .recommendation-trailer-play")
-        offset = page.evaluate_script("((image, symbol) => { const i = image.getBoundingClientRect(); const s = symbol.getBoundingClientRect(); return [Math.abs(i.left + i.width / 2 - s.left - s.width / 2), Math.abs(i.top + i.height / 2 - s.top - s.height / 2)]; })(arguments[0], arguments[1])", thumbnail, play_symbol)
-        offset.each { |distance| assert_operator distance, :<=, 1 }
-        assert_equal "none", play_symbol.style("pointer-events").fetch("pointer-events")
+        player = element_rectangle(find(".recommendation-trailer iframe[src]"))
+        assert_in_delta player.width * 9 / 16.0, player.height, 1
       end
     end
+    click_button I18n.t("ui.dark_mode")
+    assert_selector 'html[data-theme="light"]'
+    assert_equal "rgb(8, 107, 99)", find(".ui-footer").evaluate_script("getComputedStyle(this, '::before').backgroundColor")
   ensure
     reset_viewport
   end

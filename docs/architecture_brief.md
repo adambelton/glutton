@@ -260,6 +260,7 @@ The owner explicitly chose to proceed for now despite unresolved AI-use, donatio
 
 Commercial pricing note — 20 October 2026 (owner-reported during signup, not independently verified): TMDB commercial access was quoted as **US$149 per month** for an application with **less than US$500,000 in annual revenue or fewer than 500,000 monthly active users**, preserving the eligibility wording reported by the owner. This is a planning reference, not a purchase or subscription commitment; paid access remains outside the currently authorized implementation scope.
 
+The agreed post-launch contingency is to implement and rehearse core catalogue behaviour without TMDB. The fallback prepares for access loss while keeping Glutton's canonical film IDs stable. Qualify any replacement source against the catalogue and its terms before adopting it. [TMDB access-loss fallback #194](https://github.com/adambelton/glutton/issues/194) · [Content review](operations/third_party_content_review.md#loss-of-tmdb-access)
 
 ### Initial metadata-source investigation — 18 October 2026
 

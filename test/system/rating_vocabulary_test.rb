@@ -48,7 +48,7 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
       click_button "England"
     end
     assert_selector "#rating-panel .rating-choices", text: "Not My Cup of Tea"
-    click_button "Save"
+    click_button "Apply"
 
     assert_no_selector "#rating-vocabulary-editor"
     assert_selector "button #rating-vocabulary-symbol", exact_text: ENGLAND_FLAG
@@ -75,7 +75,7 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
       assert_selector 'button[data-rating-vocabulary-picker-key-param="canada"] .rating-vocabulary-symbol', exact_text: "🇨🇦"
       click_button "Scouse"
       assert_selector 'summary [data-symbol="liver-bird"]'
-      click_button "Save"
+      click_button "Apply"
     end
     assert_selector "#account-rating-vocabulary", text: "Scouse"
     bird = find('button #rating-vocabulary-symbol img[data-symbol="liver-bird"]')
@@ -138,18 +138,18 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
     grid = element_rectangle(find("#rating-panel .rating-choices"))
     control = element_rectangle(dropdown)
     assert_in_delta grid.x + grid.width / 2, control.x + control.width / 2, 1
-    save = find_button("Save", disabled: true)
+    apply = find_button("Apply", disabled: true)
     cancel = find_button(I18n.t("identity.settings.cancel"))
     if width == 1400
-      assert_equal skip_position, card_position(save)
+      assert_equal skip_position, card_position(apply)
       assert_equal watchlist_position, card_position(cancel)
     else
       card = element_rectangle(find(".rating-interface"))
-      save_rect, cancel_rect = [ save, cancel ].map { |button| element_rectangle(button) }
-      assert_in_delta card.x, save_rect.x, 1
+      apply_rect, cancel_rect = [ apply, cancel ].map { |button| element_rectangle(button) }
+      assert_in_delta card.x, apply_rect.x, 1
       assert_in_delta card.x + card.width, cancel_rect.x + cancel_rect.width, 1
-      assert_in_delta save_rect.width, cancel_rect.width, 1
-      assert_equal save_rect.y, cancel_rect.y
+      assert_in_delta apply_rect.width, cancel_rect.width, 1
+      assert_equal apply_rect.y, cancel_rect.y
     end
     assert_equal before, choices.map { |choice| card_position(choice) }
 

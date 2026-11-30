@@ -14,7 +14,7 @@ module Views
         page(title: t("ratings.onboarding.choose"), heading_outside_card: true, data:) do
           errors([ @error ]) if @error.present?
           div(class: "ui-actions rating-picker-actions", data: { rating_film_selection_target: "actions" }) do
-            div(class: "ui-actions ui-actions-fixed") do
+            div(class: "ui-actions ui-actions-fixed ui-actions-mobile-full") do
               if @catalogue.films.any?
                 render Shared::PrimaryButton.new(type: :submit, form: "rating-film-picker", class: "ui-action-button",
                   aria: { describedby: "rating-picker-instructions" },

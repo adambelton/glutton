@@ -8,7 +8,7 @@ en:
     change: Change rating vocabulary
     preview: Example rating buttons
     hint: Choose the words Glutton uses for your ratings.
-    save: Save
+    apply: Apply
     saved: Rating vocabulary saved.
     invalid: Choose one of the available rating vocabularies.
     names:

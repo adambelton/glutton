@@ -1,15 +1,18 @@
 module Identity
   class RatingVocabularyPicker < Shared::Base
-    def initialize(inline: false)
-      @inline = inline
+    def initialize(inline: false, preview: false, id_prefix: "")
+      @inline, @preview, @id_prefix = inline, preview, id_prefix
     end
 
     def view_template
       @options = RatingVocabularies::ALL.map { |key| Shared::RatingVocabulary.new(key) }
       controllers = @inline ? "rating-vocabulary-picker" : "confirmation-dialog rating-vocabulary-picker"
+      actions = []
+      actions << "turbo:before-cache@document->rating-vocabulary-picker#close" if @inline
+      actions << "rating-vocabulary-picker:preview-applied@window->rating-vocabulary-picker#syncPreview" if @preview
       div(class: ("rating-vocabulary-inline" if @inline),
         data: { controller: controllers,
-          action: ("turbo:before-cache@document->rating-vocabulary-picker#close" if @inline),
+          action: actions.join(" ").presence,
           rating_vocabulary_picker_labels_value: @options.to_h { |option| [ option.key, option.labels ] }.to_json,
           rating_vocabulary_picker_saved_value: rating_vocabulary.key }) do
         if @inline
@@ -23,31 +26,37 @@ module Identity
             picker_form
           end
         end
-        div(id: "rating-vocabulary-status", role: "status", class: "sr-only")
+        div(id: "rating-vocabulary-status", role: "status", class: "sr-only") unless @preview
       end
     end
 
     def inline_trigger
       label = t("rating_vocabulary.change")
       button(type: "button", hidden: true, class: "rating-vocabulary-inline-trigger ui-action-button",
-        aria: { label:, controls: "rating-vocabulary-editor", expanded: "false" },
+        aria: { label:, controls: "#{@id_prefix}rating-vocabulary-editor", expanded: "false" },
         data: { rating_vocabulary_picker_target: "trigger", action: "rating-vocabulary-picker#open", tooltip: label }) do
         trigger_symbol
       end
     end
 
     def inline_editor
-      div(id: "rating-vocabulary-editor", class: "rating-vocabulary-editor", hidden: true,
+      div(id: "#{@id_prefix}rating-vocabulary-editor", class: "rating-vocabulary-editor", hidden: true,
         data: { rating_vocabulary_picker_target: "editor", action: "keydown.esc->rating-vocabulary-picker#close" }) do
-        picker_form
+        if @preview
+          picker_fields
+        else
+          picker_form
+        end
       end
     end
 
     def inline_actions
-      div(class: "rating-actions film-actions rating-vocabulary-actions",
+      render Shared::ActionRow.new(layout: :film, class_name: "rating-actions rating-vocabulary-actions",
         data: { action: "keydown.esc->rating-vocabulary-picker#close" }) do
-        render Shared::PrimaryButton.new(type: :submit, form: "rating-vocabulary-form", class: "ui-submit",
-          disabled: true, data: { rating_vocabulary_picker_target: "save" }) { t("rating_vocabulary.save") }
+        render Shared::PrimaryButton.new(type: (@preview ? :button : :submit), form: ("rating-vocabulary-form" unless @preview), class: "ui-submit",
+          disabled: true, data: { rating_vocabulary_picker_target: "save", action: ("rating-vocabulary-picker#applyPreview" if @preview) }) do
+          t("rating_vocabulary.apply")
+        end
         cancel_button
       end
     end
@@ -63,7 +72,7 @@ module Identity
     end
 
     def trigger_symbol
-      render RatingVocabularySymbol.new(vocabulary: rating_vocabulary, id: "rating-vocabulary-symbol",
+      render RatingVocabularySymbol.new(vocabulary: rating_vocabulary, id: "#{@id_prefix}rating-vocabulary-symbol",
         data: { rating_vocabulary_picker_target: "symbol" })
     end
 
@@ -72,28 +81,7 @@ module Identity
       data = @inline ? { action: events } : track_form_changes(baseline: { vocabulary: rating_vocabulary.key }, action: events)
       form_with(url: account_rating_vocabulary_path, method: :patch, id: "rating-vocabulary-form", class: "rating-vocabulary-form", data:) do
         div(id: "rating-vocabulary-error", role: "alert", data: { rating_vocabulary_picker_target: "error" })
-        div(class: ("ui-field" unless @inline)) do
-          span(id: "rating-vocabulary-choice-label", class: ("sr-only" if @inline)) { t("rating_vocabulary.title") }
-          input(type: "hidden", name: "vocabulary", value: rating_vocabulary.key, data: { rating_vocabulary_picker_target: "value" })
-          details(class: "rating-vocabulary-options", data: { rating_vocabulary_picker_target: "options" }) do
-            summary(class: "ui-input", aria: { labelledby: "rating-vocabulary-choice-label rating-vocabulary-current-option" },
-              data: { rating_vocabulary_picker_target: "summary" }) do
-              span(id: "rating-vocabulary-current-option", data: { rating_vocabulary_picker_target: "currentOption" }) do
-                option_caption(rating_vocabulary)
-              end
-            end
-            ul(class: "rating-vocabulary-option-list", role: "list") do
-              @options.each do |option|
-                li do
-                  button(type: "button", data: { rating_vocabulary_picker_target: "option",
-                    rating_vocabulary_picker_key_param: option.key, action: "rating-vocabulary-picker#choose" }) do
-                    option_caption(option)
-                  end
-                end
-              end
-            end
-          end
-        end
+        picker_fields
         unless @inline
           fieldset(class: "rating-choices", aria: { live: "polite", atomic: true }) do
             legend { t("rating_vocabulary.preview") }
@@ -103,7 +91,31 @@ module Identity
           end
           render Shared::ActionRow.new(full_width: true) do
             cancel_button
-            validated_submit(t("rating_vocabulary.save"), class_name: "ui-action-button")
+            validated_submit(t("rating_vocabulary.apply"), class_name: "ui-action-button")
+          end
+        end
+      end
+    end
+
+    def picker_fields
+      label_id = "#{@id_prefix}rating-vocabulary-choice-label"
+      current_option_id = "#{@id_prefix}rating-vocabulary-current-option"
+      div(class: ("ui-field" unless @inline)) do
+        span(id: label_id, class: ("sr-only" if @inline)) { t("rating_vocabulary.title") }
+        input(type: "hidden", name: ("vocabulary" unless @preview), value: rating_vocabulary.key, data: { rating_vocabulary_picker_target: "value" })
+        details(class: "rating-vocabulary-options", data: { rating_vocabulary_picker_target: "options" }) do
+          summary(class: "ui-input", aria: { labelledby: "#{label_id} #{current_option_id}" }, data: { rating_vocabulary_picker_target: "summary" }) do
+            span(id: current_option_id, data: { rating_vocabulary_picker_target: "currentOption" }) { option_caption(rating_vocabulary) }
+          end
+          ul(class: "rating-vocabulary-option-list", role: "list") do
+            @options.each do |option|
+              li do
+                button(type: "button", data: { rating_vocabulary_picker_target: "option",
+                  rating_vocabulary_picker_key_param: option.key, action: "rating-vocabulary-picker#choose" }) do
+                  option_caption(option)
+                end
+              end
+            end
           end
         end
       end

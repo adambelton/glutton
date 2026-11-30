@@ -6,8 +6,8 @@ en:
     empty: Your Glutton Profile will appear here once it has been built from your film notes.
     quality_rankings:
       definition_unavailable: No definition is available for this quality.
-      top: Top 10 qualities
-      bottom: Bottom 10 qualities
+      top: Top %{count} qualities
+      bottom: Bottom %{count} qualities
       top_empty: No qualities have a positive score yet.
       bottom_empty: No qualities have a negative score yet.
     pending: Pending evidence
