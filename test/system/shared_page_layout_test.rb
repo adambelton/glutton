@@ -6,6 +6,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
       visit path
       set_viewport(651, 844)
       assert_equal "72px", find(".ui-content").style("padding-block-end").fetch("padding-block-end"), path
+      assert_equal "none", find(".ui-footer").evaluate_script("getComputedStyle(this, '::before').maskImage"), path
       within "header.ui-header" do
         assert_link I18n.t("ui.log_in"), href: new_session_path
         assert_link I18n.t("ui.register"), href: new_registration_path
@@ -13,6 +14,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
       end
       set_viewport(650, 844)
       assert_equal "16px", find(".ui-content").style("padding-block-end").fetch("padding-block-end"), path
+      assert_mobile_footer
       within "header.ui-header" do
         assert_no_link I18n.t("ui.log_in"), href: new_session_path
         assert_no_link I18n.t("ui.register"), href: new_registration_path
@@ -29,6 +31,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     assert_no_selector "select.ui-primary-navigation"
     visit new_session_path
     member = sign_in_member
+    assert_mobile_footer
     curation = Community::Curations::PublishCuration.call(community_user: member.community_user, title: "Isolated landscapes",
       description: "Films with a strong sense of place.", reference_film_ids: [], reference_comments: {})
 
@@ -189,6 +192,18 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
   end
 
   private
+
+  def assert_mobile_footer
+    footer = find(".ui-footer")
+    mark = footer.evaluate_script("(style => [style.maskImage, style.backgroundColor])(getComputedStyle(this, '::before'))")
+    assert_includes mark.first, "/glutton-mark.svg"
+    assert_equal "rgb(114, 222, 208)", mark.last
+    within footer do
+      links = all("nav a", count: 5).map { |link| element_rectangle(link) }
+      assert links.all? { |link| link.height >= 44 }
+      assert_equal 5, links.map(&:y).uniq.size
+    end
+  end
 
   def assert_account_edit_button_below_field(label)
     row = find(".account-settings-row", text: label)
