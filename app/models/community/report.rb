@@ -78,12 +78,32 @@ module Community
       raise Errors::ModerationAccessDenied unless Moderation::Access.review?(user: moderator)
     end
 
+    def self.visible_notification_sources(viewer:)
+      Moderation::Access.review?(user: viewer) ? all : none
+    end
+
+    def require_notification_access!(viewer:)
+      self.class.require_review_access!(moderator: viewer)
+    end
+
+    def notification_message
+      I18n.t("community.notifications.report_received")
+    end
+
+    def notification_path(routes:)
+      routes.community_moderation_report_path(id)
+    end
+
     def escalate!(moderator:)
       self.class.require_review_access!(moderator:)
       raise Errors::ReportAlreadyResolved if resolved?
       raise Errors::ReportAlreadyEscalated unless pending?
 
       update!(status: "escalated")
+    end
+
+    def record_escalation_email_delivery!
+      with_lock { update!(escalation_email_sent_at: Time.current) if escalation_email_sent_at.nil? }
     end
 
     def resolve(moderator:, expected_status:, outcome:, summary:, action:)

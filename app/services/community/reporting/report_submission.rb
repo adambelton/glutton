@@ -20,7 +20,13 @@ module Community
           raise Errors::ReportTargetChanged
         end
 
-        Report.capture(reportable:, reporter:, evidence:, reason:, explanation:)
+        report = Report.capture(reportable:, reporter:, evidence:, reason:, explanation:)
+        if report.persisted?
+          ModeratorRole.active.pluck(:member_id).each do |recipient_id|
+            DeliverReportAlertJob.enqueue!(report_id: report.id, recipient_id:)
+          end
+        end
+        report
       end
 
       def self.verifier

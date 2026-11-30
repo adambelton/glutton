@@ -10,7 +10,15 @@ en:
             base:
               invalid_rating_selection: Choose from the available Film Debrief rating options.
   community:
+    report_alerts:
+      submitted:
+        subject: New Glutton Community report
+        body: A new Community report is ready for moderator review. Sign in to Glutton to view it.
+      escalated:
+        subject: Escalated Glutton Community report
+        body: A Community moderator escalated a report. Sign in to Glutton to review it.
     notifications:
+      report_received: New Community report
       title: Notifications
       settings: Notification settings
       unread_label: Notifications (unread)

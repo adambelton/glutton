@@ -2,7 +2,7 @@ module Community
   class NotificationsController < ApplicationController
     before_action { response.headers["Referrer-Policy"] = "no-referrer" }
 
-    rescue_from Errors::MembershipRequired, with: -> { head :forbidden }
+    rescue_from Errors::MembershipRequired, Errors::ModerationAccessDenied, with: -> { head :forbidden }
     rescue_from ActiveRecord::RecordNotFound, with: -> { head :not_found }
 
     def index
@@ -17,8 +17,8 @@ module Community
     end
 
     def open
-      comment = Notifications::Inbox.new(viewer: current_user).open!(id: params[:id])
-      redirect_to community_post_path(comment.post_id, reply: comment.id, anchor: "comment-#{comment.id}"), status: :see_other
+      notification = Notifications::Inbox.new(viewer: current_user).open!(id: params[:id])
+      redirect_to notification.destination_path(routes: self), status: :see_other
     end
   end
 end

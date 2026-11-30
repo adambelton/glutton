@@ -3,6 +3,56 @@ require "application_system_test_case"
 class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
   include ActiveJob::TestHelper
 
+  test "a moderator opens a report and a comment from the same mobile inbox" do
+    original_origin = ENV["APP_ORIGIN"]
+    ENV["APP_ORIGIN"] = "https://glutton.example.test"
+    password = "a long test password"
+    moderator = Identity::UserRegistered.create!(email_address: "alert-moderator@example.test", password:,
+      password_confirmation: password, email_confirmed_at: Time.current, superuser: true)
+    Community::Moderation::ManageModeratorRoles.grant(actor_id: moderator.id, member_id: moderator.id)
+    reporter = Identity::UserRegistered.create!(email_address: "alert-reporter@example.test", password:,
+      password_confirmation: password, email_confirmed_at: Time.current)
+    author = create_community_account(email_address: "alert-author@example.test", password:, password_confirmation: password,
+      email_confirmed_at: Time.current, community_username: "alert_author", community_avatar_preset: "moth",
+      community_code_of_conduct_version: Community::CodeOfConduct.current.version, community_code_of_conduct_accepted_at: Time.current)
+    curation = Community::PostCommunityCuration.create!(community_user: author.community_user, title: "Reporting example", description: "A discussion")
+    reporting = Community::Reporting::SubmitPostReport.new(post_id: curation.id)
+    evidence = Community::Reporting::ReportSubmission.evidence_for(reportable: curation)
+    revision = Community::Reporting::ReportSubmission.revision(reportable: curation, evidence:)
+    report = perform_enqueued_jobs(only: Community::DeliverReportAlertJob) do
+      reporting.submit(reporter_id: reporter.id, reason: "other", explanation: "Private message", revision:)
+    end
+
+    film = Registry::Film.create!(title: "The Quiet Hour", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
+    [ moderator, author ].each { |user| Library::LibraryFilm.new(user:, film:).add_to_watched! }
+    debrief = Community::FilmDebriefs::OpenFilmDebrief.call(community_user: author.community_user, film_id: film.id)
+    Community::Notifications::ManageSettings.update_debrief_post_preference(viewer: moderator, post_id: debrief.id, following: true)
+    perform_enqueued_jobs(only: Community::DeliverCommentNotificationJob) do
+      Community::Discussions::ManageFilmDebriefDiscussion.publish(post_id: debrief.id, parent_id: nil,
+        community_user: author.community_user, body: "A new debrief comment.")
+    end
+
+    visit new_session_path
+    fill_in "Email", with: moderator.email_address
+    fill_in "Password", with: password
+    click_button "Sign in"
+    set_viewport(390, 850)
+    click_link "Notifications (unread)"
+    assert_current_path notifications_path
+    assert_no_text "Private message"
+    assert_button "New comment on The Quiet Hour"
+    click_button "New Community report"
+    assert_current_path community_moderation_report_path(report)
+    assert_text "Private message"
+    click_link "Notifications (unread)"
+    click_button "New comment on The Quiet Hour"
+    assert_text "A new debrief comment."
+    assert_no_link "Notifications (unread)"
+  ensure
+    ENV["APP_ORIGIN"] = original_origin
+    reset_viewport
+  end
+
   test "a mobile member follows one debrief and opens its new comment from the header inbox" do
     password = "a long test password"
     reader = Identity::UserRegistered.create!(email_address: "notification-reader@example.test", password:,

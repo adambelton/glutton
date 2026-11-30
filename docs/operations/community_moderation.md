@@ -4,6 +4,8 @@ Adam Belton is the accountable operator. Use the Community moderation workspace 
 
 ## Daily handling
 
+- New in-app reports notify active moderators in Glutton and by email. Escalation sends a separate email to `hello@glutton.watch`. Follow the link and sign in to review the evidence in the moderation workspace.
+
 - Review the Open and Escalated queues and safety email each day Community is operating. Act on urgent cases as soon as they come to your attention. Review whether the current operating arrangements are adequate before an extended absence.
 - Use the reported reason for initial priority. Review the evidence and current content, and distinguish a suspected illegal-content case from a conduct issue. Use Ofcom's current judgements guidance for questions of illegality. A report can be escalated while you determine what action to take.
 - When you determine content is illegal, remove it promptly using the available moderation action. Suspend Community participation where appropriate to prevent further harm. Record the reason, action and outcome in the report or restricted correspondence. If there are reasonable grounds to infer that an account is operated by or on behalf of a proscribed organisation, use the established Identity account-closure workflow as the operator and record the grounds. Preserve any required records before closure. [Illegal-content Code and judgements guidance](https://www.ofcom.org.uk/online-safety/illegal-and-harmful-content/online-safety-regulatory-documents)

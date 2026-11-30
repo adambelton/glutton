@@ -3,10 +3,14 @@ require "active_support/testing/constant_stubbing"
 
 class CommunityReportIntakeTest < ActionDispatch::IntegrationTest
   include ActiveSupport::Testing::ConstantStubbing
+  include ActiveJob::TestHelper
 
   PASSWORD = "a long test password"
 
   setup do
+    @original_origin = ENV["APP_ORIGIN"]
+    ENV["APP_ORIGIN"] = "https://glutton.example.test"
+    ActionMailer::Base.deliveries.clear
     @author = member("report-author", community_username: "FilmWriter", community_avatar_preset: "moth",
       community_code_of_conduct_version: Community::CodeOfConduct.current.version, community_code_of_conduct_accepted_at: Time.current)
     @reporter = member("reporter")
@@ -20,7 +24,119 @@ class CommunityReportIntakeTest < ActionDispatch::IntegrationTest
   end
 
   teardown do
+    ENV["APP_ORIGIN"] = @original_origin
     @forgery_protection.each { |controller, enabled| controller.allow_forgery_protection = enabled }
+  end
+
+  test "a new report alerts all active moderators by email and in the inbox" do
+    second_moderator = member("reviewer-two")
+    former_moderator = member("former-reviewer")
+    Community::Moderation::ManageModeratorRoles.grant(actor_id: @operator.id, member_id: second_moderator.id)
+    former_role = Community::Moderation::ManageModeratorRoles.grant(actor_id: @operator.id, member_id: former_moderator.id)
+    Community::Moderation::ManageModeratorRoles.revoke(actor_id: @operator.id, member_id: former_moderator.id, role_id: former_role.id)
+
+    curation = publish_curation(title: "Private evidence title")
+    path = community_post_report_path(curation)
+    sign_in(@reporter)
+    get new_community_post_report_path(curation)
+    draft = fields(path, explanation: "Private evidence explanation")
+    assert_enqueued_jobs 2, only: Community::DeliverReportAlertJob do
+      post path, params: draft
+    end
+    report = curation.reports.sole
+    assert_no_enqueued_jobs(only: Community::DeliverReportAlertJob) { post path, params: draft }
+
+    perform_enqueued_jobs(only: Community::DeliverReportAlertJob)
+    notifications = Community::Notification.where(source: report).order(:recipient_id)
+    assert_equal [ @moderator.id, second_moderator.id ], notifications.pluck(:recipient_id)
+    mail = ActionMailer::Base.deliveries
+    assert_equal [ @moderator.email_address, second_moderator.email_address ].sort, mail.flat_map(&:to).sort
+    mail.each do |message|
+      assert_equal "New Glutton Community report", message.subject
+      assert_includes message.body.decoded, "https://glutton.example.test#{community_moderation_report_path(report)}"
+      refute_includes message.body.decoded, @reporter.email_address
+      refute_includes message.body.decoded, "Private evidence"
+    end
+
+    Community::DeliverReportAlertJob.perform_now(report_id: report.id, recipient_id: @moderator.id)
+    assert_equal 2, ActionMailer::Base.deliveries.size
+    assert_equal 2, notifications.count
+
+    sign_in(@reporter)
+    get notifications_path
+    assert_select ".community-inbox-entry", count: 0
+    post open_notification_path(notifications.first)
+    assert_response :not_found
+  end
+
+  test "an escalation sends one generic email to the safety inbox and does not alert moderators again" do
+    _, report = submit_curation_report
+    perform_enqueued_jobs(only: Community::DeliverReportAlertJob)
+    ActionMailer::Base.deliveries.clear
+    sign_in(@moderator)
+    get community_moderation_report_path(report)
+    escalation = escalate_community_moderation_report_path(report)
+    escalation_token = input_value(escalation, "authenticity_token")
+
+    assert_no_difference "Community::Notification.count" do
+      assert_enqueued_jobs 1, only: Community::DeliverReportAlertJob do
+        patch escalation, params: { authenticity_token: escalation_token }
+      end
+      assert_no_enqueued_jobs(only: Community::DeliverReportAlertJob) do
+        patch escalation, params: { authenticity_token: escalation_token }
+      end
+      perform_enqueued_jobs(only: Community::DeliverReportAlertJob)
+    end
+    message = ActionMailer::Base.deliveries.sole
+    assert_equal [ "hello@glutton.watch" ], message.to
+    assert_equal "Escalated Glutton Community report", message.subject
+    assert_includes message.body.decoded, "https://glutton.example.test#{community_moderation_report_path(report)}"
+    Community::DeliverReportAlertJob.perform_now(report_id: report.id, recipient_id: nil)
+    assert_equal 1, ActionMailer::Base.deliveries.size
+  end
+
+  test "a temporary mail failure keeps the inbox alert and retries email" do
+    _, report = submit_curation_report
+    clear_enqueued_jobs
+    mailer = Community::ReportAlertMailer
+    begin
+      mailer.define_singleton_method(:notification) { |**| raise Net::OpenTimeout }
+      assert_enqueued_jobs 1, only: Community::DeliverReportAlertJob do
+        Community::DeliverReportAlertJob.perform_now(report_id: report.id, recipient_id: @moderator.id)
+      end
+    ensure
+      mailer.singleton_class.remove_method(:notification)
+    end
+    alert = Community::Notification.where(source: report).sole
+    assert_nil alert.email_sent_at
+    assert_empty ActionMailer::Base.deliveries
+
+    perform_enqueued_jobs(only: Community::DeliverReportAlertJob)
+    assert_equal [ @moderator.email_address ], ActionMailer::Base.deliveries.sole.to
+    assert alert.reload.email_sent_at.present?
+    assert_equal 1, Community::Notification.where(source: report).count
+  end
+
+  test "revocation stops undelivered notices and removes access to existing report alerts" do
+    second_moderator = member("reviewer-two")
+    second_role = Community::Moderation::ManageModeratorRoles.grant(actor_id: @operator.id, member_id: second_moderator.id)
+    _, report = submit_curation_report
+    Community::Moderation::ManageModeratorRoles.revoke(actor_id: @operator.id, member_id: second_moderator.id, role_id: second_role.id)
+    perform_enqueued_jobs(only: Community::DeliverReportAlertJob)
+    alert = Community::Notification.where(source: report).sole
+    assert_equal @moderator.id, alert.recipient_id
+    assert_equal [ @moderator.email_address ], ActionMailer::Base.deliveries.sole.to
+
+    sign_in(@moderator)
+    get notifications_path
+    assert_select ".community-inbox-entry", text: /New Community report/
+    role = Community::ModeratorRole.active.find_by!(member: @moderator)
+    Community::Moderation::ManageModeratorRoles.revoke(actor_id: @operator.id, member_id: @moderator.id, role_id: role.id)
+    get notifications_path
+    assert_select ".community-inbox-entry", count: 0
+    post open_notification_path(alert)
+    assert_response :not_found
+    assert_nil alert.reload.read_at
   end
 
   test "the report request allowance rolls forward and preserves a throttled draft before onboarding" do
