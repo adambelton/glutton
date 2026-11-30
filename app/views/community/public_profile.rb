@@ -10,6 +10,7 @@ module Views
       def view_template
         page(title: name, narrow: true, heading_content: method(:identity_heading),
           back_to: community_path, back_label: t("community.curations.back")) do
+          render ::Community::MemberReferralBadge.new(community_user: @community_user, prominent: true)
           div(class: "community-comment-actions") do
             if @community_user.reportable_attributes.present?
               a(href: new_community_member_report_path(@community_user)) { t("community.reports.action") }

@@ -29,8 +29,9 @@ class CommunityConductAcceptanceTest < ApplicationSystemTestCase
     assert_current_path account_community_path
     assert_selector "section > p", exact_text: I18n.t("community.conduct.accepted")
     assert_no_selector ".community-conduct-text"
-    assert_field I18n.t("community.profile.username.label")
+    assert_button I18n.t("community.profile.username.choose")
     assert_button I18n.t("community.profile.avatar.choose")
+    assert_no_selector "dialog[open]"
     assert_nil member.reload.community_user&.community_username
 
     click_link I18n.t("community.conduct.read")

@@ -7,15 +7,14 @@ module Community
 
     def view_template
       title_id = "curation-#{@curation.id}-title"
-      article do
-        a(class: "community-curation-card", href: community_post_path(@curation), aria: { labelledby: title_id }) do
-          div(class: "community-post-card-artwork community-curation-card-posters", data: { poster_count: @entry.poster_films.size }) do
-            @entry.poster_films.each { |film| render ::Registry::FilmPoster.new(film:, placeholder: :wordmark) }
-          end
-          tags = CurationTag.new(post_id: @curation.id, protected_post: @curation.protected?)
-          attribution = CurationAttribution.new(curation: @curation, class_name: "muted community-post-card-attribution community-curation-card-author")
-          render PostCardDetails.new(title_id:, below_title: tags, attribution:, status: method(:post_status)) { @curation.title }
+      article(class: "community-curation-card") do
+        a(class: "community-curation-card-link", href: community_post_path(@curation), aria: { labelledby: title_id })
+        div(class: "community-post-card-artwork community-curation-card-posters", data: { poster_count: @entry.poster_films.size }) do
+          @entry.poster_films.each { |film| render ::Registry::FilmPoster.new(film:, placeholder: :wordmark) }
         end
+        tags = CurationTag.new(post_id: @curation.id, protected_post: @curation.protected?)
+        attribution = CurationAttribution.new(curation: @curation, class_name: "muted community-post-card-attribution community-curation-card-author")
+        render PostCardDetails.new(title_id:, below_title: tags, attribution:, status: method(:post_status)) { @curation.title }
       end
     end
 

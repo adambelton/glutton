@@ -13,8 +13,10 @@ class CommunityAvatarTest < ApplicationSystemTestCase
     assert_current_path library_path
     visit account_community_path
 
+    assert_no_selector "dialog[open]"
     assert_no_selector ".account-avatar-current img"
     click_button I18n.t("community.profile.avatar.choose")
+    assert_selector 'dialog[open][aria-labelledby="account-community-avatar-title"]'
     save = I18n.t("community.profile.avatar.save")
     assert_button save, disabled: true
     assert_selector "label.account-avatar-choice", count: 24
@@ -46,6 +48,13 @@ class CommunityAvatarTest < ApplicationSystemTestCase
     assert_button save, disabled: true
     find("label.account-avatar-choice:has(input[value=spaceman_mask])").click
     assert_button save, disabled: false
+    click_button I18n.t("identity.settings.cancel")
+    assert_no_selector "dialog[open]"
+    assert_equal "moth", user.reload.community_user&.community_avatar_preset
+    click_button I18n.t("community.profile.avatar.change")
+    assert_selector 'dialog[open] input[value="moth"]:checked', visible: :all
+    assert_button save, disabled: true
+    find("label.account-avatar-choice:has(input[value=spaceman_mask])").click
     find("label.account-avatar-choice:has(input[value=moth])").click
     assert_button save, disabled: true
     find("label.account-avatar-choice:has(input[value=spaceman_mask])").click

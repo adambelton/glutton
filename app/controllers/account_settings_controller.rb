@@ -57,6 +57,14 @@ class AccountSettingsController < ApplicationController
     end
   end
 
+  def change_referral_badge_visibility
+    value = params.expect(:referral_badge_visible)
+    return head :bad_request unless %w[0 1].include?(value)
+
+    settings.change_referral_badge_visibility(visible: value == "1")
+    redirect_to account_community_path, notice: t("identity.reciprocal_referrals.preference_saved"), status: :see_other
+  end
+
   def request_email
     credentials = params.permit(:current_password, :email_address)
     settings.request_email_change(current_password: credentials[:current_password], email_address: credentials[:email_address])

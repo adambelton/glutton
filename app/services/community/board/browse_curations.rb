@@ -5,7 +5,7 @@ module Community
       BoardEntry = Data.define(:curation, :poster_films, :film_count, :endorsement_count, :comment_count)
 
       def self.card_entries(post_ids:, comment_counts:)
-        curations = PostCommunityCuration.where(id: post_ids).preload(:community_user, visible_film_endorsements: :film)
+        curations = PostCommunityCuration.where(id: post_ids).preload(community_user: { user: { reciprocal_referral_attribution: :reciprocal_referral } }, visible_film_endorsements: :film)
         curations.index_with do |curation|
           nominations = curation.nominated_films
           BoardEntry.new(curation:, poster_films: nominations.first(POSTER_LIMIT).map(&:first), film_count: nominations.size,

@@ -66,6 +66,7 @@ Rails.application.routes.draw do
 
   get "account", to: redirect("/account/settings", status: 302), as: :account
   get "account/settings", to: "account_settings#show", as: :account_settings
+  patch "account/community/referral-badge", to: "account_settings#change_referral_badge_visibility", as: :account_referral_badge
   patch "account/rating-vocabulary", to: "account_settings#change_rating_vocabulary", as: :account_rating_vocabulary
   get "account/community", to: "community/profiles#show", as: :account_community
   patch "account/community/username", to: "community/profiles#change_username", as: :account_community_username
@@ -102,8 +103,10 @@ Rails.application.routes.draw do
   get "admin", to: "admin#show", as: :admin
 
   scope :admin, as: :admin do
+    resources :reciprocal_referrals, path: "reciprocal-referrals", except: [ :edit, :destroy ], controller: "identity/reciprocal_referrals"
     post "users", to: "identity/users#index"
     resources :users, only: [ :index, :show ], controller: "identity/users" do
+      post "reciprocal-referral", action: :assign_reciprocal_referral, as: :reciprocal_referral, on: :member
       delete "sessions/:session_id", action: :revoke_session, as: :session, on: :member
       get "glutton-profile", to: "ratings/profile_inspections#show", as: :glutton_profile, on: :member
       resource :community_moderator_role, path: "community-moderator-role", only: [ :create, :destroy ],

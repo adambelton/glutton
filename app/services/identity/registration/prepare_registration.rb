@@ -1,8 +1,9 @@
 module Identity
   module Registration
     class PrepareRegistration
-      def self.call(email_address:, password:, password_confirmation:, guest_user_id: nil, terms_version: nil, terms_accepted_at: nil, privacy_notice_version: nil)
-        attributes = { email_address:, password:, password_confirmation:, terms_version:, terms_accepted_at:, privacy_notice_version: }
+      def self.call(email_address:, password:, password_confirmation:, guest_user_id: nil, terms_version: nil, terms_accepted_at: nil, privacy_notice_version: nil, reciprocal_referral_id: nil, referral_badge_visible: false)
+        attributes = { email_address:, password:, password_confirmation:, terms_version:, terms_accepted_at:, privacy_notice_version:,
+          reciprocal_referral_id:, referral_badge_visible: }
         # Always validate fresh credentials, including on replacement. An existing
         # digest must not make a blank replacement password valid.
         registration = PendingRegistration.new(attributes)

@@ -14,7 +14,7 @@ module Views
             email = notice_text("email")
             text_link(email, "mailto:#{email}")
           end
-          %i[data community lawful_bases providers international_transfers retention account_deletion backups rights].each do |topic|
+          %i[data community referrals lawful_bases providers international_transfers retention account_deletion backups rights].each do |topic|
             section do
               h2 { notice_text("#{topic}.title") }
               ai_providers if topic == :providers

@@ -1,8 +1,8 @@
 module Admin
   module Users
     class Item < Shared::Base
-      def initialize(user:, sessions:)
-        @user, @sessions = user, sessions
+      def initialize(user:, sessions:, attribution:, referrals:)
+        @user, @sessions, @attribution, @referrals = user, sessions, attribution, referrals
       end
 
       def view_template
@@ -20,6 +20,9 @@ module Admin
           end
         end
         render ::Community::ModeratorRoleControls.new(member: @user)
+        if @user.can_view_account?
+          render ReferralAttribution.new(user: @user, attribution: @attribution, referrals: @referrals)
+        end
         section(class: "admin-detail-section", aria: { labelledby: "user-sessions-heading" }) do
           h2(id: "user-sessions-heading") { t("identity.user_administration.sessions") }
           if @sessions.empty?

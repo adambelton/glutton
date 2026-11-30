@@ -52,7 +52,8 @@ class AccountSettingsTest < ActionDispatch::IntegrationTest
     assert_select ".account-tabs a[aria-current=page][href='#{account_community_path}']"
     assert_select 'input#community_username[autocomplete="off"][data-bwignore="true"][data-1p-ignore="true"]', count: 1
     assert_select "input#community_username[value]", count: 0
-    assert_select "button", text: I18n.t("identity.settings.cancel"), count: 0
+    assert_select "button[aria-haspopup=dialog]", text: I18n.t("community.profile.username.choose")
+    assert_select "dialog[aria-labelledby=account-community-username-title] button", text: I18n.t("identity.settings.cancel")
     patch account_community_username_path, params: { authenticity_token: csrf_token(account_community_username_path),
       community_username: "Scream_Queen", user_id: other.id }
     assert_redirected_to account_community_path
@@ -62,19 +63,20 @@ class AccountSettingsTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select ".account-settings-field p", "Scream_Queen"
     assert_select "button", text: I18n.t("community.profile.username.change")
-    assert_select "input#community_username", count: 0
+    assert_select 'dialog[aria-labelledby=account-community-username-title]:not([open]) input#community_username[value="Scream_Queen"]'
 
     get account_community_path(edit: "username")
     assert_select 'input#community_username[value="Scream_Queen"]'
-    assert_select "button[form='cancel-community-username']", text: I18n.t("identity.settings.cancel")
-    assert_select "form#cancel-community-username[action='#{account_community_path}'][method=get]"
+    assert_select "[data-confirmation-dialog-auto-open-value=true] dialog[aria-labelledby=account-community-username-title]"
+    assert_select 'dialog[aria-labelledby=account-community-username-title] button[data-action="confirmation-dialog#close"]',
+      text: I18n.t("identity.settings.cancel")
     patch account_community_username_path, params: { authenticity_token: csrf_token(account_community_username_path),
       community_username: "scream_queen" }
     assert_redirected_to account_community_path
     assert_equal "scream_queen", @user.reload.community_user&.community_username
     follow_redirect!
     assert_select ".account-settings-field p", "scream_queen"
-    assert_select "input#community_username", count: 0
+    assert_select 'dialog[aria-labelledby=account-community-username-title]:not([open]) input#community_username[value="scream_queen"]'
   end
 
   test "direct username submissions require account access and CSRF" do
@@ -111,7 +113,8 @@ class AccountSettingsTest < ActionDispatch::IntegrationTest
         community_avatar_preset: preset }
 
       assert_response :unprocessable_entity
-      assert_select '[role="alert"]', text: "Public avatar must be one of the available presets."
+      assert_select '[data-confirmation-dialog-auto-open-value=true] dialog[aria-labelledby=account-community-avatar-title] [role="alert"]',
+        text: "Public avatar must be one of the available presets."
       assert_select 'input[name="community_avatar_preset"][value="moth"][checked]'
       assert_equal "moth", @user.reload.community_user&.community_avatar_preset
     end
@@ -142,7 +145,9 @@ class AccountSettingsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_select '[role="alert"] li', text: username_error(:taken)
     assert_select 'input#community_username[value="scream_queen"][aria-invalid="true"]'
-    assert_select "button[form='cancel-community-username']", text: I18n.t("identity.settings.cancel")
+    assert_select "[data-confirmation-dialog-auto-open-value=true] dialog[aria-labelledby=account-community-username-title]"
+    assert_select "dialog[aria-labelledby=account-community-username-title] a[href=?]", account_community_path,
+      text: I18n.t("identity.settings.cancel")
     assert_equal "Old_Name", @user.reload.community_user&.community_username
     assert_equal "Scream_Queen", other.reload.community_user&.community_username
   end

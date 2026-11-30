@@ -1,0 +1,49 @@
+en:
+  activerecord:
+    attributes:
+      identity/reciprocal_referral:
+        code: Referral code
+        callback_url: Callback URL
+        badge_text: Badge text
+        badge_colour: Badge colour
+  identity:
+    reciprocal_referrals:
+      title: Reciprocal Referrals
+      new: Create referral
+      empty: No reciprocal referrals yet.
+      search: Search by badge text or referral code
+      attribution: Attribution
+      code: Referral code
+      callback_url: Callback URL
+      badge_text: Badge text
+      badge_colour: Badge colour
+      status: Status
+      active: Active
+      inactive: Inactive
+      accept_new: Accept new referrals
+      total: Attributed accounts
+      visible_count: Accounts with badge visibility enabled
+      url: Referral URL
+      copy: Copy referral URL
+      copied: Referral URL copied
+      preview: Badge preview
+      preview_text: Referral badge
+      save: Save referral
+      saved: Referral configuration saved.
+      external_link: " (external link, opens in a new tab)"
+      recognised: You discovered Glutton through %{name}.
+      purpose: Reciprocal Referrals helps people discover the wider horror community. A badge beside your Community username helps other members find the independent creators, publications and groups that brought people to Glutton.
+      choice: Your badge links directly to %{name}. Displaying it is optional. You can turn it off at any time on the Community tab in your account and turn it back on later.
+      visibility: Display referral badge in Community
+      change_visibility: Change badge visibility
+      save_visibility: Save
+      shown: Shown in Community
+      hidden: Hidden in Community
+      preference_saved: Referral badge preference saved.
+      assignment:
+        referral: Referral badge
+        choose: Choose a referral
+        apply: Apply
+        assigned: Referral saved.
+        conflict: The referral could not be updated. Review the current selection and badge visibility, then try again.
+        unavailable: That referral is unavailable.

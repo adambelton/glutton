@@ -25,6 +25,28 @@ module Identity
       render ::Views::Admin::Users::Show.new(**detail)
     end
 
+    def assign_reciprocal_referral
+      user_id = record_id(params[:id]) || raise(Errors::Unavailable)
+      referral_id = record_id(params[:reciprocal_referral_id])
+      return head :bad_request unless referral_id.present?
+
+      previous = params[:expected_referral_id]
+      expected_referral_id = record_id(previous)
+      return head :bad_request unless previous.nil? || previous == "" || expected_referral_id.present?
+
+      previous_visibility = params[:expected_badge_visible]
+      return head :bad_request unless previous_visibility.nil? || [ "", "0", "1" ].include?(previous_visibility)
+
+      expected_badge_visible = previous_visibility == "1" if previous_visibility.present?
+      ReciprocalReferrals::AssignAttribution.call(user_id:, referral_id:, expected_referral_id:, expected_badge_visible:,
+        badge_visible: params[:referral_badge_visible] == "1", actor_user_id: current_user.id, actor_session_id: identity_payload.fetch("id"))
+      redirect_to admin_user_path(user_id), status: :see_other, notice: t("identity.reciprocal_referrals.assignment.assigned")
+    rescue Errors::ReciprocalReferralAssignmentConflict
+      redirect_to admin_user_path(user_id), status: :see_other, alert: t("identity.reciprocal_referrals.assignment.conflict")
+    rescue Errors::ReciprocalReferralUnavailable
+      redirect_to admin_user_path(user_id), status: :see_other, alert: t("identity.reciprocal_referrals.assignment.unavailable")
+    end
+
     def revoke_session
       user_id = record_id(params[:id]) || raise(Errors::Unavailable)
       session_id = record_id(params[:session_id])
