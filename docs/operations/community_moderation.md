@@ -1,5 +1,7 @@
 # Community moderation
 
+> **Historical procedure.** Community report forms, the moderation workspace and its notifications are disabled in the personal-discovery implementation. The public contact inbox remains `hello@glutton.watch` for incoming safety concerns, complaints and appeals. The operator still needs to confirm handling of retained cases and applicable obligations. The workflow below records how the former pilot operated. [Current implementation status](../implementation_plan.md#retained-community-implementation)
+
 Adam Belton is the accountable operator. Use the Community moderation workspace and the `hello@glutton.watch` inbox for safety reports, complaints and appeals. The report form stays available to eligible members. The inbox covers everyone, including affected people who cannot sign in or see the report form.
 
 ## Daily handling

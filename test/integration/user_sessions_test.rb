@@ -20,7 +20,6 @@ class UserSessionsTest < ActionDispatch::IntegrationTest
     SessionsController.allow_forgery_protection = true
     SessionsController::RATE_LIMIT_STORE.clear
     Rails.application.routes.draw do
-      get "community", to: "community/board#show", as: :community
       draw :public_information
       root "landing#show"
       resource :library, only: :show, controller: :library

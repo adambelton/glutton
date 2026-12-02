@@ -1,7 +1,7 @@
 require "application_system_test_case"
 
 class CommunityConductAcceptanceTest < ApplicationSystemTestCase
-  test "a regular member can open Community after Library and accept from Account before choosing a username" do
+  test "a regular member can accept the retained Community conduct from Account before choosing a username" do
     password = "a long test password"
     member = Identity::UserRegistered.create!(email_address: "conduct-browser@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current)
@@ -9,9 +9,10 @@ class CommunityConductAcceptanceTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: member.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_selector ".ui-nav a[href='#{library_path}'] + a[href='#{community_path}']", exact_text: I18n.t("community.title")
-    assert_selector ".ui-primary-navigation option[value='#{library_path}'] + option[value='#{community_path}']:enabled", visible: :all
-    within(".ui-nav") { click_link I18n.t("community.title") }
+    assert_current_path library_path
+    assert_no_selector ".ui-nav a[href='#{community_path}']"
+    assert_no_selector ".ui-primary-navigation option[value='#{community_path}']", visible: :all
+    visit community_path
     assert_current_path community_path
     assert_no_selector ".community-conduct-text"
     click_link I18n.t("community.curations.complete_setup")
@@ -42,7 +43,8 @@ class CommunityConductAcceptanceTest < ApplicationSystemTestCase
 
     set_viewport(390, 950)
     visit library_path
-    find("select.ui-primary-navigation").find("option", text: I18n.t("community.title"), exact_text: true).select_option
+    assert_no_selector ".ui-primary-navigation option[value='#{community_path}']", visible: :all
+    visit community_path
     assert_current_path community_path
     assert_no_text I18n.t("community.conduct.accepted")
     assert_no_link I18n.t("community.conduct.read")

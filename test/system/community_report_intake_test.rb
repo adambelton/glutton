@@ -60,28 +60,13 @@ class CommunityReportIntakeBrowserTest < ApplicationSystemTestCase
       assert_current_path library_path
 
       visit community_path
-      banner = find("header.ui-header + .ui-header-banner", text: I18n.t("community.suspensions.banner_notice"))
-      content = find(".ui-content")
-      assert_in_delta element_rectangle(banner).y, element_rectangle(content).y, 1
-      desktop_height = element_rectangle(banner).height
-      assert_equal 32, desktop_height
-      assert_link I18n.t("community.suspensions.contact"), exact: true
-      message = banner.find(".ui-header-banner-content")
-      set_viewport(650, 844)
-      mobile_message_height = element_rectangle(message).height
-      set_viewport(651, 844)
-      assert_operator element_rectangle(message).height, :<=, mobile_message_height
+      assert_no_selector "header.ui-header + .ui-header-banner"
       set_viewport(320, 844)
-      assert_operator element_rectangle(banner).height, :>, desktop_height
-      assert_in_delta element_rectangle(banner).y + element_rectangle(banner).height, element_rectangle(content).y, 1
-      assert_equal "center", banner.style("text-align").fetch("text-align")
-      assert_operator banner.evaluate_script("this.scrollHeight - this.clientHeight"), :<=, 1
-      assert_link I18n.t("community.suspensions.contact"), exact: true
-      amber = banner.style("background-color").fetch("background-color")
-
       visit account_community_path
-      notice = find("main .community-suspension-notice", text: I18n.t("community.suspensions.notice"))
-      assert_equal amber, notice.style("border-left-color").fetch("border-left-color")
+      within "main .community-suspension-notice" do
+        assert_text I18n.t("community.suspensions.notice")
+        assert_link I18n.t("community.suspensions.contact"), exact: true
+      end
     ensure
       reset_viewport
     end

@@ -5,12 +5,22 @@ module Community
 
     retry_on ActiveRecord::Deadlocked, wait: :polynomially_longer
 
+    before_enqueue :discard_retired_delivery
+    before_perform :discard_retired_delivery
+
     def self.enqueue!(content_id)
-      perform_later(content_id) || raise(ActiveJob::EnqueueError, "Could not enqueue Community comment notification")
+      perform_later(content_id) do |job|
+        raise job.enqueue_error if job.enqueue_error.present?
+      end
     end
 
     def perform(content_id)
       Notifications::DeliverComment.call(content_id:)
+    end
+    private
+
+    def discard_retired_delivery
+      throw :abort
     end
   end
 end

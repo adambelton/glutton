@@ -4,7 +4,7 @@ Use this index during design and review. The linked documents own the detailed r
 
 | Question | Maintained guidance |
 | --- | --- |
-| Which domain owns the data, action or lifecycle? | [Architecture ownership map](architecture_brief.md#4-domain-responsibilities), [implementation status](implementation_plan.md#domain-ownership), [Community ownership](community_niche_requests_architecture.md#domain-ownership) |
+| Which domain owns the data, action or lifecycle? | [Architecture ownership map](architecture_brief.md#4-domain-responsibilities), [implementation status](implementation_plan.md#domain-ownership), [Retained Community ownership](community_niche_requests_architecture.md#domain-ownership) |
 | Which object owns an action, permission or HTTP response? | [Object roles](../AGENTS.md#object-roles-and-behaviour), [action outcomes](../AGENTS.md#action-outcomes-and-idempotency), [presentation and orchestration](architecture_brief.md#cross-domain-service-communication) |
 | Where does the operation live, and what is it called? | [Service organization](../AGENTS.md#service-organization), [architecture naming](architecture_brief.md#service-organisation-and-naming), [event-handler organization](../AGENTS.md#event-handler-organization) |
 | What can a workflow read, and who wires in the read? | [Cross-domain service communication](architecture_brief.md#cross-domain-service-communication), [shared-read decision](domain_events.md#decision-and-boundaries) |
@@ -19,7 +19,11 @@ Start with the action or durable state being changed. Its domain owns the mutati
 
 **Audit example.** Accepting the Code of Conduct writes Identity's receipt, then Community provisions the profile in the same transaction. Posts and comment content point to the Community profile. Identity drives closure and replay, and the agreed Community cascades preserve protected curations and surviving replies. Check who initiates deletion and which domain owns each retained or removed record. [Community onboarding](community_niche_requests_architecture.md#community-onboarding) · [Account deletion](community_niche_requests_architecture.md#author-and-account-deletion)
 
-**Public launch.** Reporting, content deletion, member blocking and moderator suspension of Community participation are implemented. Suspension preserves Community reads and the Identity account and session. [Community launch scope](community_niche_requests_architecture.md#launch-scope) · [Implementation status](implementation_plan.md#current-work)
+**Retained implementation.** Community is disabled in the web and worker application. The examples below document ownership and invariants in retained code. Account closure and restore replay still apply. [Community scope at the time](community_niche_requests_architecture.md#launch-scope) · [Implementation status](implementation_plan.md#retained-community-implementation)
+
+**Evidence and derived knowledge.** Ratings owns the viewer's original observations and personal preference interpretation. Registry owns accepted film knowledge. Personal observations are the agreed source of user-contributed evidence for a future collective capability. Shared-read rules do not authorise this processing or broader access to private notes. Agree the workflow's ownership, access and data lifecycle before implementation and keep private text, identity and identifiable preferences out of collective outputs. [Product requirements](product_brief.md#611-experiential-film-knowledge-and-personal-evidence)
+
+**Exploratory expression and activities.** Personal curations, comparisons, games and shareable artefacts have no newly assigned domain. Existing Registry, Library and Ratings responsibilities apply to the data used in any discovery proposal. A comparative choice carries context and leaves existing Ratings and Registry records intact. Agree the contracts, ownership and permissible use of new evidence if a concrete workflow is approved. [Potential shared capabilities](architecture_brief.md#potential-shared-capabilities)
 
 ## Controller, service and model responsibilities
 
@@ -91,7 +95,7 @@ For all domains, test public entry points and observable outcomes, including sta
 
 [`Recommendations::CandidateSelection::NextCandidate`](../app/services/recommendations/candidate_selection/next_candidate.rb) queries Registry films and qualities directly inside the candidate-selection operation. [`NextRecommendation`](../app/services/recommendations/candidate_selection/next_recommendation.rb) currently calls it with the viewer and exclusion ID. Recommendations may read those Registry facts. Wiring the reads through the orchestration boundary remains follow-up work. [Cross-domain communication](architecture_brief.md#cross-domain-service-communication)
 
-## Open decisions
+## Historical open decisions
 
-- **Reversible hiding and restoration.** Decide whether to support these alongside the implemented deletion options. [Reports and decisions](community_niche_requests_architecture.md#reports-and-decisions)
+Reversible hiding and restoration were open questions in the retired Community design. They are outside the current product direction. [Reports and decisions](community_niche_requests_architecture.md#reports-and-decisions)
 - **Future events and retention.** Accepted-quality reassessment, new publishers or subscriptions, and active-owner event compaction require their own contracts and decisions. [Future contracts](domain_events.md#future-contracts) · [Retention](domain_event_operations.md#retention-and-boundaries)

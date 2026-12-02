@@ -1,5 +1,7 @@
 # Development guide
 
+Use the [product direction](glutton-product-identity.md) to evaluate changes, the [product brief](product_brief.md) for exploratory areas, and the [implementation plan](implementation_plan.md) for delivery commitments.
+
 ## Setup and verification
 
 Develop and test locally. Render production is the only hosted Glutton environment.
@@ -55,21 +57,19 @@ Set `APP_ORIGIN` to the actual application origin for registration and recovery 
 
 Development uses in-memory mail delivery by default. Use `/rails/mailers` for local previews. For authorized live delivery, set `MAIL_DELIVERY=resend`, `MAIL_FROM` to a verified sender and `RESEND_API_KEY` in the ignored development environment or production process environment. Tests use local delivery.
 
-The GoodJob worker sends Community report and escalation emails. Configure the production worker with the public `APP_ORIGIN`, `MAIL_DELIVERY=resend`, verified `MAIL_FROM`, and scoped `RESEND_API_KEY` before deploying report alerts. In test mode a production delivery raises a retryable error rather than recording the message as sent.
-
 Bootstrap the first superuser directly in the database after verifying the registered account. Existing superusers can grant or revoke access with `Identity::AccountAdministration::GrantSuperuser` and `Identity::AccountAdministration::RevokeSuperuser`, supplying `user_id:` and `actor_user_id:`.
 
 Run `bin/rails identity:cleanup_expired` for one bounded pass over expired guests and pending registrations. Guest deletion cascades through viewer-owned activity and preserves shared films. Expiry blocks access independently of cleanup. Production scheduling for this command remains open. [Recurring cleanup #192](https://github.com/adambelton/glutton/issues/192)
 
-## Protected curation preview
+## Retained Community workflows
 
-Run `bin/rails community:seed_protected_curation` against the local development database. It prints the seeded post path. The task uses the Community-enabled account `hello@adambelton.com` and two horror films already marked Watched by that account.
-
-The two local preview accounts are `curation-reader-one@example.test` and `curation-reader-two@example.test`. New fixture accounts use the development-only password `local-curation-preview`. The seed reuses the accounts and curation on later runs and preserves changes made to the curation.
+Community endpoints are absent from the application router and its browser paths return 404. The test harness mounts retained routes to exercise the historical controllers. Shared navigation and forms omit Community controls. The retained alert jobs stop before enqueue or delivery. The `community:seed_protected_curation` task can still create local development fixtures. The printed post path is inaccessible in an ordinary development process.
 
 ## CommunityUser staging cutover
 
-Use one cutover window with staging account and Community writes paused. Take a pre-cutover database backup, then run the export with the old schema. Run these commands from an application shell connected to the intended database. The export can be piped through Rails runner on the legacy release.
+**Historical procedure.** This records the migration used with the retired staging environment.
+
+The cutover used one window with staging account and Community writes paused. Take a pre-cutover database backup, then run the export with the old schema. Run these commands from an application shell connected to the intended database. The export can be piped through Rails runner on the legacy release.
 
 ```sh
 bin/rails runner - export /private/path/community-users.json < script/community_user_transfer.rb
@@ -85,7 +85,7 @@ See [domain event operations](domain_event_operations.md) for worker configurati
 
 Public film imports with ready Wikipedia source context enqueue initial quality assignment on `registry_assignment`. The `bin/dev` worker includes that queue. Workers configured with an explicit queue list need to include it to process public imports.
 
-Community notifications use the `default` queue, which `bin/dev` also consumes.
+The retained Community alert jobs used the `default` queue. The application skips Community alert delivery when a queued job runs.
 
 ## Quality vocabulary seed
 

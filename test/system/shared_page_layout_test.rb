@@ -52,11 +52,36 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
       end
     end
 
-    find("select.ui-primary-navigation").select(I18n.t("community.title"))
-    assert_current_path community_path
-    assert_select I18n.t("ui.navigation"), selected: I18n.t("community.title")
+    find("select.ui-primary-navigation").select(I18n.t("library.browser.title"))
+    assert_current_path library_path
+    assert_select I18n.t("ui.navigation"), selected: I18n.t("library.browser.title")
     assert_no_selector "select.ui-primary-navigation option[hidden]", visible: :all
   ensure
+    reset_viewport
+  end
+
+  test "with Community disabled, the mobile selector still navigates between personal pages" do
+    original = RetainedCommunityRoutes.enabled
+    RetainedCommunityRoutes.enabled = false
+    set_viewport(390, 844)
+    visit new_session_path
+    sign_in_member
+
+    within "select.ui-primary-navigation" do
+      assert_no_selector 'option[value="/community"]', visible: :all
+    end
+    assert_no_selector ".community-notification-bell"
+    assert_no_link href: "/community/code-of-conduct"
+
+    find("select.ui-primary-navigation").select(I18n.t("account.title"))
+    assert_current_path account_settings_path
+    within ".account-tabs" do
+      assert_no_link href: "/account/community"
+      click_link I18n.t("account.profile")
+    end
+    assert_current_path account_taste_profile_path
+  ensure
+    RetainedCommunityRoutes.enabled = original
     reset_viewport
   end
 
@@ -110,8 +135,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     assert_in_delta 16, card_gap(privacy_notice_path), 1
     assert_back_card_gap community_post_path(curation), inset: 16
     [ library_path, community_path ].each do |path|
-      mobile_gap = card_gap(path)
-      assert_operator mobile_gap, :<, headed_gap if path == community_path
+      visit path
       heading = find(".ui-page-heading")
       assert_selector ".ui-page-heading input[type=search]"
       row = element_rectangle(heading)
@@ -146,14 +170,11 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
 
     set_viewport(320, 900)
     row = element_rectangle(find(".account-tabs"))
-    first, second, last = all(".account-tabs a", count: 3).map { |element| element_rectangle(element) }
-    assert_equal 1, [ first.y, second.y, last.y ].uniq.size
+    first, last = all(".account-tabs a", count: 2).map { |element| element_rectangle(element) }
+    assert_equal 1, [ first.y, last.y ].uniq.size
     assert_in_delta first.width.fdiv(row.width), last.width.fdiv(row.width), 0.03
-    assert_in_delta first.width.fdiv(row.width), second.width.fdiv(row.width), 0.03
     assert_in_delta element_rectangle(find(".account-page")).width, last.x + last.width - first.x, 1
-    within(".account-tabs") { click_link I18n.t("community.title") }
-    assert_current_path account_community_path
-    assert_selector '.account-tabs a[aria-current="page"]', text: I18n.t("community.title"), count: 1
+    assert_no_link href: account_community_path
   ensure
     reset_viewport
   end
@@ -182,8 +203,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
       end
     end
 
-    within(".account-tabs") { click_link I18n.t("community.title") }
-    assert_current_path account_community_path
+    visit account_community_path
     %w[username avatar].each do |field|
       assert_account_edit_button_below_field(I18n.t("community.profile.#{field}.change"))
     end
@@ -199,9 +219,9 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     assert_includes mark.first, "/glutton-mark.svg"
     assert_equal "rgb(114, 222, 208)", mark.last
     within footer do
-      links = all("nav a", count: 5).map { |link| element_rectangle(link) }
+      links = all("nav a", count: 4).map { |link| element_rectangle(link) }
       assert links.all? { |link| link.height >= 44 }
-      assert_equal 5, links.map(&:y).uniq.size
+      assert_equal 4, links.map(&:y).uniq.size
     end
   end
 

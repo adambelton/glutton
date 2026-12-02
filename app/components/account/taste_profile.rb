@@ -35,10 +35,13 @@ module Account
     end
 
     def profile_content
-      if @profile[:profile].present?
-        div(class: "profile-narrative") { @profile.fetch(:profile) }
-      else
-        p { t("account.empty") }
+      section(aria: { labelledby: "profile-summary-heading" }) do
+        h3(id: "profile-summary-heading") { t("account.summary") }
+        if @profile[:profile].present?
+          div(class: "profile-narrative") { @profile.fetch(:profile) }
+        else
+          p { t("account.empty") }
+        end
       end
     end
   end

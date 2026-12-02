@@ -7,7 +7,6 @@ module Shared
           a(href: about_path(anchor: "contact")) { t("identity.about.contact.title") }
           a(href: terms_of_service_path) { t("identity.terms_of_service.title") }
           a(href: privacy_notice_path) { t("identity.privacy_notice.title") }
-          a(href: community_code_of_conduct_path) { t("community.conduct.title") }
         end
         p(class: "ui-width ui-footer-copyright") { t("ui.footer.copyright", year: Date.current.year) }
       end

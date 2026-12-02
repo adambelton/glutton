@@ -53,7 +53,6 @@ module Views
                 empty_preview
               end
             end
-            feature_section(:community)
             render ::Identity::FrequentlyAskedQuestions.new
             section(class: "demo-entry", aria: { label: t("identity.entry.demo.get_started") }) do
               h2 { t("identity.entry.demo.get_started") }

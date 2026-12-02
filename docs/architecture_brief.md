@@ -5,7 +5,7 @@ Date: 18 October 2026
 
 ## 1. Purpose and architectural goals
 
-Glutton helps horror enthusiasts discover films through the qualities they enjoy and dislike. Personal ratings provide implicit evidence; optional notes provide explicit context that improves scoring of subsequently rated films and, through later reassessment, previously rated films.
+Glutton is a personal horror discovery platform. Its architecture supports personal understanding and discovery through experiential film qualities. Personal expression is a product direction that can build on the same knowledge and personal film activity. Registry owns shared film knowledge, Ratings owns viewer evidence and personal preference interpretation, and discovery can use film knowledge with or without personalisation as a product requirement warrants. Personal ratings provide implicit evidence; optional notes provide explicit context that improves scoring of subsequently rated films and, through later reassessment, previously rated films. [Governing product direction](glutton-product-identity.md)
 
 The project should become a useful, sustainable product with real users. It also provides deliberate practice in domain-driven design, PostgreSQL performance, and managing domain complexity in Ruby on Rails. Architectural decisions should make domain rules and database behaviour understandable, while keeping implementation and operations manageable for an independent maintainer.
 
@@ -23,7 +23,7 @@ Expressions are optional. Users who only rate films must receive useful recommen
 
 ### Process recommendations
 
-Recommendations contain spoiler-safe information, an understandable reason for the suggestion, and potentially trailers and external ratings where integrations permit. A viewer can mark a film watched, accept it, or reject it. Acceptance adds it to their Watchlist through a Library subscriber.
+Recommendations show spoiler-safe film information, a match score when available and a trailer when Registry has one. Per-film explanations and external ratings remain separate designs. A viewer can mark a film watched, accept it, or reject it. Acceptance adds it to their Watchlist through a Library subscriber.
 
 Recommendations uses its own response and suppression state for eligibility. Watchlist and Watched activity suppresses a film through Library events. Recommendation acceptance and rejection supply no enjoyment scores.
 
@@ -31,15 +31,33 @@ Marking an unrated film watched from its Watchlist card opens the film-specific 
 
 ### Manage the library
 
-The library provides Watchlist and Watched views. Watched films may be awaiting a rating or already rated. Users can revisit and change ratings and expressions, reconsider dismissed films, and inspect film information and qualities through spoiler-labelled links normally shown in the watched Library view.
+The library provides Watchlist and Watched views. Watched films may be awaiting a rating or already rated. Users can revisit and change ratings and expressions. Reconsidering dismissed films and accessing spoiler-labelled film information and qualities from Watched are separate designs.
 
 Library stores Watchlist and Watched entries. Marking a film Watched makes it available for rating. Removing a Watchlist entry publishes an event that keeps the film suppressed in Ratings. Recommendations discards records created solely for suppression and preserves previously recommended or answered records.
 
-A separate conversational reflection interface is a possible future feature, not required for the core product or initial architecture. Community editing, streaming availability, donations and affiliate integrations are also later concerns.
+A separate conversational reflection interface is a possible future feature, not required for the core product or initial architecture. Streaming availability, donations and affiliate integrations are separate concerns.
 
-### Participate in Community
+### Retained Community implementation
 
-Community supports two concrete post types. Eligible members create Community Curations, which group film endorsements in an ordered list. Film Debrief follows, with one long-lived, system-created post per film and spoiler-friendly branching replies. The preferred direction is a shared board. Film search finds the debrief and curations that include the same canonical film. Each post applies its own access and lifecycle rules. A future Classic designation would keep a curation open permanently. See the [launch architecture](community_niche_requests_architecture.md) and the [community discovery brief](glutton-community-discovery.md).
+The previous collaborative discovery design is retired. Community entry points and notification jobs are disabled in application code. Stored contributions and the Community domain remain under existing lifecycle rules, including account closure and restore replay. The [historical architecture](community_niche_requests_architecture.md) records the retained invariants. Optional external sharing of personal artefacts is exploratory and has no agreed domain, publication or storage design.
+
+### Collective experiential film knowledge
+
+Individual preference assessment and deriving collective film knowledge serve distinct purposes, even where they use the same private source observation. Current processing uses notes for personal rating assessment and profile synthesis. Existing Registry classification uses source material and accepted associations. The [product decision](glutton-product-identity.md#film-knowledge-and-personal-preference) gives personal observations a second purpose and establishes richer shared knowledge as a foundation for personalised and non-personalised discovery.
+
+Keep private source text, derived personal preferences and shared film knowledge distinct. Existing ownership rules for Ratings observations and profiles and Registry's accepted catalogue still apply. The design of a future collective workflow must establish how evidence is accessed and validated, which outputs can be used by discovery, and how privacy and lifecycle rules are enforced. Workflow ownership, contracts, schedules, storage and scoring effects remain open.
+
+### Potential shared capabilities
+
+The [product discovery examples](product_brief.md#72-areas-for-product-discovery) suggest that several activities may use three independent inputs.
+
+- **Experiential criteria.** The qualities or experiences the viewer wants to find or compare, potentially drawn from a reference film or selected directly.
+- **Candidate population.** The full catalogue, Watchlist, previously watched films or positively rated films.
+- **Personal or contextual constraints.** Additional filters, such as a rating range, desired mood or limits associated with a particular activity.
+
+This separation could be useful for reference-based discovery, library exploration, curations, comparisons and games. Artefact generation might likewise serve several personal activities, with formats chosen for use elsewhere and no need for a hosted copy. Validate reuse against concrete workflows before introducing a shared abstraction, storage design or ownership boundary.
+
+Comparative choices and written explanations have different meanings from explicit ratings and accepted film classifications. Any future pathway from an activity into personal or collective knowledge needs agreed evidence, privacy and lifecycle rules. Choices do not automatically revise ratings or film qualities. [Evidence and privacy requirements](product_brief.md#611-experiential-film-knowledge-and-personal-evidence)
 
 ## 3. Proposed system shape
 
@@ -69,7 +87,7 @@ Boundaries follow distinct activities and their language, not a generic user–f
 | Library | Canonical user–film relationship: Watchlist and Watched; library management | Does not own purpose-specific presentation histories, ratings or inferred preferences |
 | Ratings | Rating presentations and responses, ratings, original expressions, scoring, taste profiles and inferred preferences | Rating submission, scoring and profile building are distinct capabilities. First submission publishes viewing evidence. |
 | Recommendations | Selection, eligibility, ranking, explanations, presentation and response history | Maintains eligibility from Library and Ratings events. Acceptance publishes a fact for Library to consume. |
-| Community | Public profiles, usernames and avatars, curations, endorsements, debriefs, discussions, reporting, moderator roles, member blocking and suspension of Community access | Community applies its own participation and content rules. See the [launch design](community_niche_requests_architecture.md#domain-ownership). |
+| Community (retained, disabled) | Public profiles, usernames and avatars, curations, endorsements, debriefs, discussions, reporting, moderator roles, member blocking and suspension of Community access | Community applies its own participation and content rules. See the [historical design](community_niche_requests_architecture.md#domain-ownership). |
 | Identity | Guest and registered accounts, expiry, credentials, sessions, conduct receipts, account closure and restore replay | Supplies authoritative account state and site superuser authority. |
 | Foundation | Event transport, stream sequencing, delivery receipts and recovery | Publishers and subscribers own product rules and their domain effects. |
 
@@ -108,7 +126,7 @@ Application services live in `app/services/<owning_domain>/<capability>` where a
 
 Technical groupings are appropriate where the responsibility is technical: Registry Sources, receiving-domain EventHandlers, and DomainEvents Publication and Delivery. Publication and delivery preserve different transaction/failure boundaries. Not every domain needs subdivisions. Models, jobs, controllers and tests remain in their conventional Rails layers; capability folders do not rename persisted models or create new access barriers.
 
-Community uses Board for the mixed post feed, search and card summaries, Curations for curation details and lifecycle, FilmDebriefs for opening and accessing debriefs, Discussions for comment threads on both post types, and Membership for conduct acceptance, member profiles and access rules.
+The retained Community domain uses Board for the mixed post feed, search and card summaries, Curations for curation details and lifecycle, FilmDebriefs for opening and accessing debriefs, Discussions for comment threads on both post types, and Membership for conduct acceptance, member profiles and access rules.
 
 Use `Browse` for paginated queries over local collections, as in `BrowseCatalogue`, `BrowseUsers`, `BrowseFilmCollection`, `BrowseCurations` and `BrowseInitialRatingFilms`. Use source-specific names for remote searches, such as `SearchTmdbFilmsForImport`. Page names describe returned values, such as `CountedPage`. Give presentation components names that identify their role when related components sit side by side, such as `TmdbFilmSearchResultRow`, `TmdbFilmSearchResultsPanel` and `TmdbSearchResultsFrame`.
 
@@ -156,7 +174,7 @@ AI workflows follow the [AI model services design](ai_model_services_design.md),
 #### Preparing data and permissions for the UI
 
 - When a page needs several domain reads, let its read operation assemble the records, collections and permissions. Pass records already loaded for the request into the reads that use them. Put empty-collection handling, ordering and preloading in the query that owns the collection. Account → Community uses `ReadProfileSettings` to compose its data and `BrowseMemberBlocks` to return the viewer's own block list.
-- Ask the owning model whether an action can be offered, then enforce the rule again against current state when the action runs. Use the same model predicates for shared rules and preserve each action's specific failures. A public profile uses `CommunityUser#can_block_member?` for its Block control. The block write checks posting access and the target under the account locks.
+- Ask the owning model whether an action can be offered, then enforce the rule again against current state when the action runs. Use the same model predicates for shared rules and preserve each action's specific failures. In the retained Community UI, a public profile uses `CommunityUser#can_block_member?` for its Block control. The block write checks posting access and the target under the account locks.
 - Use a named interface when different models supply the same information to an operation. A concern can make that shared role visible on each model. Resolve optional records at the query or helper that consumes them. Document what a missing value means and fail explicitly when a model omits a required accessor. `Blockable#member_id_for_blocking` allows an unattributed curation to return nil and requires an explicit implementation from models with a different ownership accessor.
 
 #### Required locks, cross-domain reads and collaborators
@@ -246,7 +264,7 @@ Historical rating/recommendation contributions explain the scores actually produ
 
 Initial film assignment uses independent per-quality support questions in one request, without supporting-paragraph Choice requests. Paragraph-reference collection is reserved for explicit manual review and does not block normal assignment. Code selects support >=0.60 within configured category ceilings. Completed and failed/partial evaluations are retained; stale inputs prevent application and batch warnings isolate per-film failures. The [working baseline](film_qualities/README.md) retains vocabulary/question material and historical examples. No prompt migration or further tuning is required before seed loading.
 
-Follow the seed-first [implementation plan](implementation_plan.md): admin inspection, manual editing, source refresh and explicit change comparison/application remain to build. Community editing is deferred. Source refresh alone changes no accepted associations or downstream scores.
+Follow the seed-first [implementation plan](implementation_plan.md): admin inspection, manual editing, source refresh and explicit change comparison/application remain to build. Source refresh alone changes no accepted associations or downstream scores.
 
 ### Current provider decision — 18 October 2026
 
@@ -359,7 +377,7 @@ Credential authentication and session issuance use the same transaction/user loc
 
 Use secure sessions, HTTPS in production, restricted database access and filtering of email, passwords and authentication tokens from routine logs. Keep email out of model inputs and analytics. Resend is the provider for verification/password-reset delivery; use local mail previews and non-network delivery by default, with explicitly configured Resend delivery available in development for end-to-end verification. Rails Action Mailer owns multipart confirmation/reset templates and development-only previews; explicit SMTP mode uses required STARTTLS and certificate verification. Development loads ignored dotenv settings; production uses process environment. Mail logging is disabled to exclude recipients, credentials and token-bearing bodies. Callers supply authorized recipients and HTTPS links; composition performs no account transitions. Tests always remain non-network. Registered sessions follow Rails authentication conventions: persistent signed cookies backed by revocable server-side sessions, without a custom age deadline. Guest expiry remains separate. Registered-account deletion removes the account and all its sessions. Do not require names, demographic fields or public profiles. Separate identity infrastructure, custom email encryption and email-lookup hashes are not initial requirements; a complete database exposure can still link registered email to preferences.
 
-Viewer submissions and profiles are private by default; sharing expressions as inspiration requires separate consent and moderation. Source attribution and provider reuse terms must be checked before publishing catalogue material.
+Viewer submissions and profiles are private by default. If Glutton publishes a viewer’s words as editorial inspiration, it requires separate consent and moderation. Optional sharing of personal artefacts is an exploratory capability. Viewers would decide what to share, with any resulting social interaction taking place outside Glutton. Source attribution and provider reuse terms must be checked before publishing catalogue material.
 
 ## 12. Evaluation and delivery
 

@@ -153,14 +153,14 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_select ".demo-frame[hidden] iframe:not([src])", count: 2
   end
 
-  test "marketing introduces five features in order with read-only product previews" do
+  test "marketing introduces four features in order with read-only product previews" do
     create_marketing_catalogue
     get root_path
     assert_response :success
     document = Nokogiri::HTML(response.body)
-    assert_equal %w[ratings-preview-heading profile-preview-heading recommendations-preview-heading library-preview-heading community-preview-heading],
+    assert_equal %w[ratings-preview-heading profile-preview-heading recommendations-preview-heading library-preview-heading],
       document.css(".marketing-feature-intro h2").map { |heading| heading["id"] }
-    %w[ratings profile recommendations library community].each do |feature|
+    %w[ratings profile recommendations library].each do |feature|
       assert_select "##{feature}-preview-heading", I18n.t("identity.entry.features.#{feature}.title")
     end
     assert_select ".marketing-preview .recommendation-film button[disabled]", count: 9
@@ -208,9 +208,9 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
   test "marketing entry actions and FAQ surround the feature demonstrations" do
     get root_path
     document = Nokogiri::HTML(response.body)
-    assert_equal %w[header section section section section section section section], document.css("main.landing-demo > *").map(&:name)
+    assert_equal %w[header section section section section section section], document.css("main.landing-demo > *").map(&:name)
     assert_select ".demo-intro > p + .hero-entry-actions", count: 1
-    %w[ratings profile recommendations library community].each do |feature|
+    %w[ratings profile recommendations library].each do |feature|
       assert_select "[aria-labelledby='#{feature}-preview-heading'] .marketing-feature-intro > p:not(.preview-eyebrow)",
         count: 1, text: I18n.t("identity.entry.features.#{feature}.description")
     end
@@ -219,12 +219,11 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_select ".demo-entry a[href=?]", new_session_path, count: 0
     questions = I18n.t("identity.entry.faq.questions")
     assert_equal questions.pluck(:question), document.css(".marketing-faq summary").map(&:text)
-    assert_select ".marketing-faq details:not([open]) > summary", count: 7
+    assert_select ".marketing-faq details:not([open]) > summary", count: 6
     assert_equal "marketing-faq", document.at_css(".demo-entry").previous_element["class"]
     assert_select ".demo-intro .demo-positioning", text: I18n.t("identity.entry.demo.positioning")
     assert_select ".marketing-feature > .marketing-preview", count: 4
-    assert_select '[aria-labelledby="community-preview-heading"] + .marketing-faq'
-    assert_select '[aria-labelledby="community-preview-heading"] .marketing-preview', count: 0
+    assert_select '[aria-labelledby="library-preview-heading"] + .marketing-faq'
     assert_no_match(/\bwe(?:'re|'ve|'ll)?\b|\bre-review\b|trying to|hoping to|I want to/i, document.at_css("main").text)
     assert_no_match(/translation missing/i, response.body)
   end
@@ -239,11 +238,11 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", about_path(anchor: "contact"), text: I18n.t("identity.about.contact.title")
       assert_select "a[href=?]", terms_of_service_path
       assert_select "a[href=?]", privacy_notice_path
-      assert_select "a[href=?]", community_code_of_conduct_path
+      assert_select "a[href=?]", community_code_of_conduct_path, count: 0
     end
     assert_select "body > footer p", text: I18n.t("ui.footer.copyright", year: Date.current.year)
 
-    [ terms_of_service_path, privacy_notice_path, community_code_of_conduct_path ].each do |path|
+    [ terms_of_service_path, privacy_notice_path ].each do |path|
       get path
       assert_response :success
       assert_select "body > footer a[href=?]", about_path
@@ -252,9 +251,11 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     get about_path
     assert_response :success
     assert_select "main h1", I18n.t("identity.about.title")
-    assert_select "main h2", text: I18n.t("identity.about.recommendations.title")
-    assert_select "main h3", text: I18n.t("identity.about.community.curations.title")
-    assert_select "main h3", text: I18n.t("identity.about.community.debriefs.title")
+    topics = %w[journaling recommendations film_experiences library independence]
+    assert_equal topics.map { |topic| I18n.t("identity.about.#{topic}.title") },
+      Nokogiri::HTML(response.body).css(".about-overview > section > h2").map(&:text)
+    assert_equal I18n.t("identity.about.film_experiences.paragraphs"),
+      Nokogiri::HTML(response.body).css(".about-overview > section:nth-of-type(3) > p").map(&:text)
     assert_select "#credits" do
       assert_select "h2", text: I18n.t("identity.about.credits.title")
       assert_select "a[href=?] img[alt=?]", "https://www.themoviedb.org", I18n.t("identity.about.credits.tmdb_name")
@@ -279,7 +280,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     @film.destroy!
     get root_path
     assert_response :success
-    assert_select ".marketing-feature", count: 5
+    assert_select ".marketing-feature", count: 4
     assert_select ".preview-empty", count: 3
     assert_select ".profile-narrative"
     assert_select ".demo-entry form[action=?]", guest_session_path

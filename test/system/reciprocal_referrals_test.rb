@@ -79,7 +79,7 @@ class ReciprocalReferralsBrowserTest < ApplicationSystemTestCase
     reset_viewport
   end
 
-  test "a superuser can apply and update their own Founder badge from the preview dropdown" do
+  test "a superuser can apply and update their own Founder referral from the preview dropdown" do
     admin = create_account("founder_admin", superuser: true)
     founder = Identity::ReciprocalReferral.create!(code: "founder", callback_url: "https://example.org/founder",
       badge_text: "Founder", badge_colour: "#72ded0", active: false)
@@ -99,37 +99,15 @@ class ReciprocalReferralsBrowserTest < ApplicationSystemTestCase
 
     within "[aria-labelledby=account-referral-admin-heading]" do
       assert_button "Apply", disabled: true
-      assert_unchecked_field "Display referral badge in Community"
+      assert_no_field "Display referral badge in Community"
       select_referral(founder)
       assert_button "Apply", disabled: false
-      check "Display referral badge in Community"
       click_button "Apply"
     end
     assert_text "Referral saved."
     assert_button "Apply", disabled: true
-    visit community_member_path(admin.community_user)
-    assert_badge(founder)
-
-    visit account_settings_path
-    assert_no_button "Change badge visibility"
-    visit account_community_path
-    click_button "Change badge visibility"
-    within "dialog[open]" do
-      assert_button "Save", disabled: true
-      uncheck "Display referral badge in Community"
-      click_button "Save"
-    end
-    assert_text "Referral badge preference saved."
-    visit admin_user_path(admin)
+    assert_not admin.reload.reciprocal_referral_attribution.badge_visible?
     within "[aria-labelledby=account-referral-admin-heading]" do
-      assert_selector "summary .reciprocal-referral-badge-text", text: "Founder"
-      assert_button "Apply", disabled: true
-      assert_unchecked_field "Display referral badge in Community"
-      check "Display referral badge in Community"
-      assert_button "Apply", disabled: false
-      click_button "Cancel"
-      assert_unchecked_field "Display referral badge in Community"
-      assert_button "Apply", disabled: true
       trigger = find(".admin-referral-picker > summary")
       trigger.send_keys(:space)
       assert_selector ".admin-referral-picker[open]"
@@ -150,20 +128,11 @@ class ReciprocalReferralsBrowserTest < ApplicationSystemTestCase
     assert_text "Referral saved."
     assert_selector "summary .reciprocal-referral-badge-text", text: "Other Badge"
     assert_button "Apply", disabled: true
-    visit community_member_path(admin.community_user)
-    assert_no_selector ".reciprocal-referral-badge"
-
-    visit admin_user_path(admin)
-    check "Display referral badge in Community"
-    click_button "Apply"
-    assert_text "Referral saved."
-    assert_checked_field "Display referral badge in Community"
-    assert_button "Apply", disabled: true
-    visit community_member_path(admin.community_user)
-    assert_badge(other)
+    assert_equal other, admin.reload.reciprocal_referral_attribution.reciprocal_referral
+    assert_not admin.reciprocal_referral_attribution.badge_visible?
   end
 
-  test "mobile signup previews the badge and allows opting out before confirming" do
+  test "mobile signup acknowledges and records its referral" do
     original_origin = ENV["APP_ORIGIN"]
     ENV["APP_ORIGIN"] = "https://glutton.example.test"
     referral = Identity::ReciprocalReferral.create!(code: "horror-guide", callback_url: "https://example.org/guide",
@@ -172,11 +141,8 @@ class ReciprocalReferralsBrowserTest < ApplicationSystemTestCase
     visit about_path(ref: referral.code)
     visit new_registration_path
     within "fieldset.referral-registration" do
-      assert_text "discover the wider horror community"
-      assert_text "You can turn it off at any time on the Community tab in your account and turn it back on later."
-      assert_selector ".reciprocal-referral-badge-text", text: referral.badge_text
-      assert_checked_field "Display referral badge in Community"
-      uncheck "Display referral badge in Community"
+      assert_text I18n.t("identity.reciprocal_referrals.recognised", name: referral.badge_text)
+      assert_no_field "Display referral badge in Community"
     end
     fill_in "Email", with: "referred-phone@example.test"
     fill_in "Password", with: PASSWORD, exact: true
@@ -197,7 +163,7 @@ class ReciprocalReferralsBrowserTest < ApplicationSystemTestCase
     reset_viewport
   end
 
-  test "mobile community badges update across curations, replies, film debriefs and profile after preference and admin changes" do
+  test "mobile community badges update across curations, replies, film debriefs and profile after retained preference changes" do
     author = create_account("referral_author")
     reader = create_account("referral_reader")
     referral = Identity::ReciprocalReferral.create!(code: "horror", callback_url: "https://example.org/horror",

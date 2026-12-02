@@ -1,5 +1,7 @@
 # Community and codebase audit
 
+> **Point-in-time audit.** The findings document the Community implementation and launch assumptions in November 2026. The later product decision retired the rollout and disabled Community in code. Consult the [current implementation status](../implementation_plan.md#retained-community-implementation) before acting on launch findings.
+
 24 November 2026 · Foundation / repository review · Audited commit `89ade29d0a1122b9803ed6d45fbcf2ac4c1e5e81`
 
 The highest-impact finding is that account closure can delete other members’ replies on a surviving curation. The current preview also has a gap between checking Community access and committing an onboarding change. Foundation event delivery has a separate race with account cleanup.

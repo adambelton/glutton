@@ -1,6 +1,7 @@
 require "test_helper"
 
 class CommunityNotificationsTest < ActionDispatch::IntegrationTest
+  include RetainedCommunityAlerts
   include ActiveJob::TestHelper
 
   ALL_RATINGS = %w[brilliant pretty_good not_for_me garbage unrated].freeze
@@ -75,6 +76,19 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a queued comment creates no alert while Community is disabled" do
+    settings(@reader, ratings: [ "unrated" ])
+    comment = publish(@author, "A comment queued just before Community was disabled.", deliver: false)
+    set_retired_alert_callbacks(true)
+
+    assert_no_difference "Community::Notification.count" do
+      perform_enqueued_jobs(only: Community::DeliverCommentNotificationJob)
+    end
+    assert comment.content.reload.persisted?
+  ensure
+    set_retired_alert_callbacks(false)
+  end
+
   test "Unrated matches the absence of a rating independently of the four rated choices" do
     settings(@reader, ratings: [ "unrated" ])
     comment = publish(@author, "A new comment on an unrated Watched film.")
@@ -112,7 +126,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
     assert_nil reply.reload.content
   end
 
-  test "the inbox and its unread indicator hide blocked and inaccessible comments" do
+  test "the inbox hides blocked and inaccessible comments" do
     follow_post(@reader, following: true)
     comment = publish(@author, "Only visible with access.")
     item = Community::Notification.find_by!(source: comment.content, recipient: @reader)
@@ -122,7 +136,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
 
     sign_in(@reader)
     get notifications_path
-    assert_select "a[aria-label='Notifications (unread)']"
+    assert_select "a[href=?]", notifications_path, count: 0
     assert_select "button", text: /New comment on The Quiet Hour/
 
     [ [ @reader, @author ], [ @author, @reader ] ].each do |blocker, blocked|
@@ -454,7 +468,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
   def assert_hidden(item)
     get notifications_path
     assert_response :ok
-    assert_select "a[aria-label='Notifications (unread)']", count: 0
+    assert_select "a[href=?]", notifications_path, count: 0
     assert_select "form[action=?]", open_notification_path(item), count: 0
     post open_notification_path(item)
     assert_response :not_found

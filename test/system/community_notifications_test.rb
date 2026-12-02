@@ -1,6 +1,7 @@
 require "application_system_test_case"
 
 class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
+  include RetainedCommunityAlerts
   include ActiveJob::TestHelper
 
   test "a moderator opens a report and a comment from the same mobile inbox" do
@@ -36,15 +37,16 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
     fill_in "Email", with: moderator.email_address
     fill_in "Password", with: password
     click_button "Sign in"
+    assert_current_path library_path
     set_viewport(390, 850)
-    click_link "Notifications (unread)"
+    visit notifications_path
     assert_current_path notifications_path
     assert_no_text "Private message"
     assert_button "New comment on The Quiet Hour"
     click_button "New Community report"
     assert_current_path community_moderation_report_path(report)
     assert_text "Private message"
-    click_link "Notifications (unread)"
+    visit notifications_path
     click_button "New comment on The Quiet Hour"
     assert_text "A new debrief comment."
     assert_no_link "Notifications (unread)"
@@ -53,7 +55,7 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
     reset_viewport
   end
 
-  test "a mobile member follows one debrief and opens its new comment from the header inbox" do
+  test "a mobile member follows one debrief and opens its new comment from the retained inbox" do
     password = "a long test password"
     reader = Identity::UserRegistered.create!(email_address: "notification-reader@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current)
@@ -73,7 +75,7 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
     set_viewport(390, 850)
     inbox_title = I18n.t("community.notifications.title")
     assert_no_selector "select.ui-primary-navigation option", exact_text: inbox_title, visible: :all
-    click_link inbox_title, href: notifications_path
+    visit notifications_path
     assert_current_path notifications_path
     assert_selector "select.ui-primary-navigation option:checked[hidden]:disabled", exact_text: inbox_title, visible: :all
     assert_no_selector "select.ui-primary-navigation option[value='#{notifications_path}']", visible: :all
@@ -134,11 +136,11 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
         community_user: author.community_user, body: "A new conversation to open from the inbox.")
     end
     visit library_path
-    click_link "Notifications (unread)"
+    visit notifications_path
     assert_current_path notifications_path
     click_button "New comment on The Quiet Hour"
     assert_text "A new conversation to open from the inbox."
-    assert_link "Notifications", href: notifications_path
+    assert_no_link "Notifications", href: notifications_path
     assert_no_link "Notifications (unread)"
 
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Quiet films",

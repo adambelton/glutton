@@ -1,7 +1,7 @@
 require "application_system_test_case"
 
 class CommunityModeratorWorkspaceTest < ApplicationSystemTestCase
-  test "a site superuser manages the moderator assignment from the Admin account page" do
+  test "a retained moderator assignment gives access to the workspace" do
     password = "a long test password"
     superuser = Identity::UserRegistered.create!(email_address: "moderation-operator@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current, superuser: true)
@@ -17,10 +17,8 @@ class CommunityModeratorWorkspaceTest < ApplicationSystemTestCase
     assert_current_path library_path
     visit admin_user_path(member)
 
-    click_button I18n.t("community.moderation.grant")
-    assert_current_path admin_user_path(member)
-    assert_button I18n.t("community.moderation.revoke")
-    assert Community::ModeratorRole.active.exists?(member:)
+    assert_no_button I18n.t("community.moderation.grant")
+    role = Community::Moderation::ManageModeratorRoles.grant(actor_id: superuser.id, member_id: member.id)
 
     using_session(:moderator) do
       visit new_session_path
@@ -64,10 +62,10 @@ class CommunityModeratorWorkspaceTest < ApplicationSystemTestCase
       reset_viewport
     end
 
-    visit admin_user_path(member)
-    click_button I18n.t("community.moderation.revoke")
-    assert_current_path admin_user_path(member)
-    assert_button I18n.t("community.moderation.grant")
-    refute Community::ModeratorRole.active.exists?(member:)
+    Community::Moderation::ManageModeratorRoles.revoke(actor_id: superuser.id, member_id: member.id, role_id: role.id)
+    using_session(:moderator) do
+      visit community_path
+      assert_no_link I18n.t("community.moderation.title")
+    end
   end
 end

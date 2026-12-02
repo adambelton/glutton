@@ -3,7 +3,8 @@ en:
     title: Account
     sections: Account sections
     profile: Glutton Profile
-    empty: Your Glutton Profile will appear here once it has been built from your film notes.
+    summary: Summary
+    empty: Your summary will appear here once Glutton has built it from your film notes.
     quality_rankings:
       definition_unavailable: No definition is available for this quality.
       top: Top %{count} qualities
