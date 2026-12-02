@@ -3,11 +3,11 @@
 Status: Ready for review — release direction clarified by owner on 29 October 2026; implementation details remain proposed.  
 Owner: Registry. [clarify initial catalogue enrichment and admin quality improvement](film_quality_review_workflow.md), [requirements](film_quality_requirements.md).
 
-The initial release imports films from TMDB, enriches them with maintained Wikipedia plot/context and assigns qualities within **individually configured category ceilings**. This supersedes the former global-20 proposal. Admin category weights are a separate planned scoring control, initially 1 for every category; the current editable baseline caps are supplied by [category seed configuration](../config/quality_categories.yml), including subgenres 2 and tropes 5. Bulk seeding and user-requested missing-film imports use the same path. Admins improve the vocabulary and film associations; community editing is deferred. The previous contributor/submission/publisher proposal is superseded.
+The initial release imports films from TMDB, enriches them with maintained Wikipedia plot/context and assigns qualities within **individually configured category ceilings**. This supersedes the former global-20 proposal. Admin category weights are a separate planned scoring control, initially 1 for every category; the current editable baseline caps are supplied by [category seed configuration](../config/quality_categories.yml), including subgenres 2 and tropes 5. Bulk seeding and user-requested missing-film imports use the same path. Admins improve the vocabulary and film associations through Registry. The previous contributor/submission/publisher proposal is superseded.
 
 ## Delivery order
 
-Owner clarification, 29 October: **seed -> view -> manually edit -> manually refresh sources -> evaluate JEV change suggestions**. The first content screens are admin-only canonical films, quality categories and qualities, with related-record navigation. Initial JEV assignment belongs to seed generation; later checks compare possible changes to an existing accepted set. Admin expression-led missing-quality discovery/testing is **post-release**, while core expression scoring remains in scope. No further research is required before implementing the seed/view path.
+Owner clarification, 29 October: **seed -> view -> manually edit -> manually refresh sources -> evaluate JEV change suggestions**. The first content screens are admin-only canonical films, quality categories and qualities, with related-record navigation. Initial JEV assignment belongs to seed generation; later checks compare possible changes to an existing accepted set. Core expression scoring supports personal discovery. Any secondary use of expressions for shared film knowledge needs separate review. No further research is required before implementing the seed/view path.
 
 ## Catalogue lifecycle
 
@@ -38,7 +38,7 @@ Record the source/context, vocabulary, question/model and selection-policy versi
 
 ## Admin tools
 
-The canonical-film and quality/category interfaces are admin-only: deliver viewing after the seed, then manual editing. The expression investigation interface is deferred until after initial release. Ordinary users can search TMDB and request a missing-film import; they cannot edit canonical metadata/quality associations, definitions or discovery cases. The canonical film catalogue belongs to Registry and is distinct from each user's Library.
+The canonical-film and quality/category interfaces are admin-only: deliver viewing after the seed, then manual editing. An expression investigation interface remains an open design. Ordinary users can search TMDB and request a missing-film import; they cannot edit canonical metadata/quality associations, definitions or discovery cases. The canonical film catalogue belongs to Registry and is distinct from each user's Library.
 
 | Interface | Inspect | Allowed improvement |
 | --- | --- | --- |
@@ -58,11 +58,11 @@ An admin can add an existing quality even if JEV did not match it, supplying sou
 
 Reject a set exceeding any configured category ceiling explicitly and preserve the edit; never silently trim it. Report stale, unauthorised, invalid and unchanged attempts honestly. Whether an admin may intentionally clear a set to zero and how coverage is displayed still need a bounded rule. A genuine accepted association change is the proposed downstream reassessment boundary, using agreed durable contracts and separately owned implementations. An evidence-only correction, unchanged set, test run or source refresh is not such a change.
 
-## Learning from user expressions — post-release
+## Learning from user expressions — open design
 
-This admin gap-discovery/testing capability is not an initial-release dependency. It follows seed loading, content viewing, manual editing, manual source refresh and JEV change inspection. Core expression interpretation for viewer preferences is unchanged.
+Personal observations are the agreed source of user-contributed experiential film evidence. Source-backed classification and explicit Registry maintenance are the current workflow. The examples below record one way to think about evidence and its value. They establish no admin interface, access to raw notes or automatic application. [Product requirements](product_brief.md#611-experiential-film-knowledge-and-personal-evidence)
 
-Start with an admin examining an expression against its film, not an assumption that every unmatched phrase deserves a new label. Registry may read relevant Ratings-owned evidence through authorised private read paths. Ratings owns original expressions and user profiles. Use recurring patterns supported by distinct viewers as aggregate film evidence. Individual notes, quotations and identities remain private. The implementation must define appropriate admin access and minimal context before exposing real user text. No bulk export or live expression processing is performed by this design task.
+An eventual design should distinguish individual reactions from patterns supported by independent observations. Shared knowledge can describe different manifestations of a quality, relationships within and across films, and divergent experiences, as well as gaps in the vocabulary. Define access, validation, uncertainty and privacy boundaries before choosing mechanisms.
 
 The investigation should distinguish:
 
@@ -179,7 +179,6 @@ The delivery order is owner-directed. Each implementation task has one small own
 3. **Manually edit:** add bounded quality/category editing and film-quality add/remove operations. Keep immutable names, validation/freshness and explicit outcomes. Plot corrections remain on Wikipedia.
 4. **Manually refresh:** expose TMDB/Wikipedia source refresh and statuses without requiring JEV change evaluation yet. Preserve accepted associations and manual corrections.
 5. **Evaluate changes:** wire the JEV check into refresh, display suggestions/evidence and explicitly apply chosen edits through the manual operations. Derive displayed differences from retained FilmQualityEval evidence; no independent analysis or persisted suggestion lifecycle is required.
-6. **After release:** add expression-led gap investigation/testing. Do not delay the initial release for this tool or automatically infer new vocabulary/weights from expressions.
 
 Change suggestions belong to the later evaluation stage; seed selection may reuse its arithmetic without building its refresh-diff workflow. Scheduled syncing has its own later scope and is not a prerequisite for these first deliverables.
 Before association/meaning changes cause downstream work, agree the semantic event contract under the [existing delivery mechanism](domain_events.md); implement publishers and receiving-domain subscribers in separate tasks. Ratings and Recommendations retain their mutations and historical contributions. No independent permanent association archive or public community governance is assumed.

@@ -2,17 +2,17 @@
 
 **Status:** Project kickoff / product definition  
 **Date:** 18 October 2026 (updated after product and architecture discussion)  
-**Updated:** 22 November 2026 — Community discovery direction  
+**Updated:** 2 December 2026 — Personal horror discovery  
 **Working title:** Glutton (provisional; naming and domain purchase deferred until after MVP)  
 **Audience:** Product owner and implementation/architecture collaborators (including Codex)
 
 ## 1. Vision
 
-Build a personalised horror-film discovery experience that understands **what people appreciate about the films they have watched**, rather than relying chiefly on genres, popularity, ratings or conventional “similar films” metadata.
+Glutton is a personal horror discovery platform. It helps viewers understand what they enjoy about horror, including preferences they have yet to recognise, and discover films through the qualities and experiences they value. Glutton should help viewers put that understanding to work in discovery and express their preferences, knowledge and experiences in their own terms. Recommendations are one way to act on what they learn. [Governing product principles](glutton-product-identity.md#governing-principles)
 
 A viewer rates films and may optionally describe, in their own words, why they enjoyed or disliked them. Ratings alone reveal recurring positive and negative patterns across film **qualities**; optional **film notes** supply more specific information. The system maintains a taste profile built only from what the viewer has actually expressed, and uses it to reinterpret rating history. Together these inform recommendations, explanations and an evolving understanding of personal taste.
 
-Glutton is a personal horror discovery app and film journal. Notes inform recommendations; notes, ratings and Library activity are not published or shared with other users.
+Private ratings and notes support reflection independently of recommendations. Ratings, notes, profiles and Library activity are private by default. Glutton should support the ways viewers already express themselves, including when they choose to share outside the platform. Social interaction takes place outside Glutton. Optional sharing of selected personal artefacts is an area for product discovery.
 
 The product should be enjoyable even before its recommendations become useful: reflecting on horror should be interesting in its own right. Horror means more than fear: people might enjoy performers, decade-specific aesthetics, folklore, extreme violence, imaginative effects, quiet atmosphere, narrative structure, humour, themes or any other distinctive characteristic.
 
@@ -30,7 +30,7 @@ Writing should offer immediate value: making sense of a reaction, preserving an 
 
 **Initial audience:** Individual horror enthusiasts who enjoy discovering films and thinking about why particular films resonate with them. The initial catalogue and vocabulary focus deliberately on horror; expansion beyond horror is optional, not an assumed goal.
 
-Principles:
+The [governing principles](glutton-product-identity.md#governing-principles) apply to the whole product. These additional rules guide ratings, evidence and film knowledge.
 
 - **Personal enjoyment, not objective merit.** The rating records a viewer's own reaction, not whether they consider a film artistically good. A separate artistic-quality assessment is deferred.
 - **Expressions are optional, and the user's words come first.** Ratings must yield useful recommendations on their own. No forced checklist of observations; film-specific prompts may inspire writing, but are not classification options the user must choose.
@@ -40,10 +40,8 @@ Principles:
 - **A journal worth returning to.** Revisiting notes should help viewers remember past experiences and reflect on changed reactions after a rewatch. Judge engagement in relation to successive film watches and voluntary returns to the journal; daily activity alone does not establish that the ritual is forming.
 - **Useful before clever.** Start with a coarse, comprehensible quality vocabulary and simple matching; increase granularity only when results justify it.
 - **Interpretations are provisional.** Viewers' tastes may evolve, and film interpretations may differ. Retain original expressions and analyses so classification can be revisited.
-- **Traceability and visibility.** Sourced film information and qualities are available to users and can be reported as inaccurate. Classification can stay internal, but the product should be able to explain recommendations meaningfully.
+- **Traceability and visibility.** When film information and qualities are exposed to viewers, preserve source context and give people a way to report inaccuracies. Classification can stay internal, with explanations grounded in the evidence that drove the result.
 - **Reusability and cost discipline.** Source context and accepted film qualities should be reusable; user interactions should not require unnecessary expensive model calls.
-- **Independent and enthusiast-led.** Prioritise excellent discovery, meaningful reflection and sustainable maintenance over growth funnels, advertising inventory or maximising revenue.
-- **Recommendation integrity.** Sponsorships, commissions and commercial relationships must not influence the underlying taste match or recommendation ranking.
 
 ### Accounts and privacy
 
@@ -74,7 +72,7 @@ Offer one optional multiline field for the viewer to record what they liked or d
 
 Support recording the film the viewer has just watched, including films found outside Glutton, alongside the queue for rating familiar films. The journal should earn the next post-film visit through the value of reflection and preserving the viewer's own words. Notes help explain which qualities mattered in a particular experience and provide context for interpreting the viewer's wider rating history.
 
-Early product work will identify recurring experiences reported by distinct viewers across viewers’ notes. Use aggregate patterns to enrich shared film evidence for JEV reassessment and identify potential new qualities. Individual notes, quotations and viewer identities are not published or shared with other users. Disclose aggregate analysis as a standard use of optional notes in the terms and Privacy Notice. Aggregation, evidence requirements, review and deletion handling are open implementation decisions. See the [draft viewer guide](research/film_notes_guide.md).
+Saved notes currently support the viewer's own assessment and Glutton Profile. Their agreed second purpose is to inform shared knowledge of films as recurring patterns emerge across observations. Ordinary private journaling should be sufficient for both purposes. The [draft guide to film notes](research/film_notes_guide.md) records the proposition for future viewer guidance. [Experiential film knowledge and personal evidence](#611-experiential-film-knowledge-and-personal-evidence)
 
 Extreme reactions carry greater weight than mild reactions; numeric weights remain experimental. For MVP, prompts follow the overall rating's sentiment rather than deliberately soliciting mixed positive and negative observations. Preserve what viewers actually write.
 
@@ -98,7 +96,7 @@ Library shows **Watchlist** and **Watched** poster grids. Viewers can mark Watch
 
 The Library connects choosing a film, watching it and recording a reaction, including films discovered elsewhere. Returning to earlier notes should make the journal useful as a record of experiences and give viewers room to reflect or revise their thoughts. Dedicated comparisons between watches remain a possible later refinement, not a new requirement for the initial release.
 
-The library provides access to spoiler-labelled film information/qualities and inaccuracy reporting. It is also a potential future entry point for streaming/purchase options and community quality editing; those features are not MVP requirements.
+The library is a candidate entry point for spoiler-labelled film information and qualities, inaccuracy reporting, and streaming and purchase options. See the implementation plan for currently available Library actions.
 
 ### 3.4 Possible future reflection experience
 
@@ -163,7 +161,7 @@ User-derived contributions still reflect rating strength and explicit likes/disl
 
 ### 5.3 Sources, accepted changes and historical scores
 
-Follow Wikipedia's maintained film pages for useful narrative/context, with retained revision, attribution and licence. BFI can supplement gaps. Plot corrections belong on Wikipedia. Initial-release quality maintenance is admin-only; community editing comes later. Start source maintenance with manual TMDB/Wikipedia refresh after seeded-content viewing and manual editing. Periodic syncing is later separately scoped work, with provider-specific cadence and retries still to be specified.
+Follow Wikipedia's maintained film pages for useful narrative/context, with retained revision, attribution and licence. BFI can supplement gaps. Plot corrections belong on Wikipedia. Registry owns accepted film knowledge. Quality maintenance uses authorised admin workflows. Start source maintenance with manual TMDB/Wikipedia refresh after seeded-content viewing and manual editing. Periodic syncing is later separately scoped work, with provider-specific cadence and retries still to be specified.
 
 A source refresh updates source material without automatically replacing accepted qualities or rescoring users. Build manual TMDB/Wikipedia source refresh first, then wire a follow-up JEV check comparing its proposed category-limited set with current accepted qualities; show differences and require explicit application, preserving manual corrections. Separate source-sync success from failed/stale checks; unchanged results do not trigger rescoring. The scheduled quality-check policy remains open. An accepted change to a film's qualities, through initial system assignment or a deliberate admin correction, is the proposed boundary for downstream reassessment. Source refresh, candidate assessment and accepted association changes are separate actions. Initial assignment selection/apply semantics, refresh mechanics and downstream event contracts still need bounded specifications. Retrying imports or syncing sources must preserve subsequent admin quality corrections.
 
@@ -173,7 +171,7 @@ Owner confirmed removal of FilmAnalysis/AnalysisQuality. The four models are Qua
 
 ### 5.4 Film information, reporting and comparison
 
-Present useful sourced film information, accepted qualities and their context with spoiler labelling and a way to report inaccuracies. Keep film facts/traits separate from personal predictions. Normal navigation from watched Library may warn about spoilers; direct access need not enforce watched status. Discovery cards remain spoiler-safe. First load seed data, then build admin-only viewing of canonical films, quality categories and qualities, including source context and associated-record navigation. Add manual editing afterwards, followed by manual source refresh and JEV change inspection/application. Displayed differences can be derived from retained evaluations without a separate suggestion queue. Expression-led missing-quality investigation/testing is post-release. The canonical catalogue is distinct from a user's personal Library. Community moderation/editing is deferred.
+Present useful sourced film information, accepted qualities and their context with spoiler labelling and a way to report inaccuracies. Keep film facts/traits separate from personal predictions. Normal navigation from watched Library may warn about spoilers; direct access need not enforce watched status. Discovery cards remain spoiler-safe. First load seed data, then build admin-only viewing of canonical films, quality categories and qualities, including source context and associated-record navigation. Add manual editing afterwards, followed by manual source refresh and JEV change inspection/application. Displayed differences can be derived from retained evaluations without a separate suggestion queue. The canonical catalogue is distinct from a user's personal Library.
 
 The proposed podcast can compare original expectations with the hosts' submitted reactions using actual historical score contributions. It does not require Glutton to own a second encyclopaedic narrative or invent predicted scene reactions. Film information, personal recommendation explanation and review comparison remain distinct presentation responsibilities, not a commitment to an analysis persistence model.
 
@@ -187,11 +185,28 @@ JEV is the chosen engine for quality assessment and expression interpretation. G
 
 Discuss logical judgments separately from request packing. One independent question per quality can be sent in one request, several batches or separate calls. Initial film assignment uses the chosen >=60% support baseline and category ceilings. Regular initial assignment uses one bundled support request per film, without paragraph-evidence collection. Explicit manual review may request paragraph references separately, preferably in one bundled request; multiple requests need measured cost or provider-limit justification. Expression preference-strength primitives remain separately scoped; the earlier batch-of-50 setting is not a product requirement. See [JEV questions and packing](film_quality_requirements.md#jev-questions-and-request-packing).
 
-### 6.1.1 Admin learning from expressions — post-release
+### 6.1.1 Experiential film knowledge and personal evidence
 
-Deferred until after initial release: examine user expressions in their film context to identify missing vocabulary, missing film associations, weak definitions/matching and possible category-level preferences. A non-match alone does not prove a new quality is needed, and one portrayal does not establish an unrestricted category preference. Let admins formulate and test a candidate or definition adjustment against positive, negative and untouched cases; compare results before an explicit production change. Tests do not change live definitions, film associations, user profiles or historical scores. Expression investigation does not automatically generate vocabulary or change category weights. Define admin access to original Ratings-owned evidence before implementation; source access stays private and supports aggregate learning.
+The [product identity](glutton-product-identity.md#film-knowledge-and-personal-preference) establishes personal observations as the primary source of user-contributed knowledge about films. Published reference material and accepted film classifications provide a starting point that works even with a single viewer. Collective learning should add knowledge of how films are experienced, including connections that conventional genre, metadata, popularity or rating correlations can miss. This knowledge should support recommendations, reference-based exploration, selected-quality discovery and other discovery mechanisms as they are developed.
 
-This deferral applies to admin vocabulary-gap discovery/testing. Interpreting expressions for personal preferences and recommendations remains part of the core release.
+Distinguish private source observations, personal preference knowledge and collective film knowledge. The same private observation may eventually inform the two derived outputs. Personal preference explains the individual's response. Film knowledge can describe an experience independently of whether a viewer liked it. For example, some viewers may find a film's long silences comforting and others may find them threatening. Both accounts can help explain how the silence works without turning either reaction into a verdict about the film.
+
+Judge patterns by independent support, volume, consistency and the known limits of the sample. Preserve meaningful contradictory accounts, distinguish qualities of the film from viewers' reactions, and account for uncertainty and sampling bias. Recurring reports can point to a quality, a distinctive manifestation, a relationship between qualities or a useful connection across films. Frequency alone cannot establish the quality or the cause of a reaction.
+
+Written observations are foundational. Explicit choices, comparisons, explanations and associations from useful personal activities could provide additional evidence. Interpret each signal in the context of the task and the viewer's reason for making it.
+
+| Evidence | What it can tell us |
+| --- | --- |
+| Explicit film rating | The viewer's stated response to a film overall. |
+| Personal film observation | What the viewer noticed or experienced and how they describe it in their own words. |
+| Comparative preference signal | Which film the viewer preferred in a particular choice. |
+| Contextual preference | What the viewer valued under particular conditions, such as a mood, theme or combination of qualities. |
+| Experiential observation about a film | How an experience or quality manifested in that film. |
+| Observation about a relationship between films | A shared experience, a meaningful difference or a reason two otherwise dissimilar films fit together. |
+
+A choice between films leaves existing ratings intact. The viewer may like both films. One comparison alone supplies limited evidence for adding or removing an accepted film quality. Preserve variation, conflicting observations and uncertainty in any collective interpretation. Private observations created through activities have the same access boundaries and disclosure requirements as private film notes.
+
+Current processing uses observations for personal discovery. Before introducing collective analysis, decide which previously collected notes, if any, are eligible and how changes, deletion and any withdrawal apply to source notes and derived knowledge. Review the Terms, Privacy Notice, in-product explanation and data-processing arrangements, including authorised access, retention and any provider use. Collective outputs must protect private notes, identities and identifiable preferences. Users choose whether to share their original text explicitly. Processing design, schedules, confidence models, storage and ownership of any new workflow remain open. [Film-quality workflow](film_quality_review_workflow.md#learning-from-user-expressions--open-design)
 
 ### 6.2 Preference evidence and contextual reinterpretation — core MVP behaviour
 
@@ -239,7 +254,7 @@ Using the current inferred preference profile and the film–quality association
 
 A viewer may enjoy different films for different experiences. Do not assume that lower-ranked matching qualities matter less merely because stronger matches coexist. Investigate whether relevant films with fewer assigned qualities are actually overlooked before imposing a fixed count or a correction for quality count.
 
-Quality management should monitor, from launch, how widely each quality is assigned and whether it usefully distinguishes films for viewers. High prevalence is a review signal, not proof of a vague definition: the catalogue's composition matters. A distinctiveness threshold is deferred while the catalogue is limited. Track context sufficiency alongside assignment coverage; sparse quality assignments may reflect thin source context rather than the film itself. Community maintenance of sufficient film context is a longer-term direction, not an initial community-editing requirement.
+Quality management should monitor, from launch, how widely each quality is assigned and whether it usefully distinguishes films for viewers. High prevalence is a review signal, not proof of a vague definition: the catalogue's composition matters. A distinctiveness threshold is deferred while the catalogue is limited. Track context sufficiency alongside assignment coverage; sparse quality assignments may reflect thin source context rather than the film itself.
 
 Do not prescribe weights, thresholds, refresh schedules or scoring mathematics in this brief. Film-level similarity is a useful baseline, not synonymous with predicted enjoyment. More specialised conditional-quality matching remains a testable later refinement, not an MVP prerequisite.
 
@@ -259,31 +274,98 @@ Test coverage (important characteristics captured), overlap (meaningful similari
 - JEV implicit and explicit quality scoring using the pre-submission taste profile, plus separate taste-profile assessment/building based **only on explicitly submitted expressions**; retain original text.
 - Positive and negative preference inference from recurring qualities across rated films, including for users who never submit expressions.
 - **Contextual reinterpretation of existing ratings** when the taste profile changes meaningfully, through periodic reassessment rather than compulsory recalculation after each expression; exact cadence and optional manual refresh remain open.
-- Baseline recommendations using current applied scores, Accept and Reject, and a Mark Watched shortcut. Show up to ten positive and ten negative quality signals on the viewer’s Glutton Profile to explain what shapes recommendations without revealing film details.
+- Baseline recommendations using current applied scores, Accept and Reject, and a Mark Watched shortcut. Show up to five positive and five negative quality signals on the viewer’s Glutton Profile to explain what shapes recommendations without revealing film details.
 - A usable bulk-rating flow that does not require selecting tags.
 
 **Subsequent milestones**
 
-- Post-release admin expression investigation/testing for missing qualities or category-preference coverage, after the seed/view/edit/refresh/check path.
+- Admin source and vocabulary maintenance follow the seed, view, edit, refresh and check path. The collective knowledge objective is agreed. Its implementation and privacy requirements are separate from catalogue maintenance.
 - A separate conversational reflection or rewatch experience is an optional future experiment, not a committed milestone.
 - More expressive recommendations and richer feedback, including optional rejection reasons, where evidence justifies it.
 
-**Community launch**
-
-- **Community** supports member-created Community Curation and system-created Film Debrief. Community film search finds the film’s debrief and every visible curation that includes it, including author references and later nominations. A future Classic designation would keep a curation open permanently. See the [Community discovery brief](glutton-community-discovery.md#find-a-curation-by-film).
-- **Community Curation.** An author writes a prompt about a specific horror quality, theme or experience and can start the list with films marked Watched in their own Library. Each reference film starts with one endorsement from the author. Members use **Endorse films** for their first contributions and **Edit endorsements** to add or withdraw films or write an optional initial comment. Published comments are edited in their discussion. New endorsements come from their own Watched list. Nominated Films groups films by their total endorsements and orders them by count. Comments and their branching replies are grouped under each film, and the requester sees their own Glutton Match where available. Members can add nominated films to their own Watchlist or mark them Watched. Requesters can share feedback by editing an open unprotected request or appending an update to an open protected request. See the [launch architecture](community_niche_requests_architecture.md).
-- **Film Debrief** follows. Glutton creates one long-lived, spoiler-friendly post per film on demand, with branching conversations for members who have marked it Watched. The preferred direction is to show curations and debriefs on the same Community board. Community contributions are deliberate and separate from private ratings, notes and profiles. See [Film Debrief in the Community product brief](glutton-community-discovery.md#film-debrief).
-- **Community posting** requires explicit acceptance of the release Code of Conduct and a chosen public username and avatar. Members choose a Glutton avatar at launch. Confirmed members can browse before completing this setup. See [Community onboarding](community_niche_requests_architecture.md#community-onboarding).
-- **Community moderation** has its own moderator role and workspace outside site Admin. Site superusers grant and revoke the role. Moderators review reports about curations, published comments and visible usernames and can remove violating content. Moderators can separately suspend public participation while preserving Community read access. Identity retains the account, session, closure and restore replay. Member blocking remains a public-launch requirement. Reversible hiding and restoration remain open, and report outcome notifications are deferred. See [Moderation and deletion](community_niche_requests_architecture.md#moderation-and-deletion).
-
 **Explicitly out of scope initially**
 
-- User-edited film analyses and member reputation systems. Community launch moderation is part of Community Curation.
+- Public editing of film analyses and member reputation systems.
 - Separate objective film-quality ratings.
 - Forced positive-and-negative characteristic capture for every film.
-- Social following, shared viewing and broad film coverage beyond horror.
+- Broad film coverage beyond horror. Internal social features are outside the product direction.
 - Exhaustive fine-grained quality hierarchies, elaborate conditional-quality modelling, and constant live generative processing. (Basic retrospective reinterpretation **is** in scope.)
 - Subscriptions, mandatory paid tiers, advertisements, paid ranking or acquisition-driven growth features.
+
+### 7.1 Available and retained capabilities
+
+Users can privately rate films and write observations, browse Watchlist and Watched, get personalised recommendations and, as registered users, view their Glutton Profile when it is ready. Guests can use the core discovery loop and confirm an account to keep their activity. The [implementation plan](implementation_plan.md#current-progress) tracks delivery details and availability.
+
+Community Curations, Film Debriefs, member profiles, discussion, endorsements and in-app moderation are retained in code and disabled. The former collaborative-discovery roadmap is superseded. The [historical Community brief](glutton-community-discovery.md) preserves the prior decisions.
+
+### 7.2 Areas for product discovery
+
+Preference intelligence, experiential discovery and personal expression are complementary areas of product development. Their examples below are hypotheses for discovery. Start by studying what horror fans already do and what they already create or share. Scope, priorities, delivery timing and designs remain open.
+
+#### Preference intelligence
+
+Explore what a viewer can learn from their ratings alone. Candidate insights include affinity for individual qualities, recurring combinations, conditional preferences, exceptions, differences between positively and negatively rated films, previously unrecognised preferences and changes over time. Use examples from the viewer's own rated films to make an insight inspectable. Distinguish patterns observed in ratings from what the viewer explicitly said in notes. Check sample size, correlated qualities and the reliability of each pattern. Associations alone cannot establish what caused a film to work for someone.
+
+#### Experiential discovery
+
+Explore letting viewers select qualities from one reference film, find qualities shared across several reference films, or build their own combination. Include or exclude particular qualities, start from a preference pattern, explore the Watchlist or Watched library by experiential criteria, or deliberately look beyond an established profile.
+
+For example, a viewer could choose two or three qualities that capture what they want to experience again from a film they enjoyed. A search for slow-building dread and an isolated setting could return very different films from a search for practical effects and body transformation using the same reference. The viewer's selected qualities define the similarity that matters for that search.
+
+#### Personal expression
+
+Explore tools that help people articulate their horror knowledge, tastes and experiences. Build on the viewer's library, ratings, observations and Glutton Profile, as well as Glutton's shared experiential film knowledge. Private reflection can have value on its own. Tools can also help viewers make recommendations, write reviews or observations, build themed collections or rankings, compare films, run viewing challenges, revisit a period of viewing, articulate their horror tastes, or make articles, podcasts and videos. Games and other recreational activities are another way to reflect and express taste.
+
+#### Personal library exploration and curation
+
+Explore combining experiential qualities with existing library criteria, such as Watchlist or Watched and personal ratings. A viewer could use these filters to find a Watchlist film for a mood, identify watched films with selected qualities, explore patterns across positive or negative ratings, or assemble a collection around an experience.
+
+For example, someone answering a recommendation request on Reddit could pick two or three qualities that fit the request, limit results to films they rated positively, refine the result and export a selection to share there. The same workflow could help them make a private collection for their own use.
+
+Consider dynamic curations based on saved criteria, fixed curations of deliberately selected films, and generated sets that the viewer can refine. Each serves a different need. How a collection is created, updated and preserved remains open.
+
+#### Selective sharing
+
+Explore experiential film lists, personal recommendations, selected observations, Glutton Profiles, preference insights, film comparisons, personal rankings, viewing retrospectives, challenge results, Head-to-Head and tournament results, and resources for horror creators. Start with what the recipient needs in the destination where it will be used. Candidate formats include branded images, formatted text, structured exports and read-only links. Use a self-contained format where appropriate so people can access the content directly.
+
+Keep personal information private by default and let viewers choose exactly what to include. For a hosted representation, evaluate visibility, persistence and revocation. Clear attribution should help interested recipients find Glutton while preserving the artefact's usefulness. Personal value comes from what the artefact helps the viewer do, including when they keep it private.
+
+#### Experiential games
+
+Explore activities that provide entertainment and reflection in their own right. They may also help viewers articulate preferences, produce shareable results and provide evidence about films. Play, participation and sharing should remain voluntary. Public leaderboards, engagement targets and hosted social features are outside this scope.
+
+##### Head-to-Head
+
+As an exploratory example, show two films a viewer has watched and let them choose between them. They can optionally explain their choice. A session of comparisons could produce a record of selections to keep or share. Choosing can be enjoyable in itself, reveal a preference the viewer had never articulated and surface comparative evidence that separate ratings can miss.
+
+For example, a viewer comparing *Alien* and *The Thing* might describe how confinement builds tension in both films and explain that interpersonal distrust makes *The Thing* more compelling to them. The explanation could tell Glutton something about that viewer's relative preference among sources of tension, qualities of both films, and the relationship between a shared experience and each film's distinctive approach. The choice leaves each film's existing personal rating intact.
+
+Pairings should be interesting and relevant to the viewer. Explore films with similar qualities and different personal ratings, similar ratings and different qualities, the same quality expressed in different ways, or contrasting experiences. Also consider films for which more experiential evidence would be useful and pairs chosen directly by the viewer. The value of a pairing to the participant takes precedence. Pairing criteria, session structure and game mechanics remain open.
+
+##### Other concepts
+
+- **Horror Tournament.** Progress through a bracket of watched films to find personal favourites.
+- **What Connects Them?** Identify experiential links between films.
+- **The Odd One Out.** Explain what distinguishes one film from others in a group.
+- **Perfect Double Bill.** Pair films with complementary experiences.
+- **Pick Your Qualities.** Choose between different horror experiences.
+- **Build Your Top Five.** Make a personal selection around a theme or experience.
+
+### 7.3 Evaluating prospective capabilities
+
+Use the following criteria in discovery and prioritisation. The [growth strategy](glutton-product-identity.md#product-led-growth-through-personal-expression) explains why useful external expression matters.
+
+- Independent personal utility.
+- Enjoyment or expressive value.
+- Fit with activities horror fans already undertake.
+- Potential to produce useful and interesting shareable artefacts.
+- Potential to introduce relevant new viewers to Glutton organically.
+- Contribution to personal preference knowledge.
+- Contribution to collective experiential film knowledge.
+- Development and operational complexity.
+- Potential to enable additional capabilities.
+
+When ideas provide comparable personal value, favour those that help people express themselves externally and can introduce others to Glutton. Prioritise foundations that can enable multiple forms of personal utility and shareable output when there is evidence for those uses. Evaluate reuse against concrete needs before building abstractions. Shareability is optional for any individual feature. Essential quality, reliability and core discovery work retain priority on their own merits. These criteria guide choices as evidence emerges. The examples in this brief carry no delivery order.
 
 ## 8. Working vocabulary and design limits
 
@@ -293,15 +375,17 @@ Editable categories and initial film-quality assignment are implemented. FilmQua
 
 ## 9. Sustainability, monetisation and long-term possibilities
 
+**Growth strategy:** Product-led growth through personal expression is the primary marketing and acquisition strategy. Useful product capabilities give people a reason of their own to create an artefact and optionally use it elsewhere. Useful artefacts can introduce people who will benefit personally, while ordinary use can strengthen collective film knowledge. Creator outreach, Reciprocal Referrals and editorial initiatives support this approach. [Strategy and evaluation](glutton-product-identity.md#product-led-growth-through-personal-expression)
+
 **Operating goal:** Glutton can succeed as a small personal project that real horror enthusiasts use and return to. Revenue is welcome insofar as it offsets infrastructure, metadata, hosting and AI costs as usage grows; profitability, recurring revenue and business scale are **not** success conditions. Keep costs observable and predictable, particularly for source assessment, quality scoring, profile synthesis and periodic reassessment; future conversations would add another variable cost. Reuse sourced context and classifications wherever practical, set sensible limits on variable-cost operations, and revisit those limits using actual usage data.
 
 **Initial monetisation stance:** No subscription requirement and no paywall in the MVP. Basic rating, free-text expressions, core recommendations and accessible film analyses should remain free. Consider an unobtrusive mechanism for **voluntary one-off donations** once there are users; it should not interrupt the product experience. If the future interactive/ThoughtForm-like reflection experience has substantial marginal AI costs, optional pay-per-use or one-off credits could be explored later, rather than assuming a subscription. Do not paywall it until usefulness, demand and cost are understood.
 
 **Where to watch:** A useful product feature irrespective of revenue. Let viewers see legitimate streaming, rental or purchase options for recommended films, ideally country-specific, with clear provider attribution. The availability-data integration and any affiliate-tracking mechanism should remain conceptually separate from recommendation selection and ranking. Investigate whether reliable UK streaming availability, title-level links and affiliate payments can realistically be obtained; these are **unverified commercial/integration dependencies**, not assumed capabilities. A low-friction prototype might use TMDB's watch-provider information, while direct JustWatch/other partnerships are potential later options subject to terms and eligibility. Optional physical-media affiliate links may suit enthusiasts. Clearly disclose affiliate relationships.
 
-**Licensing and contributor rights:** Public accessibility does not automatically mean source material, imagery, metadata or reviews can be republished or commercially reused. Check provider terms, attribution and permitted use before enabling donations/affiliates or scaling. If viewer expressions, analyses or future community contributions become valuable collective data, establish clear, respectful permissions and privacy practices; avoid treating user-submitted text as freely transferable merely because it is stored by the application.
+**Licensing and contributor rights:** Public accessibility does not automatically mean source material, imagery, metadata or reviews can be republished or commercially reused. Check provider terms, attribution and permitted use before enabling donations/affiliates or scaling. Before implementing collective analysis of private observations, settle evidence, access and data handling. The v2 disclosure describes possible future processing. The actual workflow, treatment of previously collected observations and required disclosures and arrangements need review before it begins.
 
-**Long-term opportunity, not roadmap obligation:** A distinctive recommendation experience, useful source-backed film qualities, an evolving quality vocabulary, and an engaged horror community may become independently valuable. A discovery platform might someday wish to partner with or acquire Glutton. That is an optional outcome of building something people value, **not** a reason to adopt startup-style growth targets, premature commercial architecture or engagement tricks. The product remains successful if it stays small, loved and economically sustainable.
+**Long-term opportunity, not roadmap obligation:** A distinctive recommendation experience, useful source-backed film qualities, an evolving quality vocabulary, and personal discovery tools may become independently valuable. A discovery platform might someday wish to partner with or acquire Glutton. That is an optional outcome of building something people value, **not** a reason to adopt startup-style growth targets, premature commercial architecture or engagement tricks. The product remains successful if it stays small, loved and economically sustainable.
 
 ## 10. Non-binding technical considerations for architectural design
 
@@ -315,7 +399,7 @@ The next phase should decide architecture, persistence and integration boundarie
 - Persistence of source provenance, relevant source/accepted-input identity, quality-vocabulary revision and classification run metadata to support reproducibility.
 - Usage limits, deduplication, retry/idempotency and sensible costs for external model/provider calls.
 
-Avoid choosing framework patterns or building abstractions solely for potential future community features. Implement only the boundaries that current behaviours require, then evolve them.
+Implement the boundaries current behaviour requires. Explore new discovery and sharing capabilities before assigning ownership or introducing storage, interfaces or event contracts.
 
 ## 11. Open product questions / acceptance tests
 

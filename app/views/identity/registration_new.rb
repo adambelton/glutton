@@ -1,8 +1,8 @@
 module Views
   module Identity
     class RegistrationNew < ::Views::Base
-      def initialize(registration:, referral: nil, badge_visible: false)
-        @registration, @referral, @badge_visible = registration, referral, badge_visible
+      def initialize(registration:, referral: nil)
+        @registration, @referral = registration, referral
       end
 
       def view_template
@@ -25,9 +25,7 @@ module Views
             if @referral.present?
               fieldset(class: "referral-registration") do
                 legend { t("identity.reciprocal_referrals.title") }
-                input(type: :hidden, name: "registration[referral_preview_id]", value: @referral.id)
-                render ::Identity::ReferralBadgeChoice.new(referral: @referral, visible: @badge_visible,
-                  name: "registration[referral_badge_visible]", registration: true)
+                p { t("identity.reciprocal_referrals.recognised", name: @referral.badge_text) }
               end
             end
             validated_submit(t("identity.registration.submit"))

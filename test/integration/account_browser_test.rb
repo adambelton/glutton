@@ -119,7 +119,10 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
 
     get account_taste_profile_path
     assert_response :success
-    assert_select "p", I18n.t("account.empty")
+    assert_select 'section[aria-labelledby="profile-summary-heading"]' do
+      assert_select "h3", text: I18n.t("account.summary")
+      assert_select "p", text: I18n.t("account.empty")
+    end
     assert_select ".profile-quality-rankings ol", count: 0
     assert_select 'section[aria-labelledby="top-qualities-heading"] .profile-quality-score', text: "+3", count: 1
     assert_select 'section[aria-labelledby="bottom-qualities-heading"] .profile-quality-score', text: "-3", count: 1

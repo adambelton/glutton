@@ -22,19 +22,13 @@ module Admin
       def assignment_form
         current_referral = @attribution&.reciprocal_referral
         badge_visible = @attribution&.badge_visible?
-        baseline = { reciprocal_referral_id: current_referral&.id, referral_badge_visible: ("1" if badge_visible) }
+        baseline = { reciprocal_referral_id: current_referral&.id }
         form_with(url: reciprocal_referral_admin_user_path(@user.id), class: "admin-referral-form",
           data: track_form_changes(baseline:, ignored: [ "expected_referral_id", "expected_badge_visible" ], controller: "referral-assignment",
             action: "reset->referral-assignment#restore", referral_assignment_placeholder_value: copy(:choose))) do
           input(type: :hidden, name: "expected_referral_id", value: current_referral&.id)
           input(type: :hidden, name: "expected_badge_visible", value: (badge_visible ? "1" : "0")) if @attribution.present?
           picker(current_referral)
-          div(class: "reciprocal-referral-preview") do
-            label do
-              input(type: :checkbox, name: "referral_badge_visible", value: "1", checked: badge_visible)
-              plain t("identity.reciprocal_referrals.visibility")
-            end
-          end
           render Shared::ActionRow.new(full_width_on_mobile: true) do
             render Shared::GhostButton.new(type: :reset, class: "ui-action-button") { t("identity.settings.cancel") }
             validated_submit(copy(:apply), class_name: "ui-action-button")

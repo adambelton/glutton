@@ -47,8 +47,8 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       assert_equal "0px", closing.style("border-top-width").fetch("border-top-width")
       assert_equal "0px", closing.style("padding-top").fetch("padding-top")
       faq = element_rectangle(find(".marketing-faq"))
-      community = element_rectangle(preview(:community))
-      assert_in_delta faq.y - (community.y + community.height), element_rectangle(closing).y - (faq.y + faq.height), 1
+      library = element_rectangle(preview(:library))
+      assert_in_delta faq.y - (library.y + library.height), element_rectangle(closing).y - (faq.y + faq.height), 1
       all(".marketing-feature:has(.marketing-preview)", count: 4).each do |feature|
         intro = element_rectangle(feature.find(".marketing-feature-intro"))
         example = element_rectangle(feature.find(".marketing-preview"))
@@ -181,7 +181,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
   test "FAQ questions disclose answers with Enter and Space using native accessible semantics" do
     visit root_path
     within ".marketing-faq" do
-      assert_selector "details:not([open])", count: 7
+      assert_selector "details:not([open])", count: 6
       assert_equal "1px", find("details:last-child").style("border-bottom-width").fetch("border-bottom-width")
       first, second = I18n.t("identity.entry.faq.questions").first(2)
       question = find("summary", text: first.fetch(:question))
@@ -407,7 +407,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
   test "complete landing fits desktop tablet and mobile widths" do
     create_preview_catalogue
     visit root_path
-    assert_selector ".marketing-feature", count: 5
+    assert_selector ".marketing-feature", count: 4
     primary_properties = %w[background-color color opacity]
     primary_style = find_button(I18n.t("identity.entry.try_it_out")).style(*primary_properties)
     within preview(:ratings) do
@@ -446,19 +446,19 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       mobile = width <= 650
       set_viewport(width, height, mobile:)
       assert_equal width, page.evaluate_script("window.innerWidth")
-      assert_equal %w[ratings profile recommendations library community].map { |feature| "#{feature}-preview-heading" },
-        all(".marketing-feature h2[id$='-preview-heading']", count: 5).map { |heading| heading[:id] }
+      assert_equal %w[ratings profile recommendations library].map { |feature| "#{feature}-preview-heading" },
+        all(".marketing-feature h2[id$='-preview-heading']", count: 4).map { |heading| heading[:id] }
       assert_equal preview(:recommendations).style("margin-top"), preview(:ratings).style("margin-top")
       all(".marketing-faq details:not([open]) > summary").each { |question| question.click }
-      assert_selector ".marketing-faq details[open]", count: 7
+      assert_selector ".marketing-faq details[open]", count: 6
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth"), "Overflow at #{width}px"
       footer = find(".ui-footer")
       mark = footer.evaluate_script("getComputedStyle(this, '::before').maskImage")
       if mobile
         assert_includes mark, "/glutton-mark.svg"
         assert_equal "rgb(114, 222, 208)", footer.evaluate_script("getComputedStyle(this, '::before').backgroundColor")
-        links = footer.all("nav a", count: 5).map { |link| element_rectangle(link) }
-        assert_equal 5, links.map(&:y).uniq.size
+        links = footer.all("nav a", count: 4).map { |link| element_rectangle(link) }
+        assert_equal 4, links.map(&:y).uniq.size
         links.each do |link|
           assert_operator link.height, :>=, 44
           assert_in_delta width / 2.0, link.x + link.width / 2.0, 1

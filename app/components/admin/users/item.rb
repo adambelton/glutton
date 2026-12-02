@@ -19,7 +19,6 @@ module Admin
             field(:confirmed, I18n.l(@user.email_confirmed_at, format: :long)) if @user.email_confirmed_at.present?
           end
         end
-        render ::Community::ModeratorRoleControls.new(member: @user)
         if @user.can_view_account?
           render ReferralAttribution.new(user: @user, attribution: @attribution, referrals: @referrals)
         end

@@ -40,11 +40,7 @@ en:
         profile:
           eyebrow: 02 / Glutton Profile
           title: "Discover what makes horror work for you."
-          description: "Your taste is more than a collection of favourite genres. Your Glutton Profile brings together patterns in your ratings and notes to reveal the qualities you respond to, why they matter to you, and how your taste develops over time."
-        community:
-          eyebrow: 05 / Community
-          title: "Talk about what you watched. Find what to watch next."
-          description: "Register to browse Community. Film Debriefs are visible for films marked Watched in your Library, so you can avoid spoilers for films you haven’t seen. Community Curations collect films around a theme or quality. Set up a Community profile to endorse horror films from your Watched list that you think belong in a collection."
+          description: "Your Glutton Profile reveals patterns in the film qualities you enjoy and those you don't. Adding notes helps Glutton develop a deeper understanding of what shapes your preferences."
       faq:
         title: Frequently asked questions
         questions:
@@ -61,12 +57,10 @@ en:
           - question: "Where can I reread or change my notes?"
             answer:
               - "Find the film under Watched in Library. Open its rating and select Journal to read your notes. If a rewatch changed how you feel, edit your notes or rating and select Save."
-          - question: "Who can read my journal?"
+          - question: "How does Glutton use my notes?"
             answer:
-              - "Your ratings, notes and Glutton Profile are private. Glutton processes notes with AI partners to understand your taste and personalise your recommendations. Other members see only what you choose to share in Community."
-          - question: "Where can I talk about a film or ask for suggestions?"
-            answer:
-              - "Register and set up your Community profile to join the conversation. Mark a film as Watched to see its Film Debrief if one has been started. To find more films with a particular feel, browse Community Curations or start one of your own and invite members to nominate films."
+              - "Your ratings, notes and Glutton Profile are private. Glutton processes your notes with AI partners to understand your horror preferences and personalise your recommendations."
+              - "Glutton is also developing the ability to identify experiential patterns across users' notes. This will help establish meaningful connections between films and improve discovery for everyone, without making individual notes publicly accessible."
           - question: "Is Glutton free, and do I need an account?"
             answer:
               - "You can start your journal for free as a guest. To keep what you’ve saved, register and confirm your email before your 24-hour guest session expires."

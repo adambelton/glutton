@@ -6,6 +6,8 @@ Decision dates: 22, 27 and 28 October 2026
 
 This records the agreed scoring direction; notes capture is already implemented. It supersedes earlier brief terminology about separate implicit/explicit scores and mandatory pre-submission profile capture. It does not authorize scoring implementation or prescribe processing infrastructure.
 
+The paths described here are for the individual viewer. [Collective experiential film knowledge](glutton-product-identity.md#film-knowledge-and-personal-preference) is a distinct product purpose for personal observations. Existing rating scores, profile revisions and recommendations use the current personal workflow and accepted Registry inputs. Comparisons, contextual choices and explanations are additional evidence to explore. Existing ratings, quality scores and profiles keep their own meaning and lifecycle. Any use of such evidence, or change to shared inputs, evaluation or reassessment, requires its own design. [Evidence types](product_brief.md#611-experiential-film-knowledge-and-personal-evidence)
+
 ## How the pieces fit together
 
 Saving a rating starts two paths. The scoring job assesses that film using the profile already available. When the viewer changes their original notes, a separate refresh can use their history of film notes to update the profile for future assessments.

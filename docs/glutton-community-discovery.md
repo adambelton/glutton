@@ -1,5 +1,7 @@
 # Glutton Community: Collaborative Horror Discovery
 
+> **Superseded product direction.** This brief records the former collaborative horror discovery design. The Community launch and roadmap were retired when Glutton adopted [personal horror discovery](glutton-product-identity.md#current-product-direction). Community is disabled. The design below is historical. Personal expression and optional external sharing are part of the current direction, with social interaction taking place off-platform. [Current expression direction](product_brief.md#personal-expression) The former reliance on public Film Debriefs for shared experiential knowledge is superseded by Glutton’s [decision on personal observations](glutton-product-identity.md#film-knowledge-and-personal-preference).
+
 **Status:** Working product direction  
 **Updated:** 23 November 2026
 

@@ -7,6 +7,13 @@
 - Whenever you change dependencies, restart all running local Glutton services. Verify that the web server serves requests and the worker completes jobs before handing back.
 - After the task’s PR merges, fetch `origin/main`, switch the main worktree back to `main`, and fast-forward it. Verify that local `main` matches `origin/main` and that Git status shows only unrelated local work. See the [development guide](docs/development.md#git-workflow-in-zed).
 
+## Product direction
+
+- Follow the [governing product principles](docs/glutton-product-identity.md#governing-principles). Glutton helps viewers understand, discover and express their relationship with horror. Follow the Protagonist Software Products principle that the user is the protagonist and the software is leverage. Support existing ways people create and share. Social interaction takes place outside Glutton. Keep personal activity private by default and treat any future sharing as intentional, viewer-controlled disclosure.
+- Use the [product brief](docs/product_brief.md#72-areas-for-product-discovery) for exploration and the [implementation plan](docs/implementation_plan.md) for agreed delivery. Personal observations are the primary source of user-contributed experiential film knowledge alongside their personal purpose. Preserve the distinction between private notes, personal preference knowledge and collective film knowledge. Obtain explicit agreement on processing, privacy and ownership before implementing any collective workflow or using new evidence from activities. Treat product discovery examples as exploratory. Give activities intrinsic value and keep sharing optional. Community is retained and disabled.
+
+- Use [product-led growth through personal expression](docs/glutton-product-identity.md#product-led-growth-through-personal-expression) as the primary marketing strategy. In discovery and planning, use the [product criteria](docs/product_brief.md#73-evaluating-prospective-capabilities). Among ideas of comparable personal value, favour useful external expression and organic acquisition. Consider foundations that enable several useful outcomes. Preserve essential quality, reliability and core discovery work. Keep sharing voluntary and growth evaluation privacy-respecting. Strategy does not authorise tracking, processing or feature delivery.
+
 ## Task workflow
 
 - Use the installed [TypeSafe skill](.agents/skills/typesafe-ai/SKILL.md) for TypeSafe/JEV questions, state design, API integration, debugging and evaluation in this project. Read its current guidance and relevant official documentation; preserve agreed experiment budgets and domain ownership.

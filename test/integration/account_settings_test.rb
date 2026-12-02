@@ -44,12 +44,12 @@ class AccountSettingsTest < ActionDispatch::IntegrationTest
 
     get account_settings_path
     assert_response :success
-    assert_select ".account-tabs a[href='#{account_community_path}']", text: I18n.t("community.title")
+    assert_select ".account-tabs a[href='#{account_community_path}']", count: 0
     assert_select "input#community_username", count: 0
 
     get account_community_path
     assert_response :success
-    assert_select ".account-tabs a[aria-current=page][href='#{account_community_path}']"
+    assert_select ".account-tabs a[aria-current=page]", count: 0
     assert_select 'input#community_username[autocomplete="off"][data-bwignore="true"][data-1p-ignore="true"]', count: 1
     assert_select "input#community_username[value]", count: 0
     assert_select "button[aria-haspopup=dialog]", text: I18n.t("community.profile.username.choose")

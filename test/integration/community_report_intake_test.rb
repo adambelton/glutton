@@ -2,6 +2,7 @@ require "test_helper"
 require "active_support/testing/constant_stubbing"
 
 class CommunityReportIntakeTest < ActionDispatch::IntegrationTest
+  include RetainedCommunityAlerts
   include ActiveSupport::Testing::ConstantStubbing
   include ActiveJob::TestHelper
 
@@ -67,6 +68,20 @@ class CommunityReportIntakeTest < ActionDispatch::IntegrationTest
     assert_select ".community-inbox-entry", count: 0
     post open_notification_path(notifications.first)
     assert_response :not_found
+  end
+
+  test "a queued report sends no alerts while Community is disabled" do
+    _, report = submit_curation_report
+    set_retired_alert_callbacks(true)
+
+    assert_no_changes -> { ActionMailer::Base.deliveries.size } do
+      assert_no_difference "Community::Notification.count" do
+        perform_enqueued_jobs(only: Community::DeliverReportAlertJob)
+      end
+    end
+    assert report.reload.pending?
+  ensure
+    set_retired_alert_callbacks(false)
   end
 
   test "an escalation sends one generic email to the safety inbox and does not alert moderators again" do
@@ -448,14 +463,11 @@ class CommunityReportIntakeTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
     assert_equal "Slow-burn folk horror", curation.reload.title
     banner = "header.ui-header + .ui-header-banner[role=status]"
-    banner_notice = I18n.t("community.suspensions.banner_notice")
     [ community_path, community_post_path(curation), community_code_of_conduct_path,
       community_member_path(@author.community_user), new_community_post_report_path(curation) ].each do |community_url|
       get community_url
       assert_response :success
-      assert_select banner, count: 1, text: /#{Regexp.escape(banner_notice)}/ do
-        assert_select "a[href^='mailto:']", text: I18n.t("community.suspensions.contact")
-      end
+      assert_select banner, count: 0
       assert_select "main .community-suspension-notice", count: 0
       assert_select "a[href=?]", new_community_post_path, count: 0 if community_url == community_path
     end

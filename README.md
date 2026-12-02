@@ -1,14 +1,16 @@
 # Glutton
 
-Glutton helps viewers discover horror films by learning from what they enjoy. Viewers rate films, optionally add notes, and get recommendations after five distinct films have current ratings with applied quality scores.
+Glutton is a personal horror discovery platform. It helps viewers understand what they enjoy about horror and find films through the qualities and experiences they value. Personal ratings, notes, profiles and library activity are private. The product direction also supports personal expression, including artefacts viewers could use outside Glutton. Social interaction takes place outside the platform. The [product direction](docs/glutton-product-identity.md#film-knowledge-and-personal-preference) also uses private observations as the basis for learning about films and their experiential connections. The current application uses observations for personal discovery. Collective analysis is a future capability.
+
+Useful personal artefacts that viewers choose to share outside Glutton are the basis of its [product-led growth strategy](docs/glutton-product-identity.md#product-led-growth-through-personal-expression).
 
 ## How it works
 
 1. **Ratings** presents one film at a time. Viewers can save a rating and optional film notes, dismiss the prompt, or add the film to their Watchlist. Existing eligible candidates are served oldest first. When Ratings needs a new candidate, TMDB vote count helps it choose films viewers may recognise.
-2. **Recommendations** ranks eligible films using the signed contributions of their qualities across the viewer’s current applied rating scores. The selected film stays visible while it remains eligible and unanswered. Accepting it adds it to the Watchlist through Library. Viewers can also reject it or mark it watched. The card shows a trailer when Registry has one.
+2. **Recommendations** unlocks after five distinct films have current ratings with applied quality scores. It ranks eligible films using the signed contributions of their qualities across the viewer’s current applied rating scores. The selected film stays visible while it remains eligible and unanswered. Accepting it adds it to the Watchlist through Library. Viewers can also reject it or mark it watched. The card shows a trailer when Registry has one.
 3. **Library** has Watchlist and Watched poster grids. Viewers can combine rating filters on Watched and open a film to add or revise its rating. Marking a film watched can make it available for rating.
 
-Anonymous visitors can try a read-only preview or explicitly start a guest session. Guests can keep their activity by confirming a registered account.
+Registered viewers can also view their Glutton Profile when it is ready. Anonymous visitors can try a read-only preview or explicitly start a guest session. Guests can keep their activity by confirming a registered account.
 
 ## Terms used in the project
 
@@ -31,14 +33,15 @@ Glutton is a Ruby on Rails application with PostgreSQL, server-rendered Phlex vi
 - **Ratings** owns its candidate queue, rating revisions, assessments and taste profiles.
 - **Recommendations** owns ranking, selected films and their responses.
 - **Library** owns each viewer’s Watchlist and Watched entries.
-- **Community** owns public usernames and avatars, posts, discussions, endorsements and moderation.
+- **Community**, retained and disabled, owns the former public profiles, posts, discussions, endorsements and moderation records.
 - **Foundation** owns event transport, stream coordination, delivery receipts and recovery.
 
 Domains can read authoritative data across these boundaries while preserving viewer access. Orchestration wires permitted reads, and the owning domain handles writes. Durable events coordinate follow-up work, such as turning an accepted recommendation into a Watchlist entry. See the [domain boundaries index](docs/domain_boundaries.md).
 
 ## Project guides
 
-- [Product brief](docs/product_brief.md) for the intended viewer experience.
+- [Product direction](docs/glutton-product-identity.md) for governing principles and positioning.
+- [Product brief](docs/product_brief.md) for the intended viewer experience and exploratory capabilities.
 - [Implementation plan](docs/implementation_plan.md) for current progress and release work.
 - [Ratings scoring design](docs/ratings_scoring_design.md) for evidence, scoring and reassessment.
 - [Development guide](docs/development.md) for setup, configuration and operator commands.

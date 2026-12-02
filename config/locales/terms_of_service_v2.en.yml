@@ -1,0 +1,38 @@
+en:
+  identity:
+    terms_of_service_v2:
+      title: Terms of Service
+      operator: Glutton is operated by Adam Belton.
+      contact: Email for Terms questions, safety reports and appeals
+      email: hello@glutton.watch
+      service:
+        title: Using Glutton
+        description: >-
+          Glutton lets you keep a private film library, save private ratings and notes, and get personalised film recommendations.
+          Recommendations reflect the information available to Glutton and are suggestions.
+          Glutton uses your optional notes to build and refresh your Glutton Profile and personalise recommendations.
+          In future, Glutton may also analyse patterns from multiple users’ notes to improve shared film information about the qualities and experiences films can offer.
+          Your individual notes and Glutton Profile remain private. The Privacy Notice explains how Glutton uses this information.
+      account:
+        title: Your account
+        description: Keep your sign-in details secure and use an email address you have access to. You can delete your account in Account Settings. Guest access lasts up to 24 hours. To keep your guest activity, start signup from the browser where you used Glutton and finish registering before guest access expires.
+      acceptable_use:
+        title: Acceptable use
+        description: Respect other people's rights and keep your use lawful. Do not try to gain access to another account or disrupt the service. Glutton may suspend access when reasonably necessary to protect the service or its users.
+      community_contributions:
+        title: Earlier contributions
+        description: If you previously contributed public content to Glutton, the terms you agreed to when contributing cover that content. Glutton retains film information already derived from earlier contributions for use in discovery.
+      community_safety:
+        title: Safety reports and appeals
+        paragraphs:
+          - Use the email address above to report a safety concern, complain about how Glutton handled a safety matter, or appeal the removal of earlier content or a restriction on your account. You can email us without a Glutton account.
+          - Include a link or enough detail to identify the content or decision, and explain your concern. Do not send copies of illegal material. Glutton reviews the evidence and takes appropriate action. If Glutton reverses a decision on appeal, it will correct the action where appropriate and possible. Glutton handles complaints privately and explains the outcome when it can do so safely.
+      changes:
+        title: Changes to Glutton
+        description: Glutton may add, update or retire features.
+      terms_changes:
+        title: Changes to these terms
+        description: Glutton publishes each version of these Terms. If a change materially affects your rights or obligations, Glutton will notify registered users in advance and explain when the change takes effect. You can stop using Glutton and delete your account if you do not want to continue under the updated Terms.
+      rights:
+        title: Your legal rights
+        description: These terms do not affect rights you have under applicable law that cannot be excluded.

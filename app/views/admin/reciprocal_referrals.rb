@@ -68,7 +68,6 @@ module Views
           h2(id: "referral-attribution-heading") { copy(:attribution) }
           dl(class: "admin-facts") do
             detail(:total, @counts.values.sum)
-            detail(:visible_count, @counts.fetch(true, 0))
           end
           div(class: "referral-url", data: { controller: "referral-preview" }) do
             field(name: "referral_url", id: "referral_url", label: copy(:url), type: :url,

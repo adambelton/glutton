@@ -1,6 +1,6 @@
 module Identity
   class PrivacyNotice
-    VERSIONS = %w[1].freeze
+    VERSIONS = %w[1 2].freeze
     CURRENT_VERSION = VERSIONS.last
 
     attr_reader :version
