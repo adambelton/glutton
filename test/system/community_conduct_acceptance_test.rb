@@ -9,7 +9,7 @@ class CommunityConductAcceptanceTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: member.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     assert_no_selector ".ui-nav a[href='#{community_path}']"
     assert_no_selector ".ui-primary-navigation option[value='#{community_path}']", visible: :all
     visit community_path
@@ -38,7 +38,7 @@ class CommunityConductAcceptanceTest < ApplicationSystemTestCase
     click_link I18n.t("community.conduct.read")
     assert_current_path community_code_of_conduct_path
     assert_selector "h1", exact_text: I18n.t("community.conduct.title")
-    within("header .ui-nav") { assert_link I18n.t("account.title"), href: account_settings_path }
+    assert_selector "header a.ui-header-account[href='#{account_settings_path}']"
     assert_no_selector "header .ui-auth-links"
 
     set_viewport(390, 950)

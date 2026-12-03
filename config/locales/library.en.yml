@@ -20,7 +20,6 @@ en:
       view: Library view
       rating_filters: Filter by rating
       clear_rating_filters: Clear selection
-      unrated: Not Rated
       selected_rating: "%{rating} (selected)"
       views:
         watchlist: Watchlist

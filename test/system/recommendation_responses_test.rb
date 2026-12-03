@@ -150,7 +150,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: user.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path home_path
     visit account_settings_path
     page.execute_script("window.trailerTestStartedInAccount = true")
     within(".ui-nav") { click_link I18n.t("recommendations.title") }
@@ -313,7 +313,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     Registry::FilmQuality.create!(film: second, quality:)
     evidence = Registry::Film.create!(title: "Newly assessed film")
     assess_recommendation_film(user:, film: evidence, quality:)
-    assert_equal second, Recommendations::CandidateSelection::NextCandidate.call(user:).film
+    assert_equal second, Recommendations::CandidateSelection::FindRecommendationCandidates.call(user:).film
 
     visit recommendation_path
     assert_selector "h2", text: first.title

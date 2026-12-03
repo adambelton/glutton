@@ -65,7 +65,7 @@ class CommunityDisabledTest < ActionDispatch::IntegrationTest
     post session_path, params: { email_address: member.email_address, password: PASSWORD, authenticity_token: page_token }
     assert_response :see_other
 
-    [ account_settings_path, account_taste_profile_path, admin_user_path(member), library_path(view: "watched") ].each do |path|
+    [ account_settings_path, glutton_profile_path, admin_user_path(member), library_path(view: "watched") ].each do |path|
       get path
       assert_response :success
       assert_no_community_links

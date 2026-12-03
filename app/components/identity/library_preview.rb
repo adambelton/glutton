@@ -29,7 +29,7 @@ module Identity
           page_number: 1, ratings:, preview: true) do |library_film, index|
           sample = samples.fetch(index)
           value = sample.fetch(:rating)
-          sample_rating = value || ::Library::CollectionManagement::BrowseFilmCollection::UNRATED if watched
+          sample_rating = value || ::Ratings::RatingFilm::NOT_RATED if watched
           render ::Library::LibraryFilmCardControls.new(library_film:, readonly: true, rating_value: value, has_notes: sample.fetch(:notes),
             data: { sample_rating: })
         end

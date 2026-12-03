@@ -1,0 +1,51 @@
+en:
+  date:
+    formats:
+      dashboard: "%-d %B %Y"
+  dashboard:
+    profile_summary_empty: You have no rating journal entries yet. Glutton uses your entries to build your summary.
+    profile_summary_pending: Your summary is still developing. Glutton uses your rating journal entries to build it.
+    preference_evidence:
+      title: Preference evidence
+      assessed:
+        one: "Based on %{total} assessed film quality"
+        other: "Based on %{total} assessed film qualities"
+      direct_notes: Rating journal
+      glutton_profile: Glutton Profile
+      ratings_only: Rating only
+    qualities:
+      empty: You have no ratings yet. Glutton uses your ratings to work out which film qualities you tend to enjoy or rate lower.
+      unranked: You have no ranked qualities yet. Glutton uses your ratings to work out which film qualities you tend to enjoy or rate lower.
+      top: Qualities you tend to enjoy
+      bottom: Qualities you tend to rate lower
+    open_profile: View your Glutton Profile
+    activity: Your activity
+    activity_empty: You have no recent activity.
+    activities:
+      added_watchlist: Added to your Watchlist
+      marked_watched: Marked as watched
+    open_recommendations: View recommendations
+    films_to_consider: Films to consider
+    films_to_consider_empty: You have no films to consider right now.
+    films_to_consider_locked: "You’ll have films to consider after %{required} films are assessed. %{assessed} assessed so far."
+    accepted_recommendation_ratings: Your ratings for accepted recommendations
+    recommendation_accepted: Accepted
+    recommendation_rejected: Rejected
+    open_library: View Library
+    watched_ratings: Your ratings
+    watched_ratings_empty: You have no ratings in Watched yet.
+    rating_count: "%{rating} (%{count})"
+    watchlist_preview: On your Watchlist
+    watchlist_preview_empty: You have no films on your Watchlist.
+    member_since: "Member since %{date}"
+    rating_stats:
+      rated: Films rated
+      with_notes: Ratings with notes
+    films_to_rate: Films to rate
+    films_to_rate_empty: You have no films to rate.
+    community: Glutton community
+    catalogue: Glutton today
+    registered_members: Registered members
+    catalogue_films: Films in the catalogue
+    catalogue_additions: Recent catalogue additions
+    catalogue_additions_empty: There are no recent catalogue additions.

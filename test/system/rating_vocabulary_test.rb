@@ -12,7 +12,7 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: user.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
 
     visit new_rating_path(film_id: film.id)
     choose "Not For Me", allow_label_click: true
@@ -96,7 +96,7 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: user.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
 
     visit new_rating_path
     assert_selector "h2", text: film.title

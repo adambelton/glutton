@@ -304,7 +304,7 @@ Preference intelligence, experiential discovery and personal expression are comp
 
 #### Preference intelligence
 
-Explore what a viewer can learn from their ratings alone. Candidate insights include affinity for individual qualities, recurring combinations, conditional preferences, exceptions, differences between positively and negatively rated films, previously unrecognised preferences and changes over time. Use examples from the viewer's own rated films to make an insight inspectable. Distinguish patterns observed in ratings from what the viewer explicitly said in notes. Check sample size, correlated qualities and the reliability of each pattern. Associations alone cannot establish what caused a film to work for someone.
+Explore what a viewer can learn from their ratings alone. Candidate insights include preferences for individual qualities, recurring combinations, conditional preferences, exceptions, differences between positively and negatively rated films, previously unrecognised preferences and changes over time. Use examples from the viewer's own rated films to make an insight inspectable. Distinguish patterns observed in ratings from what the viewer explicitly said in notes. Check sample size, correlated qualities and the reliability of each pattern. Associations alone cannot establish what caused a film to work for someone.
 
 #### Experiential discovery
 
@@ -415,7 +415,7 @@ Implement the boundaries current behaviour requires. Explore new discovery and s
 6. After a viewer supplies an informative expression, can Glutton **reinterpret older ratings** and produce sensibly changed recommendations at a periodic refresh (or optional on-demand refresh), without manufacturing new explicit expressions or self-reinforcing scores?
 7. Can deferred JEV scoring preserve direct expression evidence separately from profile-informed interpretation, with new explicit evidence taking effect after processing and historical interpretations improving after refresh?
 8. Can viewers manage Watchlist and Watched, find watched films awaiting ratings, revise ratings/expressions, and reconsider dismissals?
-9. Can viewers dismiss a Ratings prompt or add the film to their Watchlist? Does marking it watched make an unrated film available to rate while preserving any explicit dismissal?
+9. Can viewers dismiss a Ratings prompt or add the film to their Watchlist? Does marking it watched make a film without a rating available to rate while preserving any explicit dismissal?
 10. Can source information be refreshed independently of accepted quality changes, with scoring updated only for relevant accepted changes?
 
 **Engagement validation:** Use early-user conversations and observed return behaviour to test whether post-film journaling becomes a habit. These are learning questions, not evidence that the habit has already formed or a requirement to implement new tracking:
@@ -430,7 +430,7 @@ Do not equate note length, daily visits or recommendation acceptance with this e
 
 ## Ratings workflow clarification — 21 October 2026
 
-Ratings serves eligible candidates oldest first by creation time and ID. Catalogue replenishment fills only the requested shortfall. Watched events can admit unrated films into the same queue. Each RatingFilm records dismissal and suppression independently.
+Ratings serves eligible candidates oldest first by creation time and ID. Catalogue replenishment fills only the requested shortfall. Watched events can admit films without a rating into the same queue. Each RatingFilm records dismissal and suppression independently.
 
 ## Mobile-first navigation — 26 October 2026
 
@@ -443,6 +443,6 @@ Agreed product structure: Ratings, Recommendations and Library are the three pri
 
 
 
-Watchlist cards expose Mark Watched and Remove from Watchlist. Mark Watched saves the move and opens the rating form if the film is unrated. Viewers can return to Watched without rating. Watched lists the most recently marked films first. Watched cards offer Add Rating or Edit Rating, Move to Watchlist and Remove from Library. The rating icon changes when the current rating has notes.
+Watchlist cards expose Mark Watched and Remove from Watchlist. Mark Watched saves the move and opens the rating form for a film without a rating. Viewers can return to Watched without rating. Watched lists the most recently marked films first. Watched cards offer Add Rating or Edit Rating, Move to Watchlist and Remove from Library. The rating icon changes when the current rating has notes.
 
 Rating submission and recommendation acceptance can create Library entries through events. The direct Library shortcuts also create entries.

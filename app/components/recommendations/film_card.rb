@@ -73,16 +73,8 @@ module Recommendations
     end
 
     def match_score
-      unless @match_percentage.present?
-        return p(class: "recommendation-match recommendation-match-limited") { t("recommendations.match.limited") }
-      end
-
       tooltip_id = "recommendation-match-tooltip-#{@film.id}" unless @readonly
-      p(class: "recommendation-match", tabindex: ("0" if tooltip_id.present?), aria: ({ describedby: tooltip_id } if tooltip_id.present?)) do
-        span(class: "recommendation-match-mark", aria: { hidden: "true" })
-        span(class: "recommendation-match-value") { t("recommendations.match.percentage", percentage: @match_percentage) }
-        span(id: tooltip_id, role: "tooltip") { t("recommendations.match.label") } if tooltip_id.present?
-      end
+      render MatchScore.new(percentage: @match_percentage, tooltip_id:)
     end
 
     def trailer(video_id:)

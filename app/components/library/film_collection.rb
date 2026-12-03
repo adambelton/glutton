@@ -53,18 +53,18 @@ module Library
         ::Library::CollectionManagement::BrowseFilmCollection::RATING_FILTERS.each do |rating|
           selected = @ratings.include?(rating)
           next_ratings = selected ? @ratings - [ rating ] : @ratings + [ rating ]
-          unrated = rating == ::Library::CollectionManagement::BrowseFilmCollection::UNRATED
-          label = unrated ? t("library.browser.unrated") : rating_vocabulary.label(rating)
+          not_rated = rating == ::Ratings::RatingFilm::NOT_RATED
+          label = rating_vocabulary.label(rating)
           if @preview
             button(type: "button", value: rating, data: { selected: ("true" if selected), action: "library-preview#filter", library_preview_target: "rating" },
               aria: { label:, pressed: selected.to_s }) do
-              render ::Ratings::RatingValueIcon.new(value: (rating unless unrated), size: 14)
+              render ::Ratings::RatingValueIcon.new(value: (rating unless not_rated), size: 14)
               span(class: "library-rating-filter-label") { label }
             end
           else
             a(href: library_path(view: @view, ratings: next_ratings.presence, q: @query.presence),
               data: { selected: ("true" if selected) }, aria: { label: (selected ? t("library.browser.selected_rating", rating: label) : label) }) do
-              render ::Ratings::RatingValueIcon.new(value: (rating unless unrated), size: 14)
+              render ::Ratings::RatingValueIcon.new(value: (rating unless not_rated), size: 14)
               span(class: "library-rating-filter-label") { label }
             end
           end

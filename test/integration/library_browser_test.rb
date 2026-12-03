@@ -77,14 +77,14 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
     rated = entry(title: "The 50% rated film").film
     Ratings::RatingFilm.create!(user: @user, film: rated).submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
 
-    get library_path(view: "watched", ratings: [ "unrated" ], q: " 50% FILM ")
+    get library_path(view: "watched", ratings: [ "not_rated" ], q: " 50% FILM ")
     assert_response :success
     assert_select ".library-films h3", text: film.title, count: 1
     assert_select ".library-films h3", count: 1
     assert_select 'input[type="search"][value="50% FILM"]'
-    assert_select "a[href=?]", library_path(view: "watched", ratings: [ "unrated" ]), text: "×"
+    assert_select "a[href=?]", library_path(view: "watched", ratings: [ "not_rated" ]), text: "×"
 
-    get library_path(view: "watched", ratings: [ "unrated" ], q: "%")
+    get library_path(view: "watched", ratings: [ "not_rated" ], q: "%")
     assert_select ".library-films h3", count: 1
     assert_select ".library-films h3", text: film.title
 
@@ -180,32 +180,32 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "rating tags combine using current ratings and include unrated films" do
+  test "rating tags combine using current ratings and include films without a rating" do
     revised = entry(title: "Revised film")
-    unrated = entry(title: "Unrated film")
+    not_rated = entry(title: "Not rated film")
     candidate = Ratings::RatingFilm.create!(user: @user, film: revised.film)
     original = candidate.submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
     Ratings::RatingRecording::ReviseRating.call(user_id: @user.id, rating_film_id: candidate.id,
       previous_rating_id: original.id, value: Ratings::Rating::Values::PRETTY_GOOD)
-    foreign = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film: unrated.film)
+    foreign = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film: not_rated.film)
     foreign.submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
 
     get library_path(view: "watched")
     assert_select ".library-film", count: 2
     assert_select ".library-rating-filters a[href]", count: 5
-    assert_select ".library-rating-filters a:nth-last-child(2)", text: "Not Rated"
+    assert_select ".library-rating-filters a:nth-last-child(2)", text: "Not rated"
     assert_select ".library-clear-filters[disabled]:not([data-tooltip])"
     assert_select ".library-rating-filters [data-selected]", count: 0
-    get library_path(view: "watched", ratings: %w[brilliant pretty_good not_for_me garbage unrated])
+    get library_path(view: "watched", ratings: %w[brilliant pretty_good not_for_me garbage not_rated])
     assert_select ".library-film", count: 2
     assert_select ".library-rating-filters [data-selected]", count: 5
 
     get library_path(view: "watched", ratings: [ "brilliant" ])
     assert_select ".library-film", count: 0
-    get library_path(view: "watched", ratings: [ "brilliant", "unrated" ])
-    assert_select ".library-film h3", text: unrated.film.title
+    get library_path(view: "watched", ratings: [ "brilliant", "not_rated" ])
+    assert_select ".library-film h3", text: not_rated.film.title
     assert_select ".library-film", count: 1
-    get library_path(view: "watched", ratings: [ "pretty_good", "unrated" ])
+    get library_path(view: "watched", ratings: [ "pretty_good", "not_rated" ])
     assert_select ".library-film", count: 2
     assert_select ".library-film h3", text: revised.film.title
     assert_select '.library-rating-filters a[data-selected="true"]', count: 2
@@ -222,7 +222,7 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
     assert_select "h3", text: "<script>alert('film')</script> (2001)"
     assert_select "script", text: /alert\('film'\)/, count: 0
     assert_select "h3 .film-year", text: "(2001)", count: 1
-    assert_select ".library-film h3 a", count: 0
+    assert_select '.library-film h3 a[href^="https://www.themoviedb.org/search?query="][target=_blank]', count: 2
     assert_select 'nav[aria-label="Library pages"]'
     assert_equal "no-store", response.headers["Cache-Control"]
     assert_select 'meta[name="turbo-cache-control"][content="no-cache"]'
@@ -257,7 +257,7 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
       @user = user
       bind_user
       watched = entry(title: '<script>film</script> "title"')
-      unrated = entry
+      not_rated = entry
       candidate = Ratings::RatingFilm.create!(user:, film: watched.film, suppressed: true, dismissed: true)
       original = candidate.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: "Original")
       current = Ratings::RatingRecording::ReviseRating.call(user_id: user.id, rating_film_id: candidate.id,
@@ -268,12 +268,12 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
         assert_response :success
         assert_select "form[action=?] button[aria-label=?]", edit_rating_path, "Edit your rating for #{watched.film.title}", count: 1
         assert_select 'form[action=?] button[data-tooltip="Pretty Good · Edit rating"][aria-description="Has rating notes"]', edit_rating_path
-        assert_select 'form[action=?] button[data-tooltip="Not Rated · Add rating"][aria-description="No rating notes"]', new_rating_path
+        assert_select 'form[action=?] button[data-tooltip="Not rated · Add rating"][aria-description="No rating notes"]', new_rating_path
         assert_select "script", text: "film", count: 0
         assert_equal "no-store", response.headers["Cache-Control"]
         assert_no_match(/translation missing/i, response.body)
         assert_select 'form[action=?] input[name="film_id"][value=?]', new_rating_path, watched.film_id.to_s, count: 0
-        assert_select 'form[action=?] input[name="film_id"][value=?]', new_rating_path, unrated.film_id.to_s
+        assert_select 'form[action=?] input[name="film_id"][value=?]', new_rating_path, not_rated.film_id.to_s
       end
       get edit_link
       assert_response :success

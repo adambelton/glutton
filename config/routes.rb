@@ -17,6 +17,11 @@ Rails.application.routes.draw do
 
   resource :session, only: [ :new, :create, :destroy ]
 
+  get "home", to: "dashboard#show", as: :home
+  resource :glutton_profile, path: "glutton-profile", only: :show do
+    post :refresh
+  end
+
   resource :rating, only: [ :new, :create, :edit, :update ], controller: :ratings do
     post :dismiss
     get :choose_films
@@ -27,8 +32,6 @@ Rails.application.routes.draw do
   get "account", to: redirect("/account/settings", status: 302), as: :account
   get "account/settings", to: "account_settings#show", as: :account_settings
   patch "account/rating-vocabulary", to: "account_settings#change_rating_vocabulary", as: :account_rating_vocabulary
-  get "account/taste-profile", to: "account#show", as: :account_taste_profile
-  post "account/refresh_taste_profile", to: "account#refresh_taste_profile", as: :refresh_taste_profile_account
   post "account/email", to: "account_settings#request_email", as: :account_email
   get "account/email/confirm", to: "account_settings#show_email_confirmation", as: :confirm_account_email
   post "account/email/confirm", to: "account_settings#confirm_email"

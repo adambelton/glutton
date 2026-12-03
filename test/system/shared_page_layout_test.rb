@@ -6,7 +6,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
       visit path
       set_viewport(651, 844)
       assert_equal "72px", find(".ui-content").style("padding-block-end").fetch("padding-block-end"), path
-      assert_equal "none", find(".ui-footer").evaluate_script("getComputedStyle(this, '::before').maskImage"), path
+      assert_no_selector ".ui-footer-mark"
       within "header.ui-header" do
         assert_link I18n.t("ui.log_in"), href: new_session_path
         assert_link I18n.t("ui.register"), href: new_registration_path
@@ -21,6 +21,8 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
         assert_no_button I18n.t("identity.entry.try_it_out")
       end
     end
+    within("footer.ui-footer") { click_link I18n.t("ui.wordmark"), href: root_path }
+    assert_current_path root_path
   ensure
     reset_viewport
   end
@@ -73,13 +75,11 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     assert_no_selector ".community-notification-bell"
     assert_no_link href: "/community/code-of-conduct"
 
-    find("select.ui-primary-navigation").select(I18n.t("account.title"))
+    find("header .ui-header-account").click
     assert_current_path account_settings_path
-    within ".account-tabs" do
-      assert_no_link href: "/account/community"
-      click_link I18n.t("account.profile")
-    end
-    assert_current_path account_taste_profile_path
+    assert_no_link href: "/account/community"
+    find("select.ui-primary-navigation").select(I18n.t("account.profile"))
+    assert_current_path glutton_profile_path
   ensure
     RetainedCommunityRoutes.enabled = original
     reset_viewport
@@ -119,15 +119,18 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     assert_in_delta 48, card_gap(new_community_post_path), 1
     headed_gap = card_gap(library_path)
     assert_operator headed_gap, :>, 48
-    [ community_path, account_settings_path, new_rating_path ].each do |path|
+    assert_in_delta headed_gap, card_gap(community_path), 1
+    [ account_settings_path, new_rating_path ].each do |path|
       assert_in_delta headed_gap, card_gap(path), 1, path
+      assert_selector "main > h1"
       assert_equal "1px", main_card.style("border-top-width").fetch("border-top-width"), path
     end
 
     set_viewport(768, 1000)
-    [ library_path, community_path, account_settings_path ].each do |path|
+    [ library_path, community_path ].each do |path|
       assert_in_delta headed_gap, card_gap(path), 1, path
     end
+    assert_in_delta headed_gap, card_gap(account_settings_path), 1
     assert_in_delta 48, card_gap(community_code_of_conduct_path), 1
 
     set_viewport(390, 844)
@@ -153,27 +156,24 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     reset_viewport
   end
 
-  test "Account tabs share the rating card tab styles and follow the current page" do
+  test "the header separates Account Settings and Glutton Profile on desktop and mobile" do
     visit new_session_path
     sign_in_member
-    film = Registry::Film.create!(title: "Tab styling film")
-    visit new_rating_path(film_id: film.id)
-    properties = %w[color background-color border-top-color border-bottom-color border-top-left-radius font-weight min-height padding-top]
-    rating_style = find('.rating-tabs button[aria-selected="true"]').style(*properties)
-
-    visit account_settings_path
-    selected_tab = find('.account-tabs a[aria-current="page"]', text: I18n.t("identity.settings.title"))
-    assert_equal rating_style, selected_tab.style(*properties)
-    within(".account-tabs") { click_link I18n.t("account.profile") }
-    assert_current_path account_taste_profile_path
-    assert_selector '.account-tabs a[aria-current="page"]', text: I18n.t("account.profile"), count: 1
+    within(".ui-nav") { click_link I18n.t("account.profile") }
+    assert_current_path glutton_profile_path
+    assert_selector "main > h1", text: I18n.t("account.profile")
+    assert_no_selector ".ui-nav a[aria-current]"
+    assert_no_selector ".account-tabs"
+    assert_operator element_rectangle(find(".ui-header-account")).x, :>, element_rectangle(find(".theme-toggle")).x
 
     set_viewport(320, 900)
-    row = element_rectangle(find(".account-tabs"))
-    first, last = all(".account-tabs a", count: 2).map { |element| element_rectangle(element) }
-    assert_equal 1, [ first.y, last.y ].uniq.size
-    assert_in_delta first.width.fdiv(row.width), last.width.fdiv(row.width), 0.03
-    assert_in_delta element_rectangle(find(".account-page")).width, last.x + last.width - first.x, 1
+    assert_select I18n.t("ui.navigation"), selected: I18n.t("account.profile")
+    account_icon = find('header .ui-header-account[aria-label="Account"]')
+    assert_operator element_rectangle(account_icon).width, :>=, 44
+    account_icon.click
+    assert_current_path account_settings_path
+    assert_selector "main > h1.ui-heading-in-mobile-navigation", visible: :all
+    assert_no_selector ".account-tabs"
     assert_no_link href: account_community_path
   ensure
     reset_viewport
@@ -215,7 +215,11 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
 
   def assert_mobile_footer
     footer = find(".ui-footer")
-    mark = footer.evaluate_script("(style => [style.maskImage, style.backgroundColor])(getComputedStyle(this, '::before'))")
+    brand_link = footer.find(".ui-footer-mark")
+    header_wordmark = find("header a.wordmark", visible: :all)
+    assert_equal header_wordmark[:href], brand_link[:href]
+    assert_operator element_rectangle(brand_link).height, :>=, 44
+    mark = brand_link.evaluate_script("(style => [style.maskImage, style.backgroundColor])(getComputedStyle(this, '::before'))")
     assert_includes mark.first, "/glutton-mark.svg"
     assert_equal "rgb(114, 222, 208)", mark.last
     within footer do
@@ -245,7 +249,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: member.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     member
   end
 

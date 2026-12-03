@@ -2,8 +2,9 @@ module Community
   class FilmDebriefNotificationPreference < ApplicationRecord
     self.table_name = "community_film_debrief_notification_preferences"
 
-    UNRATED = "unrated".freeze
-    RATING_OPTIONS = [ "brilliant", "pretty_good", "not_for_me", "garbage", UNRATED ].freeze
+    alias_attribute :not_rated, :unrated
+
+    RATING_OPTIONS = [ *::Ratings::Rating::Values::ALL, ::Ratings::RatingFilm::NOT_RATED ].freeze
 
     belongs_to :user, class_name: "Identity::UserRegistered"
 
@@ -16,7 +17,7 @@ module Community
       end
 
       assign_attributes(RATING_OPTIONS.index_with { |value| values.include?(value) })
-      save! if RATING_OPTIONS.any? { |value| will_save_change_to_attribute?(value) }
+      save! if RATING_OPTIONS.any? { |value| will_save_change_to_attribute?(self.class.attribute_aliases.fetch(value, value)) }
     end
 
     def selected_ratings

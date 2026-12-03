@@ -9,7 +9,6 @@ module Views
 
       def view_template
         page(title: t("account.title"), class: "account-page", heading_outside_card: true) do
-          render ::Identity::AccountNavigation.new(section: :settings)
           errors(@validation_errors) if @open_dialog.nil?
           section(aria: { labelledby: "account-login-details" }) do
             h2(id: "account-login-details") { t("identity.settings.login_details") }

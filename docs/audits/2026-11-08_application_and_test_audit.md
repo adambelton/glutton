@@ -64,7 +64,7 @@ Browse chooses Rate/Edit using the selected collection and rated-ID list; detail
 
 Consolidate the behavioural decision and presentation where useful while retaining the efficient batch read. Shared Ratings reads are permitted; do not introduce an event-derived rated flag or a separate projection merely to avoid them.
 
-Verification: list/detail agree for unrated, rated and foreign-user rating evidence; the list retains bounded query growth. Avoid replacing one duplication with an N+1 query pattern.
+Verification: list/detail agree for films with no rating, films with a rating, and rating evidence from another user; the list retains bounded query growth. Avoid replacing one duplication with an N+1 query pattern.
 
 ### A5 Low Shared transport remains Registry owned
 

@@ -22,7 +22,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_post_path(curation)
     edit_post = I18n.t("community.curation_editing.edit_post")
     assert_selector ".community-post-tag + .community-post-tag", text: I18n.t("community.curation_protection.badge")
@@ -168,7 +168,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_path
     action_row = find(".ui-page-body.ui-card .community-board-actions")
     create_action = action_row.find_link(I18n.t("community.curations.create"), class: "bg-primary")
@@ -286,7 +286,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_post_path(curation)
     within "section[aria-labelledby=curation-nominated-films]" do
       find_link(I18n.t("community.curation_endorsements.edit_endorsements"), class: "bg-primary").click
@@ -435,7 +435,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_post_path(curation)
     delete_label = I18n.t("community.curation_deletion.delete_post")
     heading = find("h1", text: title)
@@ -533,7 +533,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: viewer.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_post_path(curation)
     within "#nomination-#{film.id}" do
       assert_selector ".community-nomination-rank", text: "1."
@@ -592,7 +592,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_path
     search = find_field(I18n.t("community.search.label"))
     assert_selector "main:not(.ui-card) > .ui-page-heading form.community-board-search"
@@ -710,7 +710,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: reader.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     path = community_post_path(curation)
     visit path
     assert_no_text "The landscape shapes the story."
@@ -914,7 +914,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     path = community_post_path(curation)
     visit path
     click_button I18n.t("community.curations.expand_all")
@@ -1026,7 +1026,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     path = community_post_path(curation)
     visit path
     edit = I18n.t("community.curation_endorsements.edit_endorsements")

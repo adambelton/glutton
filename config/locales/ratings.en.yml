@@ -1,5 +1,6 @@
 en:
   ratings:
+    not_rated: Not rated
     onboarding:
       heading: How would you like to start?
       intro: Choose films you’ve seen, or let Glutton pick a film for you to rate.

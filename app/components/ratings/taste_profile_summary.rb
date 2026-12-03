@@ -1,9 +1,10 @@
-module Account
-  class TasteProfile < Shared::Base
+module Ratings
+  class TasteProfileSummary < Shared::Base
     QUALITY_DISPLAY_LIMIT = 5
 
-    def initialize(profile:)
+    def initialize(profile:, heading: :h3)
       @profile = profile
+      @heading = heading
     end
 
     def view_template
@@ -23,7 +24,7 @@ module Account
 
     def quality_list(kind, qualities)
       section(aria: { labelledby: "#{kind}-qualities-heading" }) do
-        h3(id: "#{kind}-qualities-heading") { t("account.quality_rankings.#{kind}", count: QUALITY_DISPLAY_LIMIT) }
+        tag(@heading, id: "#{kind}-qualities-heading") { t("account.quality_rankings.#{kind}", count: QUALITY_DISPLAY_LIMIT) }
         if qualities.empty?
           p { t("account.quality_rankings.#{kind}_empty") }
         else
@@ -36,7 +37,7 @@ module Account
 
     def profile_content
       section(aria: { labelledby: "profile-summary-heading" }) do
-        h3(id: "profile-summary-heading") { t("account.summary") }
+        tag(@heading, id: "profile-summary-heading") { t("account.summary") }
         if @profile[:profile].present?
           div(class: "profile-narrative") { @profile.fetch(:profile) }
         else

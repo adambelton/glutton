@@ -1,7 +1,12 @@
 module Shared
   class Footer < Base
+    def initialize(wordmark_path:)
+      @wordmark_path = wordmark_path
+    end
+
     def view_template
       footer(class: "ui-footer") do
+        a(href: @wordmark_path, class: "ui-footer-mark", aria: { label: t("ui.wordmark") })
         nav(class: "ui-width", aria: { label: t("ui.footer.navigation") }) do
           a(href: about_path) { t("identity.about.title") }
           a(href: about_path(anchor: "contact")) { t("identity.about.contact.title") }

@@ -239,6 +239,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     evaluation = assess(rating, client)
 
     assert_equal({ @quality.id => 5, @other_quality.id => 0 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal({ "direct_notes" => 1, "glutton_profile" => 1, "ratings_only" => 0 },
+      Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
   end
 
   test "execution praise provides an inferred uplift and a direct exclusion overrides profile evidence" do
@@ -257,6 +259,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
     assert_equal({ @quality.id => [ "implicitly_expressed", 3 ], @other_quality.id => [ "explicitly_expressed", 0 ] },
       evaluation.rating_qualities.pluck(:quality_id, :classification, :score).to_h { |id, classification, score| [ id, [ classification, score ] ] })
+    assert_equal({ "direct_notes" => 2, "glutton_profile" => 0, "ratings_only" => 0 },
+      Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
   end
 
   test "disliking a quality in a positive film records negative points and execution criticism records zero" do
@@ -280,6 +284,13 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_empty evaluation.input
     assert_empty evaluation.output.fetch("calls")
     assert_equal({ @quality.id => 2, @other_quality.id => 2 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal({ "direct_notes" => 0, "glutton_profile" => 0, "ratings_only" => 2 },
+      Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
+    other_user = Identity::UserGuest.create!
+    assert_equal 0, Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: other_user.id).values.sum
+
+    @rating_film.revise_rating!(previous_rating_id: evaluation.rating_id, value: "garbage")
+    assert_equal 0, Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id).values.sum
   end
 
   test "a film with no accepted qualities requires no evaluation or request" do

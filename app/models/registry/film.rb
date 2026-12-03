@@ -5,6 +5,7 @@ module Registry
     has_many :qualities, through: :film_qualities
 
     scope :without_qualities, -> { where.missing(:film_qualities) }
+    scope :excluding_ids, ->(ids) { where.not(id: ids) }
     scope :matching_title, ->(query) { where("films.title ILIKE ?", "%#{sanitize_sql_like(query)}%") }
 
     def tmdb_details

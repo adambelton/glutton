@@ -55,7 +55,7 @@ class RatingsOnboardingTest < ApplicationSystemTestCase
     assert_mobile_button_row(element_rectangle(picker.ancestor(".ui-content")), start, back)
 
     first_choice = find("input[type=checkbox][value='#{films.first.id}']")
-    first_choice.check
+    first_choice.ancestor(".rating-film-choice").find(".film-poster-title").click
     first_choice.evaluate_script("this.closest('.rating-film-option').scrollIntoView({ block: 'start' })")
     assert_selector ".rating-picker-actions[data-stuck]"
     assert_equal [ 0, 0, 320 ], picker.evaluate_script("(({ x, y, width }) => [x, y, width])(this.getBoundingClientRect())")
@@ -74,7 +74,7 @@ class RatingsOnboardingTest < ApplicationSystemTestCase
 
     actions = find(".rating-picker-actions")
     initial_border = actions.style("border-bottom-color")
-    assert_equal first.title, first(".rating-film-choice-title").text
+    assert_equal first.title, first(".rating-film-choice .film-poster-title").text
     assert_no_selector "input[value='#{last.id}']", visible: :all
     selected = [ first ] + middle.first(3)
     selected.each { |film| find("input[type=checkbox][value='#{film.id}']").check }

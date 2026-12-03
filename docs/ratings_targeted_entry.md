@@ -31,7 +31,7 @@ Controller/service boundary: RatingsController validates parameter shape/format 
 
 ## Editing an existing rating
 
-Use `edit_rating_path(film_id: film_id)` (`GET /rating/edit?film_id=<shared Film ID>`). RatingsController#edit reads the session owner's existing candidate and latest rating, even when held or dismissed, without admitting candidates or changing state. Missing/malformed/foreign candidates return 404; an owned unrated candidate returns 409. Identity failures retain 401/410 handling. Library can link here in its own future task; this task adds an edit link after first submission in Ratings.
+Use `edit_rating_path(film_id: film_id)` (`GET /rating/edit?film_id=<shared Film ID>`). RatingsController#edit reads the session owner's existing candidate and latest rating, even when held or dismissed, without admitting candidates or changing state. Missing/malformed/foreign candidates return 404; an owned candidate without a rating returns 409. Identity failures retain 401/410 handling. Library can link here in its own future task; this task adds an edit link after first submission in Ratings.
 
 The shared form submits `PATCH /rating` with `rating_film_id`, `previous_rating_id`, `value`, `notes` and CSRF token. IDs are parsed as positive integers at the HTTP boundary. The previous ID identifies the rating displayed to the viewer. `Ratings::RatingRecording::ReviseRating` locks/reloads the active owner and owned candidate and delegates full replacement to the model. Success preserves historical evidence, saves the new notes, publishes no event, and redirects with 303 to the same film's edit page. Clearing the field saves a revision without notes.
 

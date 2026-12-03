@@ -9,8 +9,8 @@ module Registry
         END DESC NULLS LAST
       SQL
 
-      def self.call(excluding_ids:, limit:, offset: 0)
-        Film.where.not(id: excluding_ids).order(VOTE_COUNT, :id).offset(offset).limit(limit).pluck(:id)
+      def self.call(excluding_ids:, limit:, offset: 0, films: Film.all)
+        films.excluding_ids(excluding_ids).reorder(VOTE_COUNT, :id).offset(offset).limit(limit).pluck(:id)
       end
     end
   end

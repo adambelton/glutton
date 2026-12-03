@@ -26,6 +26,8 @@ class RegistrationFlowTest < ActionDispatch::IntegrationTest
       root "landing#show"
       get "admin", to: "admin#show", as: :admin
       get "account/settings", to: "account_settings#show", as: :account_settings
+      resource :glutton_profile, path: "glutton-profile", only: :show
+      get "home", to: "dashboard#show", as: :home
       resource :library, only: :show, controller: :library
       get "library/search", to: "library/tmdb_film_search#index", as: :library_tmdb_film_search
       resource :recommendation, only: :show, controller: :recommendations
@@ -224,7 +226,7 @@ class RegistrationFlowTest < ActionDispatch::IntegrationTest
     %w[expires= httponly samesite=lax].each { |value| assert_includes header, value }
     follow_redirect!
     assert_select '[role="status"]', text: I18n.t("identity.registration.completed")
-    assert_select "aside", count: 0
+    assert_select ".ui-reminder", count: 0
   end
 
   test "cleaned guest cookies and pending links cannot restore identities" do

@@ -4,7 +4,7 @@ class LandingController < ApplicationController
   def show
     session.delete(:entry_destination)
     if current_user.present?
-      redirect_to current_user.default_entry_path
+      redirect_to default_entry_path
       return
     end
 

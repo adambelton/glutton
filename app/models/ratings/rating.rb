@@ -21,6 +21,9 @@ module Ratings
     has_many :rating_quality_evals
 
     scope :current, -> { where(id: Rating.group(:rating_film_id).select("MAX(id)")) }
+    scope :current_for_user, ->(user_id) { current.joins(:rating_film).where(rating_films: { user_id: }) }
+    scope :film_values, -> { joins(:rating_film).select("rating_films.film_id", "ratings.value") }
+    scope :with_notes, -> { where.not(notes: [ nil, "" ]) }
 
     validates :notes, length: { maximum: MAX_NOTES_LENGTH }, allow_nil: true
     validate :recognized_value

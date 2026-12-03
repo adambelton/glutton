@@ -9,6 +9,10 @@ module Ratings
         new(user_id:).inspect_saved
       end
 
+      def self.preview(user_id:)
+        new(user_id:).preview
+      end
+
       def initialize(user_id:)
         @user_id = user_id
       end
@@ -23,6 +27,10 @@ module Ratings
 
         revision = current_revision
         profile_summary(revision).merge(revision:, claims: saved_claims(revision))
+      end
+
+      def preview
+        profile_summary(current_revision)
       end
 
       private
@@ -74,7 +82,7 @@ module Ratings
       end
 
       def current_notes
-        Rating.current.joins(:rating_film).where(rating_films: { user_id: @user_id })
+        Rating.current_for_user(@user_id)
           .order(:id).pluck("rating_films.film_id", "ratings.notes").to_h.compact
       end
 

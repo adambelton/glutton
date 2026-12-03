@@ -1,7 +1,7 @@
 require "test_helper"
 require_relative "../../../support/assessed_recommendation_films"
 
-class Recommendations::NextRecommendationTest < ActiveSupport::TestCase
+class Recommendations::ReplenishRecommendationQueueTest < ActiveSupport::TestCase
   include AssessedRecommendationFilms
 
   test "records from suppression alone do not skip ranking and the exclusion applies to admission" do
@@ -12,13 +12,13 @@ class Recommendations::NextRecommendationTest < ActiveSupport::TestCase
     suppression_only.suppress!
 
     assert_no_difference "Recommendations::RecommendationFilm.count" do
-      result = Recommendations::CandidateSelection::NextRecommendation.call(user_id: user.id)
+      result = Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: user.id)
       assert_not result.unlocked?
       assert_nil result.recommendation_film
     end
 
     unlock_recommendations_for(user:)
-    result = Recommendations::CandidateSelection::NextRecommendation.call(user_id: user.id)
+    result = Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: user.id)
     assert_equal first.id, result.recommendation_film.film_id
     assert_predicate result.recommendation_film.recommended_at, :present?
     assert_nil suppression_only.reload.recommended_at
@@ -27,7 +27,7 @@ class Recommendations::NextRecommendationTest < ActiveSupport::TestCase
     assert_not Recommendations::RecommendationFilm.exists?(suppression_only.id)
 
     assert_difference "Recommendations::RecommendationFilm.count", 1 do
-      result = Recommendations::CandidateSelection::NextRecommendation.call(user_id: user.id, excluding_film_id: first.id)
+      result = Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: user.id, excluding_film_id: first.id)
       assert_equal second.id, result.recommendation_film.film_id
       assert_predicate result.recommendation_film.recommended_at, :present?
     end
@@ -48,7 +48,7 @@ class Recommendations::NextRecommendationTest < ActiveSupport::TestCase
       rating
     end
 
-    result = Recommendations::CandidateSelection::NextRecommendation.call(user_id: user.id)
+    result = Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: user.id)
     assert_equal candidate, result.recommendation_film.film
     assert_equal 65, result.match_percentage
 
@@ -56,9 +56,15 @@ class Recommendations::NextRecommendationTest < ActiveSupport::TestCase
       revised = rating.rating_film.revise_rating!(previous_rating_id: rating.id, value: "garbage")
       Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: revised.id)
       expected_match = [ 63, 59, 55, 50, 45 ].fetch(index)
-      queued = Recommendations::CandidateSelection::NextRecommendation.call(user_id: user.id)
+      queued = Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: user.id)
       assert_equal result.recommendation_film, queued.recommendation_film
       assert_equal expected_match, queued.match_percentage
+
+      assert_no_difference "Recommendations::RecommendationFilm.count" do
+        preview = Recommendations::CandidateSelection::FindRecommendationCandidates.preview(user:, limit: 1)
+        assert_equal candidate, preview.matches.sole.film
+        assert_equal queued.match_percentage, preview.matches.sole.match_percentage
+      end
     end
   end
 end

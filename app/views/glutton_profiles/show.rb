@@ -1,5 +1,5 @@
 module Views
-  module Account
+  module GluttonProfiles
     class Show < Base
       def initialize(profile:, can_refresh_taste_profile:)
         @profile = profile
@@ -7,16 +7,13 @@ module Views
       end
 
       def view_template
-        page(title: t("account.title"), class: "account-page", heading_outside_card: true) do
-          render ::Identity::AccountNavigation.new(section: :profile)
-          section(aria: { labelledby: "taste-profile-heading" }) do
-            h2(id: "taste-profile-heading") { t("account.profile") }
-            render ::Account::TasteProfile.new(profile: @profile)
-          end
+        page(title: t("account.profile"), class: "account-page", heading_outside_card: true) do
+          render ::Ratings::TasteProfileSummary.new(profile: @profile, heading: :h2)
+          p(class: "muted") { t("account.preference_evidence_explanation") }
           section(aria: { labelledby: "pending-evidence-heading" }) do
             h2(id: "pending-evidence-heading") { t("account.pending") }
             pending_evidence
-            render Shared::ActionForm.new(url: refresh_taste_profile_account_path) do
+            render Shared::ActionForm.new(url: refresh_glutton_profile_path) do
               render Shared::GhostButton.new(type: :submit, class: "ui-action-button") { t("account.refresh") }
             end
           end if @can_refresh_taste_profile

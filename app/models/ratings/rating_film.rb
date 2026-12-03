@@ -1,5 +1,7 @@
 module Ratings
   class RatingFilm < ApplicationRecord
+    NOT_RATED = "not_rated".freeze
+
     belongs_to :user, class_name: "Identity::User"
     belongs_to :film, class_name: "Registry::Film"
     has_many :ratings
@@ -10,8 +12,12 @@ module Ratings
 
     scope :dismissed, -> { where(dismissed: true) }
     scope :rated, -> { where(id: Rating.select(:rating_film_id)) }
-    scope :unrated, -> { where.not(id: Rating.select(:rating_film_id)) }
-    scope :pending, -> { unrated.where(dismissed: false, suppressed: false) }
+    scope :not_rated, -> { where.not(id: Rating.select(:rating_film_id)) }
+    scope :pending, -> { not_rated.where(dismissed: false, suppressed: false) }
+
+    def self.rated_at_least?(user:, minimum:)
+      rated.where(user:).offset(minimum - 1).exists?
+    end
 
     def can_submit_rating?
       !ratings.exists?

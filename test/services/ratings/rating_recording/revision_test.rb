@@ -45,8 +45,8 @@ class Ratings::RevisionTest < ActiveSupport::TestCase
     assert @rating_film.suppressed?
     assert_equal created_at, @rating_film.created_at
     assert_equal [ @rating_film.id ], Ratings::RatingFilm.where(user: @user).rated.pluck(:id)
-    assert_empty Ratings::RatingFilm.where(user: @user).unrated
-    assert_empty Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id)
+    assert_empty Ratings::RatingFilm.where(user: @user).not_rated
+    assert_empty Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id)
     assert_raises(Ratings::Errors::AlreadyRated) { @rating_film.submit_rating!(value: Ratings::Rating::Values::GARBAGE) }
   end
 
@@ -58,9 +58,9 @@ class Ratings::RevisionTest < ActiveSupport::TestCase
     assert_equal "Original evidence", @original.reload.notes
   end
 
-  test "missing foreign removed and unrated candidates cannot be revised" do
+  test "missing foreign removed and not rated candidates cannot be revised" do
     other = Identity::UserGuest.create!
-    unrated = Ratings::RatingFilm.create!(user: @user, film: Registry::Film.create!(title: "Unrated"))
+    not_rated = Ratings::RatingFilm.create!(user: @user, film: Registry::Film.create!(title: "Not rated"))
     removed = Ratings::RatingFilm.create!(user: @user, film: Registry::Film.create!(title: "Removed"))
     removed.destroy!
     assert_no_difference [ "Ratings::Rating.count", "DomainEvents::DomainEvent.count", "Ratings::RatingFilm.count" ] do
@@ -68,7 +68,7 @@ class Ratings::RevisionTest < ActiveSupport::TestCase
         assert_raises(Ratings::Errors::FilmUnavailable) { revise(rating_film_id: id) }
       end
       assert_raises(Ratings::Errors::FilmUnavailable) { revise(user_id: other.id) }
-      assert_raises(Ratings::Errors::RevisionUnavailable) { revise(rating_film_id: unrated.id) }
+      assert_raises(Ratings::Errors::RevisionUnavailable) { revise(rating_film_id: not_rated.id) }
     end
     assert_equal @original.id, @rating_film.reload.current_rating.id
   end

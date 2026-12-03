@@ -335,7 +335,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
         assert_selector ".library-film", count: 3
         click_button I18n.t("library.browser.clear_rating_filters")
         assert_selector ".library-film", count: 8
-        click_button I18n.t("library.browser.unrated")
+        click_button I18n.t("ratings.not_rated")
         assert_selector ".library-film", count: 1
         assert_selector ".library-film h3", text: "Sinners"
         click_button I18n.t("library.browser.views.watchlist")
@@ -453,10 +453,10 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       assert_selector ".marketing-faq details[open]", count: 6
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth"), "Overflow at #{width}px"
       footer = find(".ui-footer")
-      mark = footer.evaluate_script("getComputedStyle(this, '::before').maskImage")
       if mobile
-        assert_includes mark, "/glutton-mark.svg"
-        assert_equal "rgb(114, 222, 208)", footer.evaluate_script("getComputedStyle(this, '::before').backgroundColor")
+        mark = footer.find(".ui-footer-mark")
+        assert_includes mark.evaluate_script("getComputedStyle(this, '::before').maskImage"), "/glutton-mark.svg"
+        assert_equal "rgb(114, 222, 208)", mark.evaluate_script("getComputedStyle(this, '::before').backgroundColor")
         links = footer.all("nav a", count: 4).map { |link| element_rectangle(link) }
         assert_equal 4, links.map(&:y).uniq.size
         links.each do |link|
@@ -469,7 +469,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
           end
         end
       else
-        assert_equal "none", mark
+        assert_no_selector ".ui-footer-mark"
       end
       all(".marketing-preview .demo-browser", count: 4).each do |card|
         style = card.style("padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width", "background-color")
@@ -501,7 +501,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
     end
     click_button I18n.t("ui.dark_mode")
     assert_selector 'html[data-theme="light"]'
-    assert_equal "rgb(8, 107, 99)", find(".ui-footer").evaluate_script("getComputedStyle(this, '::before').backgroundColor")
+    assert_equal "rgb(8, 107, 99)", find(".ui-footer-mark").evaluate_script("getComputedStyle(this, '::before').backgroundColor")
   ensure
     reset_viewport
   end

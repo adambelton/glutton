@@ -6,33 +6,35 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
   include TasteProfileOpenaiStub
   include ActiveJob::TestHelper
 
-  test "only registered viewers can read the account and only superusers can queue a refresh" do
-    get account_taste_profile_path
+  test "only registered viewers can read Glutton Profile and only superusers can queue a refresh" do
+    get glutton_profile_path
     assert_redirected_to new_session_path
 
     sign_in(Identity::UserGuest.create!)
-    get account_taste_profile_path
+    get glutton_profile_path
     assert_response :forbidden
 
     sign_in(registered_user)
     get new_rating_path
-    assert_select "header a[href=?]", account_settings_path, count: 1
-    assert_select "header select option[value=?]", account_settings_path, text: I18n.t("account.title")
+    assert_select "header .ui-header-account[href=?][aria-label=?]", account_settings_path, I18n.t("account.title"), count: 1
+    assert_select "header nav a[href=?] + a[href=?]", new_rating_path, glutton_profile_path, text: I18n.t("account.profile")
+    assert_select "header select option[value=?] + option[value=?]", new_rating_path, glutton_profile_path, text: I18n.t("account.profile")
+    assert_select "header select option[value=?]", account_settings_path, count: 0
     get account_path
     assert_redirected_to account_settings_path
-    get account_taste_profile_path
+    get glutton_profile_path
     assert_response :success
     assert_select "#pending-evidence-heading", count: 0
-    assert_select "form[action=?]", refresh_taste_profile_account_path, count: 0
+    assert_select "form[action=?]", refresh_glutton_profile_path, count: 0
     assert_select "p", I18n.t("account.quality_rankings.top_empty")
     assert_select "p", I18n.t("account.quality_rankings.bottom_empty")
     assert_no_enqueued_jobs(only: Ratings::RefreshTasteProfilesJob) do
-      post refresh_taste_profile_account_path
+      post refresh_glutton_profile_path
       assert_response :forbidden
     end
   end
 
-  test "the account shows the narrative without claims and only the signed-in user's pending evidence" do
+  test "Glutton Profile shows the narrative without claims and only the signed-in user's pending evidence" do
     user = registered_user(superuser: true)
     rating = submit(user, "Old <script>expression</script>", release_date: Date.new(2024, 6, 12))
     revision = publish(user)
@@ -42,12 +44,14 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     publish(other)
     sign_in(user)
 
-    get account_taste_profile_path, params: { user_id: other.id }
+    get glutton_profile_path, params: { user_id: other.id }
     assert_response :success
     assert_equal "no-store", response.headers["Cache-Control"]
-    assert_select "header nav a[href=?] + a[href=?]", account_settings_path, admin_path
+    assert_select "header nav a[href=?]", glutton_profile_path
+    assert_select "header nav a[href=?]", admin_path
     assert_select "header form[action=?]", session_path, count: 0
-    assert_select ".account-tabs a[aria-current=page]", I18n.t("account.profile")
+    assert_select "main h1", text: I18n.t("account.profile")
+    assert_select ".account-tabs", count: 0
     assert_select ".profile-narrative", revision.profile
     assert_select ".profile-narrative a, .profile-annotation, .profile-evidence-list", count: 0
     assert_select "section[aria-labelledby=pending-evidence-heading] h3 .film-year", "(2024)"
@@ -56,11 +60,11 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     refute_includes response.body, "Private foreign expression"
     assert_equal revision.id, Ratings::TasteProfile.find_by!(user:).current_revision.id
 
-    token = Nokogiri::HTML(response.body).at_css('form[action="' + refresh_taste_profile_account_path + '"] input[name="authenticity_token"]')&.[]("value")
+    token = Nokogiri::HTML(response.body).at_css('form[action="' + refresh_glutton_profile_path + '"] input[name="authenticity_token"]')&.[]("value")
     assert_enqueued_with(job: Ratings::RefreshTasteProfilesJob, args: [ user.id ]) do
-      post refresh_taste_profile_account_path, params: { authenticity_token: token, user_id: other.id }
+      post refresh_glutton_profile_path, params: { authenticity_token: token, user_id: other.id }
     end
-    assert_redirected_to account_taste_profile_path
+    assert_redirected_to glutton_profile_path
   end
 
   test "the narrative stays readable across rating revisions without exposing evidence" do
@@ -71,19 +75,20 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     identical = candidate.revise_rating!(previous_rating_id: rating.id, value: "pretty_good", notes: rating.notes)
     sign_in(user)
 
-    get account_taste_profile_path
+    get glutton_profile_path
     assert_select ".profile-narrative", assessed.profile
+    assert_select ".profile-quality-rankings + p.muted", text: I18n.t("account.preference_evidence_explanation")
     assert_select ".profile-narrative a, .profile-annotation, .profile-evidence-list", count: 0
     assert_equal [ rating.id ], assessed.reload.annotations.sole.fetch("citations").pluck("rating_id")
     assert_equal [ rating.id ], assessed.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
 
     candidate.revise_rating!(previous_rating_id: identical.id, value: "pretty_good", notes: "The quiet ending felt eerie.")
-    get account_taste_profile_path
+    get glutton_profile_path
     assert_select ".profile-narrative", assessed.profile
     assert_select ".profile-narrative a, .profile-annotation, .profile-evidence-list", count: 0
 
     refreshed = publish(user)
-    get account_taste_profile_path
+    get glutton_profile_path
     assert_select ".profile-narrative", refreshed.profile
     assert_select ".profile-narrative a, .profile-annotation, .profile-evidence-list", count: 0
   end
@@ -93,9 +98,10 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     submit(user, "My first expression")
     sign_in(user)
 
-    get account_taste_profile_path
+    get glutton_profile_path
     assert_response :success
     assert_select "p", I18n.t("account.empty")
+    assert_select '[aria-labelledby="pending-evidence-heading"] p', text: "Added journal entries"
     assert_select "li", "My first expression"
   end
 
@@ -117,10 +123,10 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     assess(registered_user, "brilliant", stale)
     sign_in(user)
 
-    get account_taste_profile_path
+    get glutton_profile_path
     assert_response :success
     assert_select 'section[aria-labelledby="profile-summary-heading"]' do
-      assert_select "h3", text: I18n.t("account.summary")
+      assert_select "h2", text: I18n.t("account.summary")
       assert_select "p", text: I18n.t("account.empty")
     end
     assert_select ".profile-quality-rankings ol", count: 0
