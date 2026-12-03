@@ -1,6 +1,6 @@
 require "test_helper"
 
-class Recommendations::NextCandidateTest < ActiveSupport::TestCase
+class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCase
   setup do
     @user = Identity::UserGuest.create!
     category = quality_categories(:tone)
@@ -9,7 +9,7 @@ class Recommendations::NextCandidateTest < ActiveSupport::TestCase
   end
 
   def next_candidate(**options)
-    Recommendations::CandidateSelection::NextCandidate.call(user: @user, **options)
+    Recommendations::CandidateSelection::FindRecommendationCandidates.call(user: @user, **options)
   end
 
   def film(title, *qualities)
@@ -104,6 +104,29 @@ class Recommendations::NextCandidateTest < ActiveSupport::TestCase
     assert_equal 4, result.assessed_film_count
     assert_nil result.candidate
     assert_not result.unlocked?
+  end
+
+  test "the preview fills pending recommendations in queue order before ranking new candidates" do
+    queued = film("Queued")
+    earlier_queued = film("Earlier in the queue", @negative)
+    Recommendations::RecommendationFilm.create!(user: @user, film: queued, recommended_at: Time.current)
+    Recommendations::RecommendationFilm.create!(user: @user, film: earlier_queued, recommended_at: 1.day.ago)
+    unadmitted = film("Unadmitted", @positive)
+    excluded = film("Unavailable", @positive)
+    Recommendations::RecommendationFilm.new(user: @user, film: excluded).suppress!
+    neutral = film("Neutral")
+
+    assert_equal [ earlier_queued, queued ], Recommendations::CandidateSelection::FindRecommendationCandidates.preview(user: @user, limit: 3).matches.map(&:film)
+    5.times { assess(quality: @positive, value: "brilliant") }
+    assert_no_difference "Recommendations::RecommendationFilm.count" do
+      preview = Recommendations::CandidateSelection::FindRecommendationCandidates.preview(user: @user, limit: 2)
+      assert_equal [ earlier_queued, queued ], preview.matches.map(&:film)
+      current = Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: @user.id)
+      assert_equal current.recommendation_film.film, preview.matches.first.film
+      assert_equal next_candidate.film, unadmitted
+      assert_equal [ earlier_queued, queued, unadmitted, neutral ],
+        Recommendations::CandidateSelection::FindRecommendationCandidates.preview(user: @user, limit: 4).matches.map(&:film)
+    end
   end
 
   test "a recorded but unapplied newer evaluation cannot hide applied evidence" do

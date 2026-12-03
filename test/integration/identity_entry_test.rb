@@ -188,7 +188,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_includes collections.last, "The Thing (1982)"
     assert_includes collections.last, "The Thing (2011)"
     watched = document.at_css('.library-preview-panel[data-view="watched"]')
-    assert_equal %w[brilliant garbage not_for_me pretty_good unrated], watched.css("[data-sample-rating]").map { |node| node["data-sample-rating"] }.uniq.sort
+    assert_equal %w[brilliant garbage not_for_me not_rated pretty_good], watched.css("[data-sample-rating]").map { |node| node["data-sample-rating"] }.uniq.sort
     assert_empty collections.first & collections.last
     %w[watchlist watched].each do |view|
       assert_select ".library-preview-panel[data-view=?] .library-preview-search[disabled] input[placeholder=?]",
@@ -313,7 +313,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     get root_path
     assert_redirected_to new_rating_path
     follow_redirect!
-    assert_select "header a.wordmark[href=?]", new_rating_path
+    assert_select "header a.wordmark[href=?]", home_path
     assert_select ".guest-banner a[href=?]", new_registration_path
     assert_select "header select.ui-primary-navigation", count: 1
     assert_select "header a[href=?]", new_session_path
@@ -331,17 +331,17 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "registered login honors explicit destination but otherwise defaults to Library" do
+  test "registered login honors an explicit destination and the root uses the rated-film default" do
     user = registered_user
-    get new_rating_path
+    get home_path
     assert_redirected_to new_session_path
     follow_redirect!
     login(user)
-    assert_redirected_to new_rating_path
+    assert_redirected_to home_path
     get root_path
-    assert_redirected_to library_path
+    assert_redirected_to new_rating_path
     follow_redirect!
-    assert_select "header a.wordmark[href=?]", new_rating_path
+    assert_select "header a.wordmark[href=?]", home_path
     assert_select ".guest-banner", count: 0
     assert_select "header select.ui-primary-navigation", count: 1
     assert_select "header a[href=?]", new_session_path, count: 0
@@ -373,7 +373,47 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     get root_path
     get new_session_path
     login(registered_user)
-    assert_redirected_to library_path
+    assert_redirected_to new_rating_path
+  end
+
+  test "registered sign-in defaults to Home from the fifth distinct saved rating" do
+    user = registered_user
+    rated_films = Array.new(4) do |index|
+      film = Registry::Film.create!(title: "Rated film #{index + 1}")
+      Ratings::RatingFilm.create!(user:, film:).submit_rating!(value: "pretty_good")
+    end
+    rated_films.first.rating_film.revise_rating!(previous_rating_id: rated_films.first.id, value: "brilliant")
+    fifth = Ratings::RatingFilm.create!(user:, film: @film)
+
+    get new_session_path
+    login(user)
+    assert_redirected_to new_rating_path
+
+    fifth.submit_rating!(value: "pretty_good")
+    get new_session_path
+    delete session_path, params: { authenticity_token: csrf }
+    get new_session_path
+    login(user)
+    assert_redirected_to home_path
+    get root_path
+    assert_redirected_to home_path
+  end
+
+  test "a guest with five rated films defaults to Home" do
+    get new_session_path
+    enter_guest
+    assert_redirected_to new_rating_path
+    guest = Identity::UserGuest.sole
+    5.times do |index|
+      film = Registry::Film.create!(title: "Guest rated film #{index + 1}")
+      Ratings::RatingFilm.create!(user: guest, film:).submit_rating!(value: "pretty_good")
+    end
+
+    get root_path
+    assert_redirected_to home_path
+    get new_session_path
+    enter_guest
+    assert_redirected_to home_path
   end
 
   test "expired continuation defaults and guest creation requires CSRF" do

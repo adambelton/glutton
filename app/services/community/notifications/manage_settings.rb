@@ -64,7 +64,7 @@ module Community
         debrief_preference(viewer:).follows_rating? do
           rating = Ratings::Rating.current.joins(:rating_film)
             .find_by(rating_films: { user_id: viewer.id, film_id: debrief.film_id })
-          rating&.value || FilmDebriefNotificationPreference::UNRATED
+          rating&.value || ::Ratings::RatingFilm::NOT_RATED
         end
       end
 

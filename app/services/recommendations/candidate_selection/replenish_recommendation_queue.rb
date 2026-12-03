@@ -1,6 +1,6 @@
 module Recommendations
   module CandidateSelection
-    class NextRecommendation
+    class ReplenishRecommendationQueue
       Result = Data.define(:recommendation_film, :assessed_film_count, :minimum_assessed_films, :match_percentage) do
         def unlocked?
           recommendation_film.present? || assessed_film_count >= minimum_assessed_films
@@ -14,15 +14,15 @@ module Recommendations
 
           queue = RecommendationFilm.where(user:).eligible
           queue = queue.where.not(film_id: excluding_film_id) if excluding_film_id.present?
-          recommendation_film = queue.includes(:film).order(:recommended_at, :id).first
-          minimum = NextCandidate::MINIMUM_ASSESSED_FILMS
+          recommendation_film = queue.in_queue_order.includes(:film).first
+          minimum = Eligibility::MINIMUM_ASSESSED_FILMS
           if recommendation_film.present?
             scores = ::Ratings::RatingQuality.current_rating_qualities_for_user(user_id:).pluck(:rating_id, :quality_id, :score)
             match_percentage = CalculateRecommendationMatch.call(quality_ids: recommendation_film.film.quality_ids, rating_scores: scores)
             next Result.new(recommendation_film:, assessed_film_count: nil, minimum_assessed_films: minimum, match_percentage:)
           end
 
-          ranking = NextCandidate.call(user:, excluding_film_id:)
+          ranking = FindRecommendationCandidates.call(user:, excluding_film_id:)
           if ranking.film.present?
             recommendation_film = RecommendationFilm.create!(user:, film: ranking.film, recommended_at: Time.current)
           end

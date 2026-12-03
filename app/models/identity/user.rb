@@ -8,10 +8,6 @@ module Identity
       super
     end
 
-    def default_entry_path
-      raise NotImplementedError
-    end
-
     def session_duration
       nil
     end

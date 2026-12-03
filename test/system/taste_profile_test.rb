@@ -38,7 +38,9 @@ class TasteProfileTest < ApplicationSystemTestCase
     assert_no_selector ".ui-nav a", text: I18n.t("admin.title")
     navigation = find("select.ui-primary-navigation")
     assert_in_delta 0, navigation.evaluate_script("this.parentElement.clientWidth - this.getBoundingClientRect().width"), 1
-    assert_equal library_path, navigation.value
+    assert_equal new_rating_path, navigation.value
+    navigation.select(I18n.t("library.browser.title"))
+    assert_current_path library_path
     assert_field I18n.t("library.browser.search.watchlist")
     search = find(".ui-page-heading .search-bar")
     assert_in_delta 0, search.evaluate_script("this.closest('.ui-page-heading').clientWidth - this.getBoundingClientRect().width"), 1
@@ -56,8 +58,8 @@ class TasteProfileTest < ApplicationSystemTestCase
     assert_operator modes.y, :>=, search.y + search.height
     click_link I18n.t("admin.back_to_glutton")
     assert_current_path library_path
-    within(".ui-nav") { click_link I18n.t("account.title") }
-    within(".account-tabs") { click_link I18n.t("account.profile") }
+    within(".ui-nav") { click_link I18n.t("account.profile") }
+    assert_current_path glutton_profile_path
     within(".profile-narrative") do
       assert_text profile
       assert_no_selector "a"
@@ -91,8 +93,8 @@ class TasteProfileTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: user.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    within(".ui-nav") { click_link I18n.t("account.title") }
-    within(".account-tabs") { click_link I18n.t("account.profile") }
+    within(".ui-nav") { click_link I18n.t("account.profile") }
+    assert_current_path glutton_profile_path
 
     row = find(".profile-quality-item")
     gap = row.evaluate_script("(() => { const name = this.querySelector('.profile-quality-name'); const score = this.querySelector('.profile-quality-score'); const range = document.createRange(); range.selectNodeContents(name); return score.getBoundingClientRect().left - range.getBoundingClientRect().right; })()")

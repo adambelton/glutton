@@ -23,7 +23,7 @@ module Library
       tooltip = if value.present?
         t("library.browser.edit_rating", value: rating_vocabulary.label(value))
       else
-        t("library.browser.rate", value: t("library.browser.unrated"))
+        t("library.browser.rate", value: rating_vocabulary.label(::Ratings::RatingFilm::NOT_RATED))
       end
       description = t(notes ? "library.browser.notes_present" : "library.browser.notes_absent")
       render CardAction.new(url:, method: :get, params: { film_id: @library_film.film_id }, label:, tooltip:, film_title: title, readonly: @readonly,

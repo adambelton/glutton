@@ -141,11 +141,11 @@ class RatingRevisionBrowserTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "missing foreign and unrated candidates are unavailable without admission" do
+  test "missing foreign and not rated candidates are unavailable without admission" do
     get edit_rating_path(film_id: @film.id)
     token = csrf_token
     foreign = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film: Registry::Film.create!(title: "Private film"))
-    unrated = Ratings::RatingFilm.create!(user: @user, film: Registry::Film.create!(title: "Unrated"))
+    not_rated = Ratings::RatingFilm.create!(user: @user, film: Registry::Film.create!(title: "Not rated"))
     unpresented = Registry::Film.create!(title: "No candidate")
     assert_no_difference [ "Ratings::RatingFilm.count", "Ratings::Rating.count" ] do
       [ nil, "", [], { id: @film.id }, "#{@film.id}junk", foreign.film_id, unpresented.id, Registry::Film.maximum(:id) + 1 ].each do |film_id|
@@ -153,9 +153,9 @@ class RatingRevisionBrowserTest < ActionDispatch::IntegrationTest
         assert_response :not_found
         assert_not_includes response.body, "Private film"
       end
-      get edit_rating_path(film_id: unrated.film_id)
+      get edit_rating_path(film_id: not_rated.film_id)
       assert_response :conflict
-      revise(token:, rating_film_id: unrated.id)
+      revise(token:, rating_film_id: not_rated.id)
       assert_response :conflict
       [ foreign.id, Ratings::RatingFilm.maximum(:id) + 1, nil, [], "#{@candidate.id}junk" ].each do |rating_film_id|
         revise(token:, rating_film_id:)

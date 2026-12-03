@@ -2,8 +2,7 @@ module Library
   module CollectionManagement
     class BrowseFilmCollection
       PAGE_SIZE = 25
-      UNRATED = "unrated".freeze
-      RATING_FILTERS = [ *Ratings::Rating::Values::ALL, UNRATED ].freeze
+      RATING_FILTERS = [ *Ratings::Rating::Values::ALL, Ratings::RatingFilm::NOT_RATED ].freeze
 
       module Views
         WATCHLIST = "watchlist".freeze
@@ -30,9 +29,9 @@ module Library
         library_films = library_films.where(film_id: Registry::Film.matching_title(title_query).select(:id)) if title_query.present?
         if ratings.present?
           rating_films = Ratings::RatingFilm.where(user_id: user.id)
-          matching = rating_films.joins(:ratings).merge(Ratings::Rating.current.where(value: ratings - [ UNRATED ]))
+          matching = rating_films.joins(:ratings).merge(Ratings::Rating.current.where(value: ratings - [ Ratings::RatingFilm::NOT_RATED ]))
           filtered = library_films.where(film_id: matching.select(:film_id))
-          if ratings.include?(UNRATED)
+          if ratings.include?(Ratings::RatingFilm::NOT_RATED)
             filtered = filtered.or(library_films.where.not(film_id: rating_films.rated.select(:film_id)))
           end
           library_films = filtered

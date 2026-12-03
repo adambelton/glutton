@@ -36,7 +36,7 @@ class RatingsController < ApplicationController
     page_number = page.presence&.to_i || 1
     return render_picker if page_number == 1
 
-    catalogue = Ratings::CandidateSelection::BrowseInitialRatingFilms.call(page: page_number)
+    catalogue = Ratings::CandidateSelection::BrowseInitialRatingFilms.call(user: current_user, page: page_number)
     render ::Ratings::RatingFilmChoicesFrame.new(catalogue:)
   end
 
@@ -120,14 +120,14 @@ class RatingsController < ApplicationController
   end
 
   def render_picker(error: nil, status: :ok)
-    catalogue = Ratings::CandidateSelection::BrowseInitialRatingFilms.call(page: 1)
+    catalogue = Ratings::CandidateSelection::BrowseInitialRatingFilms.call(user: current_user, page: 1)
     render ::Views::Ratings::ChooseRatingFilms.new(catalogue:, error:), status:
   end
 
   def load_next_candidate
     excluding_film_id = flash[:ratings_excluded_film_id]
     flash.delete(:ratings_excluded_film_id)
-    @rating_film = Ratings::CandidateSelection::NextCandidates.call(user_id: current_user.id, excluding_film_id:).first
+    @rating_film = Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: current_user.id, excluding_film_id:).first
   end
 
   def render_new(status: :ok)

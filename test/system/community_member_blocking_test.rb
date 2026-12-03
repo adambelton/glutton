@@ -21,7 +21,7 @@ class CommunityMemberBlockingBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: reader.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
 
     visit community_post_path(debrief)
     within("#comment-#{comment.id}") { click_link "BlockAuthor" }

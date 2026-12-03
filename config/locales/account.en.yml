@@ -4,7 +4,11 @@ en:
     sections: Account sections
     profile: Glutton Profile
     summary: Summary
-    empty: Your summary will appear here once Glutton has built it from your film notes.
+    empty: Your summary will appear here once Glutton has built it from your rating journal.
+    preference_evidence_explanation: >-
+      When assessing your preferences for each film quality, Glutton first looks for specific evidence in your rating journal.
+      If none is available, it looks for supporting evidence in your Glutton Profile, which is built from your previous journal entries.
+      Otherwise, it relies on your rating alone.
     quality_rankings:
       definition_unavailable: No definition is available for this quality.
       top: Top %{count} qualities
@@ -12,10 +16,10 @@ en:
       top_empty: No qualities have a positive score yet.
       bottom_empty: No qualities have a negative score yet.
     pending: Pending evidence
-    no_pending_evidence: No notes changes since the last profile update.
+    no_pending_evidence: No changes to your rating journal since the last profile update.
     unknown_film: Unknown film
-    added: Added notes
-    removed: Removed notes
+    added: Added journal entries
+    removed: Removed journal entries
     refresh: Refresh Glutton Profile
     refresh_queued: Glutton Profile refresh queued.
     refresh_already_queued: A Glutton Profile refresh is already queued.

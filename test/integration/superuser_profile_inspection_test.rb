@@ -34,7 +34,7 @@ class SuperuserProfileInspectionTest < ActionDispatch::IntegrationTest
     refute_includes response.body, "Current unsynthesised note"
     assert_select "main form", count: 0
 
-    get account_taste_profile_path
+    get glutton_profile_path
     assert_select "#saved-claims-heading", count: 0
     refute_includes response.body, "Quiet scenes work for this viewer."
   end

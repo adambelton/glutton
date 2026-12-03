@@ -140,7 +140,7 @@ class CommunityCodeOfConductTest < ActionDispatch::IntegrationTest
           get community_code_of_conduct_path(version: "1")
           assert_select ".community-conduct-text p", text: updated_text.fetch(:intro)
           assert_select ".community-conduct-text p", text: /\AVersion \d+\z/, count: 0
-          assert_select "header .ui-nav a[href=?]", account_settings_path
+          assert_select "header a.ui-header-account[href=?]", account_settings_path
           assert_select "header .ui-auth-links", count: 0
         end
       end

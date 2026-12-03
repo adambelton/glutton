@@ -27,7 +27,7 @@ module Community
               label do
                 input(type: "checkbox", name: "rating_values[]", value:, checked: @selected_ratings.include?(value),
                   data: { debrief_preference_target: "rating" })
-                plain(value == FilmDebriefNotificationPreference::UNRATED ? t("community.notifications.unrated") : rating_vocabulary.label(value))
+                plain rating_vocabulary.label(value)
               end
             end
             div(class: "community-notification-selection ui-actions ui-actions-fixed") do

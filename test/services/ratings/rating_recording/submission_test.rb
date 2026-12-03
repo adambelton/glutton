@@ -68,7 +68,7 @@ class Ratings::SubmissionTest < ActiveSupport::TestCase
     assert @rating_film.reload.dismissed?
     assert_equal created_at, @rating_film.created_at
     assert_equal updated_at, @rating_film.updated_at
-    assert_empty Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id)
+    assert_empty Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id)
   end
 
   test "missing foreign and inactive identities fail without writes" do
@@ -101,7 +101,7 @@ class Ratings::SubmissionTest < ActiveSupport::TestCase
         assert_raises(ActiveRecord::StatementInvalid) { submit }
       end
       assert @rating_film.can_submit_rating?
-      assert_equal [ @rating_film.id ], Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id).map(&:id)
+      assert_equal [ @rating_film.id ], Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id).map(&:id)
     end
   ensure
     connection&.execute("ALTER TABLE domain_events DROP CONSTRAINT IF EXISTS ratings_test_block_publication")
@@ -109,7 +109,7 @@ class Ratings::SubmissionTest < ActiveSupport::TestCase
 
   test "selection and dismissal do not publish rating events" do
     assert_no_difference [ "Ratings::Rating.count", "DomainEvents::DomainEvent.count" ] do
-      Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id)
+      Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id)
       Ratings::CandidateSelection::Dismiss.call(user_id: @user.id, rating_film_id: @rating_film.id)
     end
   end

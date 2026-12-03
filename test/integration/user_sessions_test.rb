@@ -22,6 +22,8 @@ class UserSessionsTest < ActionDispatch::IntegrationTest
     Rails.application.routes.draw do
       draw :public_information
       root "landing#show"
+      get "home", to: "dashboard#show", as: :home
+      resource :glutton_profile, path: "glutton-profile", only: :show
       resource :library, only: :show, controller: :library
       resource :recommendation, only: :show, controller: :recommendations
       resource :rating, only: [ :new, :create, :edit, :update ], controller: :ratings

@@ -101,7 +101,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     reset_viewport
   end
 
-  test "film search from the Library heading adds a result to Watchlist" do
+  test "film search from the Library toolbar adds a result to Watchlist" do
     pending_search = Queue.new
     client = Registry::Sources::TmdbClient
     original_search = client.method(:search)
@@ -119,7 +119,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     visit library_path
     click_button I18n.t("identity.entry.try_it_out")
     click_button I18n.t("ui.search.tmdb")
-    heading = element_rectangle(find(".ui-page-heading h1"))
+    assert_selector ".ui-page-heading h1", text: I18n.t("library.browser.title")
     search_field = element_rectangle(find("#library-film-query"))
     modes = element_rectangle(find(".search-bar-modes"))
     search_bar = element_rectangle(find(".search-bar"))
@@ -127,8 +127,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     assert_operator modes.x + modes.width, :<, search_field.x
     library_mode, tmdb_mode = all(".search-bar-modes button", count: 2).map { |element| element_rectangle(element) }
     assert_in_delta library_mode.width, tmdb_mode.width, 1
-    assert_in_delta heading.height, search_field.height, 1
-    assert_in_delta heading.y, search_field.y, 1
+    assert_in_delta search_bar.y + search_bar.height / 2, search_field.y + search_field.height / 2, 1
     within ".ui-page-heading" do
       fill_in I18n.t("library.search.label"), with: "Alien"
       assert_no_selector "form[role=search] button[type=submit]"

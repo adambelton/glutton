@@ -67,20 +67,20 @@ class Ratings::LibraryConsumerTest < ActiveSupport::TestCase
     travel 1.hour
     later = Ratings::RatingFilm.create!(user: @user, film: Registry::Film.create!(title: "Later"))
     foreign = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film: @film)
-    assert_equal [ later.id ], Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id, limit: 1).map(&:id)
+    assert_equal [ later.id ], Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id, limit: 1).map(&:id)
     publish(Library::Events::FILM_REMOVED_FROM_WATCHLIST)
     dispatch
-    assert_equal [ later.id ], Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id, limit: 2).map(&:id)
+    assert_equal [ later.id ], Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id, limit: 2).map(&:id)
     publish(Library::Events::FILM_MARKED_WATCHED)
     dispatch
-    assert_equal [ first.id, later.id ], Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id, limit: 2).map(&:id)
+    assert_equal [ first.id, later.id ], Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id, limit: 2).map(&:id)
     first.reload.dismiss!
     publish(Library::Events::FILM_ADDED_TO_WATCHLIST)
     dispatch
     publish(Library::Events::FILM_MARKED_WATCHED)
     dispatch
     assert first.reload.dismissed?
-    assert_equal [ later.id ], Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id).map(&:id)
+    assert_equal [ later.id ], Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id).map(&:id)
     assert_not foreign.reload.suppressed?
   end
 
@@ -161,7 +161,7 @@ class Ratings::LibraryConsumerTest < ActiveSupport::TestCase
       assert row.reload.dismissed?
       assert_not row.suppressed?
       assert_equal "Still original", rating.notes
-      assert_not_includes Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id, limit: 100).map(&:id), row.id
+      assert_not_includes Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id, limit: 100).map(&:id), row.id
       assert_no_difference "DomainEvents::DomainEvent.count" do
         assert_empty DomainEvents::Delivery::Dispatch.call
       end

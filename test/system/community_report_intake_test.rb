@@ -19,8 +19,9 @@ class CommunityReportIntakeBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: moderator.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
-    find("h1", text: I18n.t("library.browser.title")).hover
+    assert_current_path new_rating_path
+    visit library_path
+    find("main .search-bar").hover
     film_title = find_link("The Fog", href: "https://www.themoviedb.org/movie/790")
     assert_equal "none", film_title.style("text-decoration-line").fetch("text-decoration-line")
     film_title.hover
@@ -57,7 +58,7 @@ class CommunityReportIntakeBrowserTest < ApplicationSystemTestCase
       fill_in I18n.t("identity.sessions.email"), with: author.email_address
       fill_in I18n.t("identity.sessions.password"), with: password
       click_button I18n.t("identity.sessions.sign_in")
-      assert_current_path library_path
+      assert_current_path new_rating_path
 
       visit community_path
       assert_no_selector "header.ui-header + .ui-header-banner"
@@ -108,7 +109,7 @@ class CommunityReportIntakeBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: moderator.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_post_path(curation)
 
     set_viewport(390, 844)
@@ -219,7 +220,7 @@ class CommunityReportIntakeBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: moderator.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_moderation_report_path(report)
 
     attribute = I18n.t("community.reports.evidence_attributes.additional_description")

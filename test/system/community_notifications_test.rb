@@ -37,7 +37,7 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
     fill_in "Email", with: moderator.email_address
     fill_in "Password", with: password
     click_button "Sign in"
-    assert_current_path library_path
+    assert_current_path new_rating_path
     set_viewport(390, 850)
     visit notifications_path
     assert_current_path notifications_path
@@ -71,7 +71,7 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
     fill_in "Email", with: reader.email_address
     fill_in "Password", with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     set_viewport(390, 850)
     inbox_title = I18n.t("community.notifications.title")
     assert_no_selector "select.ui-primary-navigation option", exact_text: inbox_title, visible: :all
@@ -95,7 +95,7 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
       save = find_button("Save", disabled: true)
       assert_in_delta element_rectangle(settings_form).width, element_rectangle(save).width, 1
       click_button "All", exact: true
-      %w[brilliant pretty_good not_for_me garbage unrated].each do |value|
+      %w[brilliant pretty_good not_for_me garbage not_rated].each do |value|
         assert_selector "input[name='rating_values[]'][value='#{value}']:checked"
       end
       assert_button "Save", disabled: false
@@ -109,10 +109,10 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
       assert_unchecked_field "New opening comments on films I endorse"
       uncheck "New opening comments on my curations"
       check "New opening comments on films I endorse"
-      check "Not Rated"
+      check "Not rated"
       click_button "Save"
     end
-    assert_checked_field "Not Rated"
+    assert_checked_field "Not rated"
     assert_unchecked_field "New opening comments on my curations"
     assert_checked_field "New opening comments on films I endorse"
     assert_text I18n.t("community.notifications.saved")

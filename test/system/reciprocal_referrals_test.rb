@@ -154,7 +154,7 @@ class ReciprocalReferralsBrowserTest < ApplicationSystemTestCase
     url = URI.parse(text.lines.find { |line| line.include?("/registration_confirmation?") }.strip)
     visit url.request_uri
     click_button "Confirm and sign in"
-    assert_current_path library_path
+    assert_current_path new_rating_path
     attribution = Identity::UserRegistered.find_by!(email_address: "referred-phone@example.test").reciprocal_referral_attribution
     assert_equal referral, attribution.reciprocal_referral
     assert_not attribution.badge_visible?
@@ -291,7 +291,7 @@ class ReciprocalReferralsBrowserTest < ApplicationSystemTestCase
     fill_in "Email", with: account.email_address
     fill_in "Password", with: PASSWORD
     click_button "Sign in"
-    assert_current_path library_path
+    assert_current_path new_rating_path
   end
 
   def select_referral(referral)

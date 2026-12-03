@@ -41,7 +41,7 @@ class RatingVocabularyTest < ActionDispatch::IntegrationTest
 
     get account_community_path
     assert_select 'label:has(input[name="rating_values[]"][value="brilliant"])', text: "Boss"
-    assert_select 'label:has(input[name="rating_values[]"][value="unrated"])', text: I18n.t("community.notifications.unrated")
+    assert_select 'label:has(input[name="rating_values[]"][value="not_rated"])', text: I18n.t("ratings.not_rated")
 
     patch account_rating_vocabulary_path, params: { vocabulary: "invalid" }
     assert_response :unprocessable_entity

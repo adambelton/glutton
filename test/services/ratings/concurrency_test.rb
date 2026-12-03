@@ -41,7 +41,7 @@ class Ratings::ConcurrencyTest < ActiveSupport::TestCase
   end
 
   def candidates(**options)
-    Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id, **options)
+    Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id, **options)
   end
 
   def claim

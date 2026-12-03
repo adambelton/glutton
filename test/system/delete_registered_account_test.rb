@@ -13,7 +13,7 @@ class DeleteRegisteredAccountTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: user.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    within(".ui-nav") { click_link I18n.t("account.title") }
+    find("header .ui-header-account").click
     assert_current_path account_settings_path
     login_details = find('section[aria-labelledby="account-login-details"]')
     assert_selector "#account-login-details", exact_text: I18n.t("identity.settings.login_details")

@@ -14,7 +14,7 @@ class CommunityModeratorWorkspaceTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: superuser.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit admin_user_path(member)
 
     assert_no_button I18n.t("community.moderation.grant")
@@ -25,7 +25,7 @@ class CommunityModeratorWorkspaceTest < ApplicationSystemTestCase
       fill_in I18n.t("identity.sessions.email"), with: member.email_address
       fill_in I18n.t("identity.sessions.password"), with: password
       click_button I18n.t("identity.sessions.sign_in")
-      assert_current_path library_path
+      assert_current_path new_rating_path
       11.times do |index|
         Community::Curations::PublishCuration.call(community_user: member.community_user, title: "Curation #{index + 1}",
           description: "Films with a strong sense of place.", reference_film_ids: [], reference_comments: {})

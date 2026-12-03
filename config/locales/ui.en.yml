@@ -4,6 +4,7 @@ en:
     short_wordmark: g.
     film_search_results: Search results
     open_film_on_tmdb: View on TMDB (opens in a new tab)
+    find_film_on_tmdb: Find on TMDB (opens in a new tab)
     page_title: "%{brand} | %{title}"
     dismiss_notification: Dismiss notification
     log_out: Log out
@@ -12,6 +13,7 @@ en:
     dark_mode: Dark mode
     skip: Skip to content
     navigation: Main navigation
+    home: Home
     footer:
       navigation: Site information
       copyright: "Copyright © %{year} Adam Belton. All rights reserved."
