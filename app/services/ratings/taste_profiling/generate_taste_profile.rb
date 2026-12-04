@@ -2,12 +2,13 @@ module Ratings
   module TasteProfiling
     class GenerateTasteProfile
       CONFIGURATION = JSON.parse(Rails.root.join("config/taste_profile_synthesis.json").read).freeze
-      VERSIONS = %w[1].freeze
+      VERSIONS = %w[1 2].freeze
       CURRENT_VERSION = VERSIONS.last
       INSTRUCTIONS = File.read(File.join(__dir__, "taste_profile_prompt_v#{CURRENT_VERSION}.txt")).freeze
       SCHEMA = JSON.parse(File.read(File.join(__dir__, "taste_profile_schema_v#{CURRENT_VERSION}.json"))).freeze
 
       MAXIMUM_PROFILE_LENGTH = 6_000
+      MAXIMUM_SUMMARY_LENGTH = 500
 
       attr_reader :input, :result
 
@@ -19,14 +20,15 @@ module Ratings
         @changes = NoteComparison.new(previous: basis&.fetch(:evidence) || [], current: evidence)
         @prior_claims = basis.present? ? prior_claims : []
         @note_changes = @changes.changes.map { |before, after| note_change(before, after) }
-        if citable_rating_ids.empty?
-          @note_changes += @changes.retained.values.map { |note| note_change(note, note) }
-        end
+        citable_ids = citable_rating_ids
+        @note_changes += @changes.retained.values.reject { |note| citable_ids.include?(note.fetch("rating_id")) }
+          .map { |note| note_change(note, note) }
       end
 
       def call(client:)
-        profile, annotations, synthesis = @evidence.empty? ? [ "", [], nil ] : synthesize(client)
-        @result = { "evidence" => @evidence, "profile" => profile,
+        has_enough_films = @evidence.pluck("film_id").uniq.size >= TasteProfile::MINIMUM_SUPPORTING_FILMS
+        profile, annotations, summary, synthesis = has_enough_films ? synthesize(client) : [ "", [], "", nil ]
+        @result = { "evidence" => @evidence, "profile" => profile, "summary" => summary,
           "annotations" => annotations, "synthesis" => synthesis, "trace_id" => @trace_id,
           "provider_response" => @provider_response }
         self
@@ -93,10 +95,10 @@ module Ratings
 
       def synthesize(client)
         ActivityMonitoring.trace_ai_generation("synthesize-taste-profile", tracer: @tracer, tags: @trace_tags) do |span|
-          profile, annotations, synthesis = validated_synthesis(request_synthesis(client))
+          profile, annotations, summary, synthesis = validated_synthesis(request_synthesis(client))
           span.set_model(synthesis.fetch("model"))
           span.set_usage(synthesis.fetch("usage"))
-          [ profile, annotations, synthesis ]
+          [ profile, annotations, summary, synthesis ]
         end
       end
 
@@ -113,7 +115,7 @@ module Ratings
 
         @input << { "phase" => "synthesize-taste-profile", "request" => request }
         @provider_response = result
-        result.slice("profile", "conclusions").merge(
+        result.slice("profile", "conclusions", "summary").merge(
           "provider" => "openai", "model" => response.model,
           "usage" => { "input" => response.usage&.input_tokens, "output" => response.usage&.output_tokens },
           "settings" => CONFIGURATION.except("model").merge("requested_model" => CONFIGURATION.fetch("model")))
@@ -143,20 +145,33 @@ module Ratings
       def validated_synthesis(result)
         raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response) unless result.is_a?(Hash)
 
-        profile, conclusions, provider, model, usage = result.values_at("profile", "conclusions", "provider", "model", "usage")
+        profile, conclusions, summary, provider, model, usage = result.values_at("profile", "conclusions", "summary", "provider", "model", "usage")
         unless [ provider, model ].all? { |text| text.is_a?(String) && text.present? } &&
             usage.is_a?(Hash) && usage.values_at("input", "output").all? { |count| count.is_a?(Integer) && count >= 0 }
           raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response)
         end
 
-        invalid_response unless profile.is_a?(String) && profile.present? && profile.length <= MAXIMUM_PROFILE_LENGTH
+        if profile == "" && conclusions == [] && summary == ""
+          annotations = []
+        else
+          invalid_response unless profile.is_a?(String) && profile.present? && profile.length <= MAXIMUM_PROFILE_LENGTH
 
-        annotations = validated_conclusions(profile, conclusions)
+          annotations = validated_conclusions(profile, conclusions)
+          summary = validated_summary(summary)
+        end
         provenance = result.slice("settings").merge(
           "prompt" => { "version" => CURRENT_VERSION, "instructions" => INSTRUCTIONS,
             "sha256" => Digest::SHA256.hexdigest(INSTRUCTIONS), "schema" => SCHEMA })
         provenance["basis"] = synthesis_basis if @basis.present?
-        [ profile, annotations, provenance.merge("provider" => provider, "model" => model, "usage" => usage.slice("input", "output")) ]
+        [ profile, annotations, summary, provenance.merge("provider" => provider, "model" => model, "usage" => usage.slice("input", "output")) ]
+      end
+
+      def validated_summary(summary)
+        invalid_response unless summary.is_a?(String)
+
+        summary = summary.strip
+        invalid_response unless summary.present? && summary.length <= MAXIMUM_SUMMARY_LENGTH && !summary.match?(/\R/)
+        summary
       end
 
       def validated_conclusions(profile, conclusions)
@@ -176,8 +191,12 @@ module Ratings
           invalid_response unless start && start >= previous_end && profile.index(anchor, start + 1).nil?
 
           previous_end = start + anchor.length
+          validated_citations = citations.map { |citation| validated_citation(citation, evidence_ids) }.uniq
+          film_ids = validated_citations.map { |citation| @notes_by_rating.fetch(citation.fetch("rating_id")).fetch("film_id") }
+          invalid_response if film_ids.uniq.size < TasteProfile::MINIMUM_SUPPORTING_FILMS
+
           { "claim" => claim.strip, "end_offset" => previous_end, "explanation" => explanation.strip,
-            "citations" => citations.map { |citation| validated_citation(citation, evidence_ids) }.uniq }
+            "citations" => validated_citations }
         end
       end
 

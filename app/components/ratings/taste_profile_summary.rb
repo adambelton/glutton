@@ -40,6 +40,8 @@ module Ratings
         tag(@heading, id: "profile-summary-heading") { t("account.summary") }
         if @profile[:profile].present?
           div(class: "profile-narrative") { @profile.fetch(:profile) }
+        elsif @profile[:insufficient_evidence]
+          p { t("account.insufficient_profile_evidence") }
         else
           p { t("account.empty") }
         end

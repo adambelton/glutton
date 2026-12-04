@@ -11,6 +11,7 @@ class SuperuserProfileInspectionTest < ActionDispatch::IntegrationTest
     candidate = Ratings::RatingFilm.create!(user: viewer, film:)
     quote = "<script>quiet</script>"
     rating = candidate.submit_rating!(value: "brilliant", notes: "Opening. 🎥 #{quote}. Ending.")
+    add_profile_evidence(viewer)
     revision = publish(viewer, quote:)
     candidate.revise_rating!(previous_rating_id: rating.id, value: "brilliant", notes: "Current unsynthesised note")
 
@@ -84,11 +85,12 @@ class SuperuserProfileInspectionTest < ActionDispatch::IntegrationTest
 
   def publish(user, quote:)
     synthesize = lambda do |input:, **|
-      note = input.fetch("note_changes").sole
+      citations = profile_citations(input)
+      citations.first["quote"] = quote
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
-        "profile" => "Enjoys quiet dread.", "conclusions" => [ { "anchor" => "Enjoys quiet dread.",
+        "profile" => "Enjoys quiet dread.", "summary" => "You enjoy quiet dread.", "conclusions" => [ { "anchor" => "Enjoys quiet dread.",
           "claim" => "Quiet scenes work for this viewer.", "explanation" => "The cited scene builds dread.",
-          "citations" => [ { "rating_id" => note.fetch("after_rating_id"), "quote" => quote } ] } ] }
+          "citations" => citations } ] }
     end
     Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: user.id, client: taste_profile_openai_stub(synthesize), tracer_provider: nil)
   end

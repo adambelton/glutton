@@ -67,6 +67,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "synthesis uses current original notes with film context and persists their provenance" do
+    support = add_profile_evidence(@user)
     first = submit([ "Replaced evidence" ])
     current = revise(first, [ "  The quiet dread worked.\n" ])
     foreign = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film: @film)
@@ -74,7 +75,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
     revision = refresh do |notes:, **|
       assert_nil notes.fetch("previous_profile")
-      change = notes.fetch("note_changes").sole
+      change = notes.fetch("note_changes").find { |entry| entry.fetch("film_id") == @film.id }
       assert_equal [ @film.id, @film.title, [], nil, current.notes, nil, current.id ],
         change.values_at("film_id", "film_title", "source_paragraphs", "before", "after", "before_rating_id", "after_rating_id")
       synthesis("  Likes quiet dread in this portrayal.  ").merge("raw_response" => "private provider detail")
@@ -86,12 +87,11 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal @user.id, revision.taste_profile.user_id
     assert_equal revision.taste_profile, evaluation.taste_profile
     assert_equal revision.profile, evaluation.output.fetch("profile")
-    notes = evaluation.output.fetch("evidence").sole
-    assert_equal current.id, notes.fetch("rating_id")
-    assert_equal [ notes.slice("film_id", "text") ], revision.notes
+    notes = evaluation.output.fetch("evidence").find { |entry| entry.fetch("rating_id") == current.id }
+    assert_equal [ support.notes, notes.fetch("text") ], revision.notes.pluck("text")
     assert_equal @film.id, notes.fetch("film_id")
     assert_equal "  The quiet dread worked.\n", notes.fetch("text")
-    assert_equal synthesis.except("profile").merge("provider" => "openai"), evaluation.output.fetch("synthesis").slice("provider", "model", "usage")
+    assert_equal synthesis.slice("model", "usage").merge("provider" => "openai"), evaluation.output.fetch("synthesis").slice("provider", "model", "usage")
     assert_raises(ActiveRecord::ReadOnlyRecord) { revision.save! }
     assert_raises(ActiveRecord::ReadOnlyRecord) { evaluation.save! }
   end
@@ -103,16 +103,19 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     rating_film = Ratings::RatingFilm.create!(user: @user, film:)
     rating = rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT,
       notes: "I liked the long wait.\n\nThe anticipation worked.")
+    support = add_profile_evidence(@user)
     request = nil
     responses = Object.new
     narrative = "You enjoyed the dread built through anticipation in Dead Air. The long wait was part of the appeal for you."
+    summary = "You enjoy a patient build to dread. The wait itself can be part of the appeal."
     conclusions = [
-      { "anchor" => "You enjoyed the dread built through anticipation in Dead Air.", "claim" => "Anticipation can build dread the viewer enjoys.", "explanation" => "Both reactions connect the wait to anticipation.", "citations" => [ citation(rating.id, "The anticipation worked.") ] },
-      { "anchor" => "The long wait was part of the appeal for you.", "claim" => "A long wait can work when it builds dread.", "explanation" => "The viewer explicitly praised the long wait.", "citations" => [ citation(rating.id, "I liked the long wait.") ] }
+      { "anchor" => "You enjoyed the dread built through anticipation in Dead Air.", "claim" => "Anticipation can build dread the viewer enjoys.", "explanation" => "Both reactions connect the wait to anticipation.", "citations" => [ citation(rating.id, "The anticipation worked."), citation(support.id, support.notes) ] },
+      { "anchor" => "The long wait was part of the appeal for you.", "claim" => "A long wait can work when it builds dread.", "explanation" => "The viewer explicitly praised the long wait.", "citations" => [ citation(rating.id, "I liked the long wait."), citation(support.id, support.notes) ] }
     ]
     responses.define_singleton_method(:create) do |**payload|
       request = payload
-      content = [ Struct.new(:type, :text).new(type: :output_text, text: JSON.generate("profile" => narrative, "conclusions" => conclusions)) ]
+      content = [ Struct.new(:type, :text).new(type: :output_text,
+        text: JSON.generate("profile" => narrative, "conclusions" => conclusions, "summary" => summary)) ]
       Struct.new(:status, :output, :model, :usage).new(status: :completed, output: [ Struct.new(:type, :content).new(type: :message, content:) ],
         model: "resolved-luna", usage: Struct.new(:input_tokens, :output_tokens).new(input_tokens: 300, output_tokens: 40))
     end
@@ -124,27 +127,29 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     payload = JSON.parse(request.fetch(:input))
     assert_nil payload.fetch("previous_profile")
     assert_equal [ film.id, "Dead Air", context.fetch("source_paragraphs"), nil, rating.notes, nil, rating.id ],
-      payload.fetch("note_changes").sole.values_at("film_id", "film_title", "source_paragraphs", "before", "after", "before_rating_id", "after_rating_id")
+      payload.fetch("note_changes").find { |change| change.fetch("film_id") == film.id }.values_at("film_id", "film_title", "source_paragraphs", "before", "after", "before_rating_id", "after_rating_id")
     assert_equal false, request.fetch(:store)
     assert_equal "gpt-6.1-terra", request.fetch(:model)
     assert_equal "low", request.dig(:reasoning, :effort)
     assert_equal 3_200, request.fetch(:max_output_tokens)
     assert_equal request.fetch(:model), output.dig("synthesis", "settings", "requested_model")
     assert_equal request.dig(:reasoning, :effort), output.dig("synthesis", "settings", "effort")
-    assert_equal [ 20 ], output.fetch("evidence").pluck("source_revision_id")
+    assert_equal [ 20, nil ], output.fetch("evidence").pluck("source_revision_id")
     assert_equal "resolved-luna", output.dig("synthesis", "model")
     assert_match(/address the viewer directly in the second person/i, request.fetch(:instructions))
-    assert_match(/keep an isolated reaction tied to the film or scene/i, request.fetch(:instructions))
-    assert_match(/leave unanswered questions/i, request.fetch(:instructions))
+    assert_match(/at least two distinct films independently support/i, request.fetch(:instructions))
+    assert_match(/only when a specific choice explains a condition or exception/i, request.fetch(:instructions))
     assert_match(/distinguish preferences for a quality from reactions to how a particular film executed it/i, request.fetch(:instructions))
-    assert_equal "1", output.dig("synthesis", "prompt", "version")
+    assert_match(/after you finish the full profile and its supported conclusions, write the preview/i, request.fetch(:instructions))
+    assert_equal "2", output.dig("synthesis", "prompt", "version")
     assert_equal request.fetch(:instructions), output.dig("synthesis", "prompt", "instructions")
     assert_equal Digest::SHA256.hexdigest(request.fetch(:instructions)), output.dig("synthesis", "prompt", "sha256")
     assert_equal narrative, revision.profile
+    assert_equal summary, revision.summary
     evaluation = revision.taste_profile_revision_eval
     assert_equal JSON.parse(JSON.generate(request)),
       evaluation.input.sole.fetch("request")
-    assert_equal({ "profile" => narrative, "conclusions" => conclusions }, output.fetch("provider_response"))
+    assert_equal({ "profile" => narrative, "conclusions" => conclusions, "summary" => summary }, output.fetch("provider_response"))
     assert_equal output.fetch("annotations"), revision.reload.annotations
     assert_equal conclusions.pluck("claim"), output.fetch("annotations").pluck("claim")
     assert_equal conclusions.map { |claim| narrative.index(claim.fetch("anchor")) + claim.fetch("anchor").length },
@@ -152,6 +157,8 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal conclusions.pluck("explanation"), output.fetch("annotations").pluck("explanation")
     assert_equal true, request.dig(:text, :format, :strict)
     assert_equal "json_schema", request.dig(:text, :format, :type)
+    assert_equal %w[profile conclusions summary], request.dig(:text, :format, :schema, "properties").keys
+    assert_equal %w[profile conclusions summary], request.dig(:text, :format, :schema, "required")
 
     Ratings::RatingRecording::ReviseRating.call(user_id: @user.id, rating_film_id: rating_film.id, previous_rating_id: rating.id,
       value: Ratings::Rating::Values::BRILLIANT, notes: "I disliked the long wait.")
@@ -165,10 +172,11 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "rejects an annotation whose anchor is ambiguous or missing" do
+    add_profile_evidence(@user)
     submit([ "I like quiet dread." ])
     [ "Quiet dread", "Missing claim" ].each do |anchor|
       synthesizer = lambda do |input:, **|
-        id = input.fetch("note_changes").sole.fetch("after_rating_id")
+        id = input.fetch("note_changes").find { |change| change.fetch("film_id") == @film.id }.fetch("after_rating_id")
         synthesis("Quiet dread works. Quiet dread unsettles.").merge("conclusions" => [
           { "anchor" => anchor, "claim" => "Enjoys dread.", "explanation" => "The viewer praised quiet dread.", "citations" => [ citation(id, "I like quiet dread.") ] }
         ])
@@ -183,6 +191,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "only exact unambiguous excerpts become character ranges into the original notes" do
+    support = add_profile_evidence(@user)
     rating = submit([ "👻 The sound worked. The pacing worked. The ending was too loud." ])
     valid_quotes = [ "The sound worked.", "The ending was too loud." ]
     [ "I liked the sound.", "worked." ].each do |quote|
@@ -202,18 +211,19 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     synthesizer = lambda do |**|
       synthesis.merge("conclusions" => [
         { "anchor" => "Likes quiet dread.", "claim" => "Likes quiet dread.", "explanation" => "The sound worked until the loud ending.",
-          "citations" => valid_quotes.map { |quote| citation(rating.id, quote) } }
+          "citations" => [ *valid_quotes.map { |quote| citation(rating.id, quote) }, citation(support.id, support.notes) ] }
       ])
     end
     revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
-    evidence = revision.taste_profile_revision_eval.output.fetch("evidence").sole
+    evidence = revision.taste_profile_revision_eval.output.fetch("evidence").find { |entry| entry.fetch("rating_id") == rating.id }
     assert_equal rating.notes, evidence.fetch("text")
-    ranges = revision.annotations.sole.fetch("citations")
+    ranges = revision.annotations.sole.fetch("citations").select { |range| range.fetch("rating_id") == rating.id }
     assert_equal 2, ranges.first.fetch("start_offset")
     assert_equal valid_quotes, ranges.map { |range| evidence.fetch("text")[range.fetch("start_offset")...range.fetch("end_offset")] }
   end
 
   test "an incomplete OpenAI response leaves the previous profile current" do
+    add_profile_evidence(@user)
     rating = submit([ "I liked the quiet dread." ])
     revision = refresh { |**| synthesis }
     revise(rating, [ "The loud shocks worked." ])
@@ -230,6 +240,24 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal revision, current_revision
   end
 
+  test "an invalid preview leaves the full profile and preview at their previous revision" do
+    add_profile_evidence(@user)
+    rating = submit([ "I liked the quiet dread." ])
+    revision = refresh { |**| synthesis }
+    revise(rating, [ "The loud shocks worked." ])
+
+    result = synthesis("You enjoy loud shocks.")
+    invalid_responses = [ result.except("summary"), *[ nil, " ", "Two paragraphs.\n\nNot a preview.", "x" * 501 ].map { |value| result.merge("summary" => value) } ]
+    assert_no_difference [ "Ratings::TasteProfileRevisionEval.count", "Ratings::TasteProfileRevision.count" ] do
+      invalid_responses.each do |response|
+        error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) { refresh { |**| response } }
+        assert_equal :invalid_response, error.reason
+      end
+    end
+    assert_equal revision, current_revision
+    assert_equal revision.summary, current_revision.summary
+  end
+
   test "synthesis sends the full context for a large rating history" do
     evidence = Array.new(100) do |index|
       { "film_id" => index + 1, "rating_id" => index + 1, "film_title" => "Film #{index}",
@@ -243,7 +271,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       assert_equal evidence.pluck("text"), changes.pluck("after")
       synthesis.merge("conclusions" => [
         { "anchor" => "Likes quiet dread.", "claim" => "Enjoys atmosphere.", "explanation" => "The viewer praised atmosphere.",
-          "citations" => [ citation(1, "I liked the atmosphere.") ] }
+          "citations" => [ citation(1, "I liked the atmosphere."), citation(2, "I liked the atmosphere.") ] }
       ])
     end)
 
@@ -254,7 +282,8 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   test "an oversized synthesis input is rejected before contacting the provider" do
     limit = Ratings::TasteProfiling::GenerateTasteProfile::CONFIGURATION.fetch("maximum_request_bytes")
     assessment = build_assessment([ { "film_id" => 1, "rating_id" => 1, "film_title" => "Film",
-      "source_paragraphs" => [ "x" * limit ], "text" => "I liked the atmosphere." } ])
+      "source_paragraphs" => [ "x" * limit ], "text" => "I liked the atmosphere." },
+      { "film_id" => 2, "rating_id" => 2, "film_title" => "Another", "text" => "The atmosphere worked here too." } ])
     client = taste_profile_openai_stub(->(**) { flunk "Oversized input reached the provider" })
 
     error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) { assessment.call(client:) }
@@ -262,6 +291,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "recording rejects an invalid evaluation snapshot" do
+    add_profile_evidence(@user)
     result = { "evidence" => [ { "text" => "Unlinked notes" } ], "profile" => "Profile",
       "synthesis" => synthesis.except("profile"), "trace_id" => nil }
     assessment = Struct.new(:result, :input).new(result, [])
@@ -277,6 +307,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "a recorded evaluation cannot be applied twice" do
+    add_profile_evidence(@user)
     submit([ "Evidence" ])
     revision = refresh { |**| synthesis }
     evaluation = revision.taste_profile_revision_eval
@@ -295,7 +326,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_nil refresh { flunk "A rating without notes cannot create a profile" }
     assert_nil taste_profile
     revise(rating, [ "The ending was unsettling." ])
-    revision = refresh { |**| synthesis }
+    revision = refresh { flunk "One film must not call the model" }
     another_film = Registry::Film.create!(title: "No notes")
     another_rating_film = Ratings::RatingFilm.create!(user: @user, film: another_film)
     another_rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
@@ -304,12 +335,13 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       assert_no_queries_match(/"taste_profile_revision_evals"/) do
         current = refresh { flunk "Unchanged evidence must skip synthesis" }
         assert_equal revision, current
-        assert_equal "Likes quiet dread.", current.profile
+        assert current.insufficient_evidence?
       end
     end
   end
 
   test "revising only the rating skips synthesis even though notes IDs change" do
+    add_profile_evidence(@user)
     original_rating = submit([ "Quiet dread", "The ending" ])
     revision = refresh { |**| synthesis }
     replacement = revise(original_rating, [ "Quiet dread", "The ending" ])
@@ -320,6 +352,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "an independent edit remaps a citation to the latest rating with identical notes" do
+    support_rating = add_profile_evidence(@user)
     original = submit([ "The long silences made the house feel unsafe." ])
     previous = refresh { |**| synthesis("Enjoys quiet dread.") }
     replacement = revise(original, [ original.notes ])
@@ -327,7 +360,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     added = Ratings::RatingFilm.create!(user: @user, film:).submit_rating!(value: "brilliant", notes: "I enjoyed the eerie score.")
 
     revision = refresh do |notes:, **|
-      support = notes.dig("previous_profile", "claims").sole.fetch("supporting_notes").sole
+      support = notes.dig("previous_profile", "claims").sole.fetch("supporting_notes").find { |note| note.fetch("previous_rating_id") == original.id }
       assert_equal [ original.id, replacement.id, [ original.notes ] ],
         support.values_at("previous_rating_id", "current_rating_id", "retained_quotes")
       assert_equal [ added.id ], notes.fetch("note_changes").pluck("after_rating_id")
@@ -336,10 +369,11 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
     assert_includes revision.annotations.sole.fetch("citations").pluck("rating_id"), replacement.id
     refute_includes revision.annotations.sole.fetch("citations").pluck("rating_id"), original.id
-    assert_equal [ original.id ], previous.annotations.sole.fetch("citations").pluck("rating_id")
+    assert_equal [ support_rating.id, original.id ], previous.annotations.sole.fetch("citations").pluck("rating_id")
   end
 
   test "changes that cancel before refresh leave the existing revision current" do
+    add_profile_evidence(@user)
     original_rating = submit([ "Quiet dread" ])
     revision = refresh { |**| synthesis }
     changed = revise(original_rating, [ "Quiet dread", "The ending" ])
@@ -350,6 +384,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "the same notes attached to a different film changes the synthesis input" do
+    add_profile_evidence(@user)
     original_rating = submit([ "The ending worked." ])
     original = refresh { |**| synthesis }
     revise(original_rating, [])
@@ -377,16 +412,14 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     changed = Ratings::RatingFilm.create!(user: @user, film: changed_film)
     unchanged = Ratings::RatingFilm.create!(user: @user, film: unchanged_film)
     original_rating = changed.submit_rating!(value: "brilliant", notes: "Slow pacing worked.\n\nThe sound built dread.")
-    retained = unchanged.submit_rating!(value: "brilliant", notes: "The setting felt personal.")
-    narrative = "Slow pacing works. Sound builds dread. Personal settings appeal."
+    retained = unchanged.submit_rating!(value: "brilliant", notes: "The pace worked for me. Quiet sound built dread.")
+    narrative = "Slow pacing works. Sound builds dread."
     original = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, tracer_provider: nil, client: taste_profile_openai_stub(lambda do |**|
       synthesis(narrative).merge("conclusions" => [
         { "anchor" => "Slow pacing works.", "claim" => "Likes slow pacing.", "explanation" => "Praised the pace.",
-          "citations" => [ citation(original_rating.id, "Slow pacing worked.") ] },
+          "citations" => [ citation(original_rating.id, "Slow pacing worked."), citation(retained.id, "The pace worked for me.") ] },
         { "anchor" => "Sound builds dread.", "claim" => "Likes dread through sound.", "explanation" => "Praised the sound.",
-          "citations" => [ citation(original_rating.id, "The sound built dread.") ] },
-        { "anchor" => "Personal settings appeal.", "claim" => "Likes personal settings.", "explanation" => "Praised the setting.",
-          "citations" => [ citation(retained.id, "The setting felt personal.") ] }
+          "citations" => [ citation(original_rating.id, "The sound built dread."), citation(retained.id, "Quiet sound built dread.") ] }
       ])
     end))
 
@@ -395,14 +428,14 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     retained_id, added_id = retained.id, revised.id
     synthesizer = lambda do |input:, **|
       assert_equal original.profile, input.dig("previous_profile", "narrative")
+      refute_includes JSON.generate(input), original.summary
       claims = input.dig("previous_profile", "claims").index_by { |claim| claim.fetch("claim") }
-      pacing = claims.fetch("Likes slow pacing.").fetch("supporting_notes").sole
-      sound = claims.fetch("Likes dread through sound.").fetch("supporting_notes").sole
-      setting = claims.fetch("Likes personal settings.").fetch("supporting_notes").sole
+      pacing, retained_pacing = claims.fetch("Likes slow pacing.").fetch("supporting_notes")
+      sound = claims.fetch("Likes dread through sound.").fetch("supporting_notes").first
       assert_equal [ original_rating.id, added_id, [ "Slow pacing worked." ], [] ],
         pacing.values_at("previous_rating_id", "current_rating_id", "quotes", "retained_quotes")
       assert_equal [ added_id, [ "The sound built dread." ] ], sound.values_at("current_rating_id", "retained_quotes")
-      assert_equal retained_id, setting.fetch("current_rating_id")
+      assert_equal retained_id, retained_pacing.fetch("current_rating_id")
       change = input.fetch("note_changes").sole
       assert_equal [ original_rating.id, added_id, original_rating.notes, revised.notes ],
         change.values_at("before_rating_id", "after_rating_id", "before", "after")
@@ -410,13 +443,13 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       refute_includes JSON.generate(input), "Unchanged film context."
       synthesis("Slow pacing still works.").merge("conclusions" => [
         { "anchor" => "Slow pacing still works.", "claim" => "Likes slow pacing.", "explanation" => "The revised text still praises the pace.",
-          "citations" => [ citation(added_id, "The slow pace worked for me.") ] }
+          "citations" => [ citation(added_id, "The slow pace worked for me."), citation(retained.id, "The pace worked for me.") ] }
       ])
     end
 
     revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
 
-    assert_equal [ added_id ], revision.taste_profile_revision_eval.output.fetch("annotations").sole.fetch("citations").pluck("rating_id")
+    assert_equal [ added_id, retained_id ], revision.taste_profile_revision_eval.output.fetch("annotations").sole.fetch("citations").pluck("rating_id")
     basis = revision.taste_profile_revision_eval.output.dig("synthesis", "basis")
     assert_equal original.id, basis.fetch("previous_profile_revision_id")
     assert_equal [ { "before_rating_id" => original_rating.id, "after_rating_id" => added_id } ], basis.fetch("note_changes")
@@ -424,6 +457,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "a removed notes cannot be cited in an incremental revision" do
+    add_profile_evidence(@user)
     original_rating = submit([ "The sound worked.", "The pacing worked." ])
     removed_id = original_rating.id
     original = refresh { |**| synthesis }
@@ -443,37 +477,72 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal original, current_revision
   end
 
-  test "falls back to current evidence when a removal leaves no citable prior support" do
+  test "incremental synthesis receives uncited current evidence after earlier support is removed" do
     rating = submit([ "The sound worked." ])
-    other_film = Registry::Film.create!(title: "Other film")
-    replacement = Ratings::RatingFilm.create!(user: @user, film: other_film)
-      .submit_rating!(value: "brilliant", notes: "The pacing worked.")
+    other_sound = add_profile_evidence(@user, notes: "I liked the way it used sound.")
+    pacing = add_profile_evidence(@user, notes: "The pacing worked.")
+    other_pacing = add_profile_evidence(@user, notes: "I liked the pacing here too.")
     initial = lambda do |**|
       synthesis("Sound worked.").merge("conclusions" => [
-        { "anchor" => "Sound worked.", "claim" => "Likes the sound.", "explanation" => "The notes praised the sound.",
-          "citations" => [ citation(rating.id, "The sound worked.") ] }
+        { "anchor" => "Sound worked.", "claim" => "Likes the sound.", "explanation" => "Both notes praised the sound.",
+          "citations" => [ citation(rating.id, rating.notes), citation(other_sound.id, other_sound.notes) ] }
       ])
     end
     Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(initial), tracer_provider: nil)
     revise(rating, [])
+    other_sound.rating_film.revise_rating!(previous_rating_id: other_sound.id, value: "brilliant", notes: nil)
 
     revision = refresh do |notes:, **|
-      removed, unchanged = notes.fetch("note_changes")
-      assert_equal [ rating.notes, nil ], removed.values_at("before", "after")
-      assert_equal [ replacement.notes, replacement.notes, replacement.id ], unchanged.values_at("before", "after", "after_rating_id")
-      support = notes.dig("previous_profile", "claims").sole.fetch("supporting_notes").sole
-      assert_equal [ rating.id, nil, [ rating.notes ] ], support.values_at("previous_rating_id", "current_rating_id", "quotes")
+      changes = notes.fetch("note_changes").index_by { |change| change.fetch("before_rating_id") }
+      assert_equal [ rating.notes, nil ], changes.fetch(rating.id).values_at("before", "after")
+      assert_equal [ pacing.notes, pacing.notes, pacing.id ], changes.fetch(pacing.id).values_at("before", "after", "after_rating_id")
+      assert_equal [ other_pacing.notes, other_pacing.notes, other_pacing.id ], changes.fetch(other_pacing.id).values_at("before", "after", "after_rating_id")
       synthesis("Pacing worked.")
     end
 
     assert_equal "Pacing worked.", revision.profile
   end
 
+  test "a completed no-pattern response clears a previous profile and preserves the assessed journal" do
+    support = add_profile_evidence(@user)
+    rating = submit([ "The quiet dread worked." ])
+    previous = refresh { |**| synthesis }
+    revised = revise(rating, [ "The quiet parts dragged." ])
+    revision = refresh { |**| synthesis("").merge("summary" => "") }
+
+    assert_equal revision, current_revision
+    assert revision.insufficient_evidence?
+    assert_empty revision.profile
+    assert_empty revision.summary
+    assert_empty revision.annotations
+    assert_equal [ support.id, revised.id ], revision.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
+    assert_equal "2", revision.taste_profile_revision_eval.output.dig("synthesis", "prompt", "version")
+    assert_equal "Likes quiet dread.", previous.reload.profile
+    assert_equal revision.id, Ratings::RatingQualityReassessmentRequest.find_by!(user: @user).taste_profile_revision_id
+  end
+
+  test "different citations to the same film cannot establish a recurring pattern" do
+    rating = submit([ "The sound worked. The quiet made me wait for trouble." ])
+    add_profile_evidence(@user)
+    synthesizer = lambda do |**|
+      synthesis.merge("conclusions" => [ { "anchor" => "Likes quiet dread.", "claim" => "Likes quiet dread.", "explanation" => "The notes praised both cues.",
+        "citations" => [ citation(rating.id, "The sound worked."), citation(rating.id, "The quiet made me wait for trouble.") ] } ])
+    end
+
+    error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
+      Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer))
+    end
+    assert_equal :invalid_response, error.reason
+    assert_nil current_revision
+  end
+
   test "removing the last notes records a cleared revision without synthesis" do
+    support = add_profile_evidence(@user)
     rating = submit([ "The ending was unsettling." ])
     original = refresh { |**| synthesis }
     revise(rating, [])
 
+    support.rating_film.revise_rating!(previous_rating_id: support.id, value: "brilliant", notes: nil)
     cleared = refresh { flunk "Removed evidence must not trigger synthesis" }
 
     assert_equal cleared, current_revision
@@ -485,6 +554,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "identical profile text records newly examined evidence and skips a repeat call" do
+    support = add_profile_evidence(@user)
     rating = submit([ "The quiet dread worked." ])
     original = refresh { |**| synthesis }
     replacement = revise(rating, [ "The quiet dread was effective." ])
@@ -495,11 +565,12 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal original.taste_profile, revision.taste_profile
     assert_equal [ original, revision ], taste_profile.revisions.order(:id).to_a
     assert_equal original.profile, revision.profile
-    assert_equal replacement.id, revision.taste_profile_revision_eval.output.fetch("evidence").sole.fetch("rating_id")
+    assert_equal [ support.id, replacement.id ], revision.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
     assert_equal revision, refresh { flunk "The changed evidence has already been examined" }
   end
 
   test "provider and response failures preserve the current revision" do
+    add_profile_evidence(@user)
     rating = submit([ "Old evidence" ])
     original = refresh { |**| synthesis }
     revise(rating, [ "New evidence" ])
@@ -521,6 +592,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "failure applying the first revision leaves no parent or evaluation" do
+    add_profile_evidence(@user)
     submit([ "Evidence" ])
     failure = -> { raise ActiveRecord::StatementInvalid, "injected revision persistence failure" }
     Ratings::TasteProfileRevision.set_callback(:create, :after, failure)
@@ -533,6 +605,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "persistence failure rolls back the replacement revision" do
+    add_profile_evidence(@user)
     rating = submit([ "Old evidence" ])
     original = refresh { |**| synthesis }
     revise(rating, [ "New evidence" ])
@@ -548,6 +621,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "expired guest cleanup removes private profile revisions" do
+    add_profile_evidence(@user)
     submit([ "Guest evidence" ])
     revision = refresh { |**| synthesis }
 
@@ -561,6 +635,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "a rating revised during synthesis invalidates the result" do
+    add_profile_evidence(@user)
     rating = submit([ "Old evidence" ])
 
     assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileRevisionEval.count" ] do
@@ -575,19 +650,21 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "an identical revision during synthesis preserves the assessed ID without pending changes" do
+    support = add_profile_evidence(@user)
     rating = submit([ "Quiet dread worked." ])
     revision = refresh do |**|
       revise(rating, [ rating.notes ])
       synthesis
     end
 
-    assert_equal [ rating.id ], revision.annotations.sole.fetch("citations").pluck("rating_id")
-    assert_equal [ rating.id ], revision.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
+    assert_equal [ support.id, rating.id ], revision.annotations.sole.fetch("citations").pluck("rating_id")
+    assert_equal [ support.id, rating.id ], revision.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
     assert_empty Ratings::TasteProfiling::ViewTasteProfile.call(user_id: @user.id).fetch(:changes)
     assert_equal revision, refresh { flunk "Identical notes must not trigger another synthesis" }
   end
 
   test "a competing completion wins and the older result cannot replace it" do
+    add_profile_evidence(@user)
     submit([ "Evidence" ])
     winner = nil
 
@@ -615,6 +692,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "exported spans contain usage and revision linkage without private evidence or result text" do
+    add_profile_evidence(@user)
     submit([ "private original notes" ])
     exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
     provider = OpenTelemetry::SDK::Trace::TracerProvider.new
@@ -676,23 +754,12 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   def refresh(tracer_provider: nil, &synthesizer)
     adapter = lambda do |input:, **options|
       response = synthesizer.call(notes: input, **options)
-      citations = input.fetch("note_changes").filter_map do |change|
-        id = change.fetch("after_rating_id")
-        citation(id, change.fetch("after")) if id
-      end
-      if input.fetch("previous_profile").present?
-        input.dig("previous_profile", "claims").each do |claim|
-          claim.fetch("supporting_notes").each do |note|
-            id = note.fetch("current_rating_id")
-            citations.concat(note.fetch("retained_quotes").map { |quote| citation(id, quote) }) if id
-          end
-        end
-      end
       profile = response.fetch("profile").strip
-      response.merge("profile" => profile, "conclusions" => [
+      conclusions = profile.empty? ? [] : [
         { "anchor" => profile, "claim" => profile, "explanation" => "The viewer described this reaction.",
-          "citations" => citations }
-      ])
+          "citations" => profile_citations(input) }
+      ]
+      response.merge("profile" => profile, "conclusions" => conclusions)
     end
     Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(adapter), tracer_provider:)
   end
@@ -702,6 +769,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   def synthesis(profile = "Likes quiet dread.")
-    { "profile" => profile, "provider" => "stub", "model" => "stub-model", "usage" => { "input" => 12, "output" => 4 } }
+    { "profile" => profile, "summary" => "You like the tension to build.", "provider" => "stub", "model" => "stub-model",
+      "usage" => { "input" => 12, "output" => 4 } }
   end
 end

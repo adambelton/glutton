@@ -37,10 +37,12 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
   test "Glutton Profile shows the narrative without claims and only the signed-in user's pending evidence" do
     user = registered_user(superuser: true)
     rating = submit(user, "Old <script>expression</script>", release_date: Date.new(2024, 6, 12))
+    add_profile_evidence(user)
     revision = publish(user)
     rating.rating_film.revise_rating!(previous_rating_id: rating.id, value: "brilliant", notes: "New expression")
     other = registered_user(superuser: true)
     submit(other, "Private foreign expression")
+    add_profile_evidence(other)
     publish(other)
     sign_in(user)
 
@@ -70,6 +72,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
   test "the narrative stays readable across rating revisions without exposing evidence" do
     user = registered_user(superuser: true)
     rating = submit(user, "The silence built dread.")
+    support = add_profile_evidence(user)
     assessed = publish(user)
     candidate = rating.rating_film
     identical = candidate.revise_rating!(previous_rating_id: rating.id, value: "pretty_good", notes: rating.notes)
@@ -79,8 +82,8 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     assert_select ".profile-narrative", assessed.profile
     assert_select ".profile-quality-rankings + p.muted", text: I18n.t("account.preference_evidence_explanation")
     assert_select ".profile-narrative a, .profile-annotation, .profile-evidence-list", count: 0
-    assert_equal [ rating.id ], assessed.reload.annotations.sole.fetch("citations").pluck("rating_id")
-    assert_equal [ rating.id ], assessed.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
+    assert_equal [ rating.id, support.id ], assessed.reload.annotations.sole.fetch("citations").pluck("rating_id")
+    assert_equal [ rating.id, support.id ], assessed.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
 
     candidate.revise_rating!(previous_rating_id: identical.id, value: "pretty_good", notes: "The quiet ending felt eerie.")
     get glutton_profile_path
@@ -101,7 +104,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     get glutton_profile_path
     assert_response :success
     assert_select "p", I18n.t("account.empty")
-    assert_select '[aria-labelledby="pending-evidence-heading"] p', text: "Added journal entries"
+    assert_select '[aria-labelledby="pending-evidence-heading"] p', text: "Added journal text"
     assert_select "li", "My first expression"
   end
 
@@ -175,10 +178,9 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
 
   def publish(user)
     synthesizer = lambda do |input:, **|
-      expressions = input.fetch("note_changes").select { |change| change.fetch("after_rating_id") }
-      note = expressions.sole
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
-        "profile" => "Enjoys quiet dread.", "conclusions" => [ { "anchor" => "Enjoys quiet dread.", "claim" => "Enjoys quiet dread.", "explanation" => "The source describes dread.", "citations" => [ { "rating_id" => note.fetch("after_rating_id"), "quote" => note.fetch("after") } ] } ] }
+        "profile" => "Enjoys quiet dread.", "summary" => "You enjoy quiet dread.",
+        "conclusions" => [ { "anchor" => "Enjoys quiet dread.", "claim" => "Enjoys quiet dread.", "explanation" => "The source describes dread.", "citations" => profile_citations(input) } ] }
     end
     Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
   end

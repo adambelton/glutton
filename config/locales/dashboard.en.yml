@@ -3,14 +3,14 @@ en:
     formats:
       dashboard: "%-d %B %Y"
   dashboard:
-    profile_summary_empty: You have no rating journal entries yet. Glutton uses your entries to build your summary.
-    profile_summary_pending: Your summary is still developing. Glutton uses your rating journal entries to build it.
+    profile_summary_empty: You haven’t added notes to any rating journals yet. Glutton uses those notes to build your summary.
+    profile_summary_pending: Your summary is still developing. Glutton uses your rating journals to build it.
     preference_evidence:
       title: Preference evidence
       assessed:
-        one: "Based on %{total} assessed film quality"
-        other: "Based on %{total} assessed film qualities"
-      direct_notes: Rating journal
+        one: "What Glutton used for %{total} film quality score"
+        other: "What Glutton used for %{total} film quality scores"
+      direct_notes: Rating journals
       glutton_profile: Glutton Profile
       ratings_only: Rating only
     qualities:

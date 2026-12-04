@@ -19,18 +19,20 @@ module Ratings
 
       def call
         revision = current_revision
-        profile_summary(revision).merge(changes: changes(revision, current_notes))
+        profile_with_rankings(revision).merge(changes: changes(revision, current_notes))
       end
 
       def inspect_saved
         raise Identity::Errors::Unavailable unless Identity::User.exists?(@user_id)
 
         revision = current_revision
-        profile_summary(revision).merge(revision:, claims: saved_claims(revision))
+        profile_with_rankings(revision).merge(revision:, claims: saved_claims(revision))
       end
 
       def preview
-        profile_summary(current_revision)
+        revision = current_revision
+        summary = revision&.summary || revision&.profile&.split(/\n\s*\n/, 2)&.first
+        { summary:, insufficient_evidence: revision&.insufficient_evidence?, quality_rankings: quality_rankings }
       end
 
       private
@@ -39,8 +41,8 @@ module Ratings
         TasteProfile.find_by(user_id: @user_id)&.current_revision
       end
 
-      def profile_summary(revision)
-        { profile: revision&.profile, quality_rankings: quality_rankings }
+      def profile_with_rankings(revision)
+        { profile: revision&.profile, insufficient_evidence: revision&.insufficient_evidence?, quality_rankings: quality_rankings }
       end
 
       def saved_claims(revision)

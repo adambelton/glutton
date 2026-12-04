@@ -23,9 +23,9 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     get home_path
     assert_select '[aria-labelledby="dashboard-profile"] .dashboard-quality-scores dd', count: 5, text: "+2"
     assert_select '[aria-labelledby="dashboard-profile"] details', count: 0
-    assert_select '[aria-labelledby="dashboard-profile"] .dashboard-evidence', text: "Based on 5 assessed film qualities"
+    assert_select '[aria-labelledby="dashboard-profile"] .dashboard-evidence', text: "What Glutton used for 5 film quality scores"
     assert_select '[aria-labelledby="dashboard-profile"] .dashboard-evidence-totals dt' do |labels|
-      assert_equal [ "Rating journal", "Glutton Profile", "Rating only" ], labels.map(&:text)
+      assert_equal [ "Rating journals", "Glutton Profile", "Rating only" ], labels.map(&:text)
     end
     assert_select '[aria-labelledby="dashboard-profile"] .dashboard-evidence-totals dd', text: "100%", count: 1
     assert_select ".dashboard-evidence-totals + p.dashboard-evidence", text: I18n.t("account.preference_evidence_explanation")
@@ -119,6 +119,43 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
       assert_select "p", text: I18n.t("dashboard.profile_summary_empty"), count: 0
       assert_select "p", text: I18n.t("dashboard.qualities.empty"), count: 0
     end
+  end
+
+  test "Home shows the first paragraph of a profile saved before previews were generated" do
+    viewer = register("legacy-profile-preview")
+    film = Registry::Film.create!(title: "Quiet film")
+    rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant", notes: "I liked the slow build.")
+    profile = Ratings::TasteProfile.create!(user: viewer)
+    first_paragraph = "You enjoy a slow build."
+    evaluation = Ratings::TasteProfileRevisionEval.create!(taste_profile: profile, input: [], output: {
+      "profile" => "#{first_paragraph}\n\nThe quiet moments add to your anticipation.", "trace_id" => nil,
+      "evidence" => [ { "film_id" => film.id, "film_title" => film.title, "film_release_date" => nil, "rating_id" => rating.id, "text" => rating.notes } ],
+      "synthesis" => { "provider" => "openai", "model" => "stub", "usage" => { "input" => 0, "output" => 0 } }
+    })
+    profile.publish_revision!(evaluation:)
+
+    get new_session_path
+    sign_in(viewer)
+    get home_path
+    assert_response :success
+    assert_select ".dashboard-profile-summary", text: first_paragraph, count: 1
+  end
+
+  test "an assessed journal with too little evidence shows no preview or full narrative" do
+    viewer = register("insufficient-profile-evidence")
+    film = Registry::Film.create!(title: "Quiet film")
+    Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant", notes: "The quiet parts worked.")
+    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: viewer.id, client: nil)
+
+    get new_session_path
+    sign_in(viewer)
+    get home_path
+    assert_select ".dashboard-profile-summary", count: 0
+    assert_select '[aria-labelledby="dashboard-profile"] p', text: I18n.t("account.insufficient_profile_evidence")
+
+    get glutton_profile_path
+    assert_select ".profile-narrative", count: 0
+    assert_select 'section[aria-labelledby="profile-summary-heading"] p', text: I18n.t("account.insufficient_profile_evidence")
   end
 
   test "dashboard shows Library activity without applying product actions" do

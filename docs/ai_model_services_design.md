@@ -44,6 +44,8 @@ After public release, create the next numbered asset when changing instructions,
 
 Saved evaluations keep the version and request that produced them. Historical evaluations retain their original labels or absent version metadata. Reusing an evaluation preserves its original provenance. Selecting a new prompt version takes effect the next time that operation runs under the existing scheduling rules.
 
+Glutton Profile [v2 instructions](../app/services/ratings/taste_profiling/taste_profile_prompt_v2.txt) and [v2 schema](../app/services/ratings/taste_profiling/taste_profile_schema_v2.json) require support from at least two films for each conclusion and add a short Home preview after the full narrative and anchored conclusions. The published revision exposes the validated preview from its linked immutable evaluation. Incremental synthesis and quality scoring use the full narrative. A completed assessment with no qualifying pattern publishes an empty narrative and preview with the assessed evidence intact. A new journal entry can then be compared with every current note.
+
 ## Tracing and privacy
 
 Define fixed workflow trace names and tags as `TRACE_NAME` and `TRACE_TAGS` on the orchestration service. Use them for the root span and propagate the relevant tags and environment to generation observations. Link spans to the persisted evaluation, and include model and usage on generation spans. Keep credentials, private notes and private model payloads out of trace attributes and exception details. Any payload capture must follow the domain's explicit privacy policy.

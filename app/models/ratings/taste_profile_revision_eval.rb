@@ -32,9 +32,15 @@ module Ratings
 
       evidence, profile, synthesis = output.values_at("evidence", "profile", "synthesis")
       return false unless evidence.is_a?(Array) && evidence.all? { |notes| valid_note?(notes) }
+      if output.key?("summary")
+        summary = output.fetch("summary")
+        return false unless summary.is_a?(String) && summary.present? == profile.present?
+      end
 
       if evidence.empty?
         profile == "" && synthesis.nil?
+      elsif profile == "" && summary == "" && output["annotations"] == []
+        valid_synthesis?(synthesis) || (synthesis.nil? && evidence.pluck("film_id").uniq.size < TasteProfile::MINIMUM_SUPPORTING_FILMS)
       else
         profile.is_a?(String) && profile.present? && valid_synthesis?(synthesis)
       end
