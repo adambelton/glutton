@@ -10,6 +10,10 @@ module Ratings
         return judgment if judgment.present?
         return if preference.values.any? { |probability| probability >= policy.fetch("minimum_support") }
 
+        if policy["independent_execution_judgments"]
+          return EXECUTION_QUESTIONS.find { |question| probabilities.fetch(question, 0) >= policy.fetch("minimum_support") }
+        end
+
         execution = supported_judgment(probabilities.slice(*EXECUTION_QUESTIONS), policy)
         execution if execution == "criticises_execution" || (execution == "praises_execution" && positive)
       end

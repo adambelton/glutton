@@ -35,11 +35,29 @@ module Ratings
       output["explicit_source_evaluation_id"]
     end
 
-    def explicit_evidence_for_reassessment
+    def uses_journal_policy?(policy)
+      output["question_policy"]&.except("version") == policy.except("version")
+    end
+
+    def profile_question_policy_outdated?(policy)
+      implicit = output["implicit_assessment"]
+      return false if implicit&.fetch("calls", []).blank?
+
+      implicit["question_policy"]&.except("version") != policy.except("version")
+    end
+
+    def journal_evidence_for_reassessment
       return unless output.dig("question_policy", "questions").present?
 
       output.slice("notes", "qualities", "calls", "decisions", "question_policy", "minimum_support",
         "configuration", "model", "usage").merge("explicit_source_evaluation_id" => inherited_explicit_evaluation_id || id)
+    end
+
+    def profile_evidence_for_reassessment
+      implicit = output["implicit_assessment"]
+      return if implicit&.fetch("calls", []).blank?
+
+      implicit.merge("qualities" => output.fetch("qualities"), "evaluation_id" => id)
     end
 
     def readonly?
@@ -87,17 +105,40 @@ module Ratings
       direct_ids = decisions.filter_map { |decision| decision.fetch("quality_id").to_s if decision["determination"].present? }
       eligible_ids = profile.present? ? qualities.keys - direct_ids : []
       judgments = QualityScoring::InterpretQualityEvidence::PREFERENCE_QUESTIONS
-      return calls == [] && determinations.empty? if eligible_ids.empty?
+      return calls == [] && determinations.empty? && implicit.fetch("source_evaluation_ids", {}) == {} if eligible_ids.empty?
 
       probabilities = probabilities_by_id(calls)
       expected_ids = eligible_ids.flat_map { |id| judgments.map { |judgment| "quality_#{id}_#{judgment}" } }
       return false unless probabilities && probabilities.keys.sort == expected_ids.sort && valid_policy?(policy, judgments)
+      return false unless valid_profile_sources?(implicit, qualities, eligible_ids)
 
       determinations == eligible_ids.filter_map do |id|
         answers = judgments.index_with { |judgment| probabilities.fetch("quality_#{id}_#{judgment}") }
         determination = QualityScoring::InterpretQualityEvidence.call(probabilities: answers, policy:, positive: false)
         [ id, determination ] if determination.present?
       end.to_h
+    end
+
+    def valid_profile_sources?(implicit, qualities, eligible_ids)
+      sources = implicit.fetch("source_evaluation_ids", {})
+      return false unless sources.is_a?(Hash) && (sources.keys - eligible_ids).empty? && sources.values.all?(Integer)
+      return true if sources.empty?
+
+      originals = self.class.where(rating_id:, id: sources.values.uniq).index_by(&:id)
+      sources.all? do |quality_id, source_id|
+        original = originals[source_id]
+        evidence = original&.profile_evidence_for_reassessment
+        evidence.present? && !original.profile_question_policy_outdated?(implicit.fetch("question_policy")) &&
+          evidence.fetch("profile_revision_id") == implicit.fetch("profile_revision_id") &&
+          evidence.fetch("qualities")[quality_id] == qualities.fetch(quality_id) &&
+          evidence.fetch("model") == implicit.fetch("model") &&
+          !evidence.fetch("source_evaluation_ids", {}).key?(quality_id) &&
+          profile_exchanges(evidence, quality_id) == profile_exchanges(implicit, quality_id)
+      end
+    end
+
+    def profile_exchanges(evidence, quality_id)
+      evidence.fetch("calls").flatten(1).select { |exchange| exchange.fetch("id").start_with?("quality_#{quality_id}_") }
     end
 
     def probabilities_by_id(calls)

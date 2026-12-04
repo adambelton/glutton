@@ -340,6 +340,33 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     end
   end
 
+  test "a synthesis policy change refreshes unchanged journals through a pending request" do
+    add_profile_evidence(@user)
+    submit([ "The ending was unsettling." ])
+    generation = Ratings::TasteProfiling::GenerateTasteProfile
+    previous = stub_const(generation, :INSTRUCTIONS, "Previous synthesis instructions") do
+      revision = refresh { |**| synthesis }
+      Ratings::TasteProfiling::ProcessProfileRefreshes.call(client: nil)
+      revision
+    end
+
+    assert_difference "Ratings::TasteProfileRefreshRequest.count", 1 do
+      Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!
+    end
+    client = taste_profile_openai_stub(lambda do |input:, **|
+      assert_nil input.fetch("previous_profile")
+      assert_equal 2, input.fetch("note_changes").size
+      synthesis("").merge("summary" => "", "conclusions" => [])
+    end)
+    result = Ratings::TasteProfiling::ProcessProfileRefreshes.call(client:)
+
+    refute_equal previous.id, current_revision.id
+    assert_equal({ revisions: { @user.id => current_revision.id }, failures: {} }, result)
+    assert_no_difference "Ratings::TasteProfileRefreshRequest.count" do
+      Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!
+    end
+  end
+
   test "revising only the rating skips synthesis even though notes IDs change" do
     add_profile_evidence(@user)
     original_rating = submit([ "Quiet dread", "The ending" ])
@@ -450,10 +477,10 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
 
     assert_equal [ added_id, retained_id ], revision.taste_profile_revision_eval.output.fetch("annotations").sole.fetch("citations").pluck("rating_id")
-    basis = revision.taste_profile_revision_eval.output.dig("synthesis", "basis")
-    assert_equal original.id, basis.fetch("previous_profile_revision_id")
-    assert_equal [ { "before_rating_id" => original_rating.id, "after_rating_id" => added_id } ], basis.fetch("note_changes")
-    assert_equal retained_id, basis.fetch("retained_rating_ids").fetch(retained_id.to_s)
+    saved_basis = revision.taste_profile_revision_eval.output.dig("synthesis", "basis")
+    assert_equal original.id, saved_basis.fetch("previous_profile_revision_id")
+    assert_equal [ { "before_rating_id" => original_rating.id, "after_rating_id" => added_id } ], saved_basis.fetch("note_changes")
+    assert_equal retained_id, saved_basis.fetch("retained_rating_ids").fetch(retained_id.to_s)
   end
 
   test "a removed notes cannot be cited in an incremental revision" do
@@ -730,7 +757,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
   def build_assessment(evidence)
     tracer = OpenTelemetry::Trace::TracerProvider.new.tracer("test")
-    Ratings::TasteProfiling::GenerateTasteProfile.new(evidence:, basis: nil, trace_id: nil, tracer:, trace_tags: [])
+    Ratings::TasteProfiling::GenerateTasteProfile.new(evidence:, previous_profile_basis: nil, trace_id: nil, tracer:, trace_tags: [])
   end
 
   def taste_profile

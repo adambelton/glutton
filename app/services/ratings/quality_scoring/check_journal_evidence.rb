@@ -1,14 +1,18 @@
 module Ratings
   module QualityScoring
-    class EvaluateExplicitQualities
-      VERSIONS = %w[1].freeze
+    class CheckJournalEvidence
+      VERSIONS = %w[1 2].freeze
       CURRENT_VERSION = VERSIONS.last
+
+      def self.question_policy
+        JSON.parse(File.read(File.join(__dir__, "check_journal_evidence_v#{CURRENT_VERSION}.json"))).merge("version" => CURRENT_VERSION)
+      end
 
       attr_reader :provider_calls, :result
 
       def initialize(notes:, qualities:, rating_value:, trace_id:)
         @notes, @qualities, @rating_value, @trace_id = notes, qualities, rating_value, trace_id
-        @contract = JSON.parse(File.read(File.join(__dir__, "evaluate_explicit_qualities_v#{CURRENT_VERSION}.json"))).merge("version" => CURRENT_VERSION)
+        @contract = self.class.question_policy
       end
 
       def call(client:)

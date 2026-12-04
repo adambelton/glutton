@@ -10,9 +10,9 @@ en:
       assessed:
         one: "What Glutton used for %{total} film quality score"
         other: "What Glutton used for %{total} film quality scores"
-      direct_notes: Rating journals
+      rating_journal: Rating journals
       glutton_profile: Glutton Profile
-      ratings_only: Rating only
+      rating: Rating only
     qualities:
       empty: You have no ratings yet. Glutton uses your ratings to work out which film qualities you tend to enjoy or rate lower.
       unranked: You have no ranked qualities yet. Glutton uses your ratings to work out which film qualities you tend to enjoy or rate lower.

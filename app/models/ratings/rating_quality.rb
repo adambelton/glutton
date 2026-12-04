@@ -8,11 +8,20 @@ module Ratings
       ALL = [ UNEXPRESSED, IMPLICITLY_EXPRESSED, EXPLICITLY_EXPRESSED ].freeze
     end
 
+    module ScoreSources
+      RATING_JOURNAL = "rating_journal".freeze
+      GLUTTON_PROFILE = "glutton_profile".freeze
+      RATING = "rating".freeze
+
+      ALL = [ RATING_JOURNAL, GLUTTON_PROFILE, RATING ].freeze
+    end
+
     belongs_to :rating
     belongs_to :rating_quality_eval
     belongs_to :quality, class_name: "Registry::Quality"
 
     validates :classification, inclusion: { in: Classifications::ALL }
+    validates :score_source, inclusion: { in: ScoreSources::ALL }
     validates :score, numericality: { only_integer: true }
 
     # Returns the rows from the latest applied score set for each current rating revision.

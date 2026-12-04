@@ -28,24 +28,53 @@ module Ratings
     validates :notes, length: { maximum: MAX_NOTES_LENGTH }, allow_nil: true
     validate :recognized_value
 
-    def can_assess_qualities_for?(profile_revision_id)
-      !current_rating_quality_eval&.covers_profile_revision?(profile_revision_id)
+    def can_assess_qualities_for?(profile_revision_id, journal_policy:, profile_policy:)
+      applied = current_rating_quality_eval
+      return true unless applied.present?
+      return true if policies_outdated_for?(applied, journal_policy:, profile_policy:)
+
+      !applied.covers_profile_revision?(profile_revision_id)
+    end
+
+    def assessment_policies_outdated?(journal_policy:, profile_policy:)
+      applied = current_rating_quality_eval
+      applied.present? && policies_outdated_for?(applied, journal_policy:, profile_policy:)
     end
 
     def apply_quality_evaluation!(evaluation:)
       rating_film.with_lock(requires_new: true) do
         raise Errors::QualityAssessmentFailed.new(reason: :stale_rating) unless rating_film.ratings.maximum(:id) == id
         raise Errors::QualityApplicationUnavailable unless evaluation.persisted? && evaluation.rating == self
-        next unless can_assess_qualities_for?(evaluation.profile_revision_id)
+        journal_policy = QualityScoring::CheckJournalEvidence.question_policy
+        profile_policy = QualityScoring::CheckProfileEvidence.question_policy
+        next if policies_outdated_for?(evaluation, journal_policy:, profile_policy:)
+        next unless can_assess_qualities_for?(evaluation.profile_revision_id, journal_policy:, profile_policy:)
 
-        ensure_explicit_evidence_current!(evaluation) if evaluation.profile_revision_id.present?
+        if assessment_policies_outdated?(journal_policy:, profile_policy:)
+          current_profile_id = TasteProfile.find_by(user_id: rating_film.user_id)&.current_revision&.id
+          next unless evaluation.profile_revision_id == current_profile_id
+          next unless evaluation.output.fetch("qualities") == rating_film.accepted_quality_definitions
+        end
+
+        ensure_journal_evidence_current!(evaluation, journal_policy:, profile_policy:) if evaluation.profile_revision_id.present?
         apply_quality_scores!(evaluation)
         true
       end
     end
 
-    def quality_evidence_for_reassessment
-      current_rating_quality_eval&.explicit_evidence_for_reassessment
+    def journal_evidence_for_reassessment(journal_policy:, profile_policy:)
+      applied = current_rating_quality_eval
+      return unless applied.present?
+      return if notes.present? && !applied.uses_journal_policy?(journal_policy)
+      if applied.profile_question_policy_outdated?(profile_policy)
+        return unless applied.output.fetch("qualities") == rating_film.accepted_quality_definitions
+      end
+
+      applied.journal_evidence_for_reassessment
+    end
+
+    def profile_evidence_for_reassessment
+      current_rating_quality_eval&.profile_evidence_for_reassessment
     end
 
     def request_profile_refresh_if_notes_changed!(previous_rating:)
@@ -62,9 +91,14 @@ module Ratings
 
     private
 
-    def ensure_explicit_evidence_current!(evaluation)
-      applied = current_rating_quality_eval
-      return if applied&.explicit_evidence_for_reassessment&.fetch("explicit_source_evaluation_id") == evaluation.inherited_explicit_evaluation_id
+    def policies_outdated_for?(evaluation, journal_policy:, profile_policy:)
+      (notes.present? && !evaluation.uses_journal_policy?(journal_policy)) ||
+        evaluation.profile_question_policy_outdated?(profile_policy)
+    end
+
+    def ensure_journal_evidence_current!(evaluation, journal_policy:, profile_policy:)
+      source = journal_evidence_for_reassessment(journal_policy:, profile_policy:)&.fetch("explicit_source_evaluation_id")
+      return if source == evaluation.inherited_explicit_evaluation_id
 
       raise Errors::QualityAssessmentFailed.new(reason: :explicit_evidence_changed)
     end
@@ -72,9 +106,9 @@ module Ratings
     def apply_quality_scores!(evaluation)
       evidence = evaluation.quality_evidence
       evidence.fetch(:quality_ids).each do |quality_id|
-        classification, score = RatingQualityScores.for(rating_value: value,
+        score_source, score, classification = RatingQualityScores.for(rating_value: value,
           direct: evidence.fetch(:direct)[quality_id], inferred: evidence.fetch(:inferred)[quality_id])
-        rating_qualities.create!(rating_quality_eval: evaluation, quality_id:, classification:, score:)
+        rating_qualities.create!(rating_quality_eval: evaluation, quality_id:, score_source:, score:, classification:)
       end
     end
 

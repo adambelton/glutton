@@ -88,17 +88,18 @@ module Ratings
           .order(:id).pluck("rating_films.film_id", "ratings.notes").to_h.compact
       end
 
-      def changes(revision, current)
-        saved = (revision&.notes || []).to_h { |row| row.values_at("film_id", "text") }
-        films = Registry::Film.where(id: current.keys | saved.keys).pluck(:id, :title, :release_date).to_h do |id, title, release_date|
+      def changes(revision, current_notes_by_film)
+        saved_notes_by_film = (revision&.notes || []).to_h { |row| row.values_at("film_id", "text") }
+        film_ids = current_notes_by_film.keys | saved_notes_by_film.keys
+        films = Registry::Film.where(id: film_ids).pluck(:id, :title, :release_date).to_h do |id, title, release_date|
           [ id, [ title, release_date ] ]
         end
         historical_films = revision&.taste_profile_revision_eval&.output&.fetch("evidence", [])&.to_h do |row|
           [ row.fetch("film_id"), [ row.fetch("film_title"), saved_release_date(row) ] ]
         end || {}
 
-        (current.keys | saved.keys).filter_map do |film_id|
-          before, after = saved[film_id], current[film_id]
+        film_ids.filter_map do |film_id|
+          before, after = saved_notes_by_film[film_id], current_notes_by_film[film_id]
           next if before == after
 
           title, release_date = films[film_id] || historical_films[film_id]

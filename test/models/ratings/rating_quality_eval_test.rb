@@ -19,8 +19,8 @@ class Ratings::RatingQualityEvalTest < ActiveSupport::TestCase
     assert_empty scores(evaluation)
     assert @rating.apply_quality_evaluation!(evaluation:)
     assert_equal({ @quality.id => 5, @other_quality.id => 2 }, scores(evaluation))
-    assert_equal [ [ "explicitly_expressed", 5 ], [ "unexpressed", 2 ] ],
-      evaluation.rating_qualities.order(:quality_id).pluck(:classification, :score)
+    assert_equal [ [ "rating_journal", "explicitly_expressed", 5 ], [ "rating", "unexpressed", 2 ] ],
+      evaluation.rating_qualities.order(:quality_id).pluck(:score_source, :classification, :score)
     assert_equal "The dread builds slowly.", @rating.notes
     assert_raises(ActiveRecord::ReadOnlyRecord) { evaluation.save! }
   end
@@ -124,7 +124,7 @@ class Ratings::RatingQualityEvalTest < ActiveSupport::TestCase
         @quality.id.to_s => { name: @quality.name, match_rule: @quality.match_rule, not_sufficient: @quality.not_sufficient },
         @other_quality.id.to_s => { name: @other_quality.name, match_rule: nil, not_sufficient: nil }
       },
-      question_policy: { minimum_support: 0.80, competing_support: 0.60, questions: judgments.index_with({}) },
+      question_policy: Ratings::QualityScoring::CheckJournalEvidence.question_policy,
       calls: [ calls ], decisions:
     }
   end
