@@ -11,6 +11,7 @@ class Ratings::ProcessProfileRefreshesTest < ActiveSupport::TestCase
 
   test "notes changes coalesce and successful refreshes acknowledge pending work" do
     rating = submit([ "I liked the quiet dread" ])
+    add_profile_evidence(rating.rating_film.user)
     pending = request_for(rating)
     rating = revise(rating, [ "I liked the quiet dread" ])
     assert_equal pending.generation, request_for(rating).generation
@@ -50,14 +51,16 @@ class Ratings::ProcessProfileRefreshesTest < ActiveSupport::TestCase
 
   test "failed viewers stay pending and other viewers still refresh" do
     failed = submit([ "Original notes" ])
+    add_profile_evidence(failed.rating_film.user)
     original_revision_id = refresh.fetch(:revisions).fetch(failed.rating_film.user_id)
     changed = revise(failed, [ "Changed notes" ])
     succeeded = submit([ "I liked the ending" ])
+    add_profile_evidence(succeeded.rating_film.user)
 
-    result = refresh do |notes|
+    result = refresh do |notes, citations|
       raise Ratings::Errors::TasteProfileRefreshFailed.new(reason: :provider_failure) if notes.fetch("after") == "Changed notes"
 
-      synthesis(notes)
+      synthesis(notes, citations)
     end
 
     assert_equal({ failed.rating_film.user_id => :provider_failure }, result.fetch(:failures))
@@ -69,12 +72,13 @@ class Ratings::ProcessProfileRefreshesTest < ActiveSupport::TestCase
 
   test "new pending work survives acknowledgement of an earlier generation" do
     rating = submit([ "Original notes" ])
+    add_profile_evidence(rating.rating_film.user)
     generation = request_for(rating).generation
 
-    result = refresh do |notes|
+    result = refresh do |notes, citations|
       intermediate = revise(rating, [ "Different notes" ])
       revise(intermediate, [ "Original notes" ])
-      synthesis(notes)
+      synthesis(notes, citations)
     end
 
     assert_empty result.fetch(:failures)
@@ -104,17 +108,17 @@ class Ratings::ProcessProfileRefreshesTest < ActiveSupport::TestCase
 
   def refresh(&response)
     synthesizer = lambda do |input:, **|
-      notes = input.fetch("note_changes").select { |change| change.fetch("after_rating_id") }
-      notes = notes.sole
+      notes = input.fetch("note_changes").find { |change| change.fetch("film_id") == @film.id && change.fetch("after_rating_id") }
       @calls << notes.fetch("after")
-      response ? response.call(notes) : synthesis(notes)
+      citations = profile_citations(input)
+      response ? response.call(notes, citations) : synthesis(notes, citations)
     end
     Ratings::TasteProfiling::ProcessProfileRefreshes.call(client: taste_profile_openai_stub(synthesizer))
   end
 
-  def synthesis(notes)
-    { "profile" => notes.fetch("after"), "conclusions" => [ { "anchor" => notes.fetch("after"), "claim" => notes.fetch("after"), "explanation" => "The viewer described the reaction.",
-      "citations" => [ { "rating_id" => notes.fetch("after_rating_id"), "quote" => notes.fetch("after") } ] } ],
+  def synthesis(notes, citations)
+    { "profile" => notes.fetch("after"), "summary" => "A short preview.", "conclusions" => [ { "anchor" => notes.fetch("after"), "claim" => notes.fetch("after"), "explanation" => "The viewer described the reaction.",
+      "citations" => citations } ],
       "provider" => "stub", "model" => "stub-model", "usage" => { "input" => 10, "output" => 5 } }
   end
 end

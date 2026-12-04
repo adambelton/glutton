@@ -12,7 +12,9 @@ class TasteProfileTest < ApplicationSystemTestCase
     rating_film = Ratings::RatingFilm.create!(user:, film:)
     rating = rating_film.submit_rating!(value: "brilliant",
       notes: "The quiet made it unsettling.\n\nThe transformation felt like a loss of control.\n\nThe extra gore distracted me.")
+    support = add_profile_evidence(user, notes: "The quiet builds dread, the transformation feels personal, and the extra gore seems pointless.")
     profile = "They enjoy slowly building dread, prefer body horror that feels personal, and dislike gore without a purpose."
+    preview = "You like horror to make dread feel personal. Excess gore can take you out of the scene."
     anchors = [ "slowly building dread,", "body horror that feels personal,", "gore without a purpose." ]
     claims = [ "Enjoys quiet dread.", "Prefers personal body horror.", "Dislikes gratuitous gore." ]
     explanations = [ "The notes connects quiet to dread.", "The loss of control ties the transformation to the character.",
@@ -21,10 +23,10 @@ class TasteProfileTest < ApplicationSystemTestCase
     synthesizer = lambda do |**|
       conclusions = anchors.each_index.map do |index|
         { "anchor" => anchors.fetch(index), "claim" => claims.fetch(index), "explanation" => explanations.fetch(index),
-          "citations" => [ { "rating_id" => rating.id, "quote" => excerpts.fetch(index) } ] }
+          "citations" => [ { "rating_id" => rating.id, "quote" => excerpts.fetch(index) }, { "rating_id" => support.id, "quote" => support.notes } ] }
       end
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
-        "profile" => profile, "conclusions" => conclusions }
+        "profile" => profile, "conclusions" => conclusions, "summary" => preview }
     end
     Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
 
@@ -68,6 +70,16 @@ class TasteProfileTest < ApplicationSystemTestCase
     assert_no_text "Enjoys quiet dread."
     assert_no_text "The loss of control ties the transformation to the character."
     assert_no_text "The quiet made it unsettling."
+    assert_no_text preview
+
+    visit home_path
+    assert_selector ".dashboard-profile-summary", exact_text: preview
+    assert_no_text profile
+    set_viewport(390, 950)
+    assert_selector ".dashboard-profile-summary", exact_text: preview
+    find("select.ui-primary-navigation").select(I18n.t("account.profile"))
+    assert_selector ".profile-narrative", exact_text: profile
+    assert_no_text preview
 
   ensure
     reset_viewport

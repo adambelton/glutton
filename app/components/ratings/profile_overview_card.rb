@@ -12,8 +12,10 @@ module Ratings
       rankings = profile.fetch(:quality_rankings)
       render Shared::OverviewPanel.new(id: "dashboard-profile", title: t("account.profile"), path: glutton_profile_path,
         link_description: t("dashboard.open_profile")) do
-        if profile.fetch(:profile).present?
-          p(class: "dashboard-profile-summary") { profile.fetch(:profile).split(/\n\s*\n/, 2).first }
+        if profile.fetch(:summary).present?
+          p(class: "dashboard-profile-summary") { profile.fetch(:summary) }
+        elsif profile.fetch(:insufficient_evidence)
+          p(class: "dashboard-evidence dashboard-profile-empty") { t("account.insufficient_profile_evidence") }
         else
           message = @observation_count.zero? ? "dashboard.profile_summary_empty" : "dashboard.profile_summary_pending"
           p(class: "dashboard-evidence dashboard-profile-empty") { t(message) }

@@ -106,6 +106,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   test "assesses only qualities without direct evidence against the captured profile" do
     rating = submit([ "Dread builds slowly." ])
+    add_profile_evidence(@user)
     revision = publish_profile
     phases = []
     http = Http.new(lambda do |payload|
@@ -136,6 +137,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   test "profile reassessment preserves explicit judgments when the initial evaluation publishes during JEV work" do
     rating = submit([ "Dread builds slowly." ])
+    add_profile_evidence(@user)
     revision = publish_profile
     rating_id = rating.id
     initial = nil
@@ -168,6 +170,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   test "a newer cleared revision replaces an older applied profile and preserves score history" do
     previous = submit([ "Dread builds slowly." ])
+    add_profile_evidence(@user)
     revision = publish_profile
     rating = @rating_film.revise_rating!(previous_rating_id: previous.id, value: Ratings::Rating::Values::NOT_FOR_ME)
     client = Client.new(lambda do |state:, questions:, phase:|
@@ -198,6 +201,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   test "an older assessment finishing last cannot publish over a newer profile revision" do
     previous = submit([ "Dread builds slowly." ])
+    add_profile_evidence(@user)
     publish_profile
     rating = @rating_film.revise_rating!(previous_rating_id: previous.id, value: Ratings::Rating::Values::BRILLIANT)
     newer_evaluation = nil
@@ -218,6 +222,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
   test "a direct exception outweighs execution criticism and conflicting direct judgments fall back to profile" do
     rating = @rating_film.submit_rating!(value: "garbage",
       notes: "I love practical effects, but the movement looked rubbery.")
+    add_profile_evidence(@user)
     publish_profile
     client = Client.new(lambda do |state:, questions:, **|
       if state.key?(:notes)
@@ -246,6 +251,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
   test "execution praise provides an inferred uplift and a direct exclusion overrides profile evidence" do
     rating = @rating_film.submit_rating!(value: "pretty_good",
       notes: "The effects looked great. Isolation did not affect my rating.")
+    add_profile_evidence(@user)
     publish_profile
     client = Client.new(lambda do |state:, questions:, **|
       assert state.key?(:notes)
@@ -357,6 +363,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   test "assessment tracing links provider usage to the evaluation without exporting expressions or profiles" do
     rating = submit([ "Private expression for tracing test." ])
+    add_profile_evidence(@user)
     revision = publish_profile
     exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
     provider = OpenTelemetry::SDK::Trace::TracerProvider.new
@@ -388,6 +395,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       evaluation.output.fetch("provider_responses").pluck("response")
     assert_includes http.requests.first.body, "Private expression for tracing test."
     assert_includes http.requests.last.body, revision.profile
+    refute_includes http.requests.last.body, revision.summary
     refute_includes spans.values.map(&:attributes).to_json, revision.profile
     refute_includes spans.values.map(&:attributes).to_json, "Private expression for tracing test."
     refute_includes spans.values.map(&:attributes).to_json, "private-test-key"
@@ -399,15 +407,13 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   def publish_profile
     synthesizer = lambda do |input:, **|
-      films = input.fetch("note_changes").select { |change| change.fetch("after_rating_id") }
-      note = films.first
       paragraph = {
         "anchor" => "The viewer enjoys slowly building dread.", "claim" => "Enjoys slowly building dread.",
         "explanation" => "The viewer described dread.",
-        "citations" => [ { "rating_id" => note.fetch("after_rating_id"), "quote" => note.fetch("after") } ]
+        "citations" => profile_citations(input)
       }
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
-        "profile" => paragraph.fetch("anchor"), "conclusions" => [ paragraph ] }
+        "profile" => paragraph.fetch("anchor"), "summary" => "You enjoy a gradual sense of unease.", "conclusions" => [ paragraph ] }
     end
     Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
   end
