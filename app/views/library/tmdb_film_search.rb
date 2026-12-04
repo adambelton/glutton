@@ -55,7 +55,7 @@ module Views
         following = if @result.next_cursor.present?
           library_tmdb_film_search_path(**search_parameters(@result.next_cursor, @number + 1))
         end
-        render Shared::FilmSearchPagination.new(page: @number,
+        render Shared::Pagination.new(page: @number, label: t("ui.search.pagination.label"), class_name: "film-search-pagination",
           previous: ({ href: previous } if previous.present?), next_page: ({ href: following } if following.present?))
       end
 

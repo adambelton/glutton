@@ -39,8 +39,8 @@ class LibraryTmdbFilmSearchTest < ActionDispatch::IntegrationTest
       next_path = css_select(".film-search-pagination a").sole["href"]
       get next_path
       assert_equal (353..357).map { |id| "Film #{id}" }, css_select(".film-search-results h3").map(&:text)
-      assert_select ".film-search-pagination a", text: I18n.t("ui.search.pagination.previous"), count: 1
-      assert_select ".film-search-pagination a", text: I18n.t("ui.search.pagination.next"), count: 0
+      assert_select ".film-search-pagination a", text: I18n.t("ui.pagination.previous"), count: 1
+      assert_select ".film-search-pagination a", text: I18n.t("ui.pagination.next"), count: 0
 
       post_selection(library_tmdb_search_watchlist_path)
       assert_redirected_to next_path

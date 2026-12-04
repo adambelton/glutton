@@ -63,7 +63,7 @@ When a workflow composes multiple services, put its orchestrator in the domain t
 
 **Audit example.** [`ManageCurationFilmInLibrary`](../app/services/community/curations/manage_curation_film_in_library.rb) acquires the locks it promises Library. Its private `with_nomination` method yields the locked viewer and film ID after checking the nomination. Here the block selects between Library’s Add to Watchlist and Mark Watched commands. The Debrief example uses its block to get data for a Community decision. [Service organization](../AGENTS.md#service-organization) · [Cross-domain communication](architecture_brief.md#cross-domain-service-communication)
 
-**Home read.** The application shell assembles Home in [`Views::Dashboard::Overview`](../app/views/dashboard/overview.rb). Ratings supplies the viewer's current film rating relation to the Library collection and Recommendations response reads. Library owns its activity event query, and Registry owns the catalogue and film reads. Library, Ratings and Recommendations supply their own cards using Shared UI components. Home owns the layout and cross-domain sections.
+**Home read.** The application shell assembles Home in [`Views::Dashboard::Overview`](../app/views/dashboard/overview.rb). The Ratings preview uses the pending Ratings queue and then the next catalogue candidates in Ratings order. Ratings supplies the viewer's current film rating relation to the Library collection and Recommendations response reads. Library owns its activity event query, and Registry owns the catalogue and film reads. Library, Ratings and Recommendations supply their own cards using Shared UI components. Home owns the layout and cross-domain sections.
 
 ## Transactions, locks and freshness
 

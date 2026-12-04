@@ -11,7 +11,7 @@ module Views
         ratings = ::Ratings::Rating.current_for_user(viewer.id)
         film_ratings = ratings.film_values
         library = ::Library::CollectionManagement::CollectionOverview.call(user_id: viewer.id, film_ratings:,
-          watchlist_limit: COLLECTION_PREVIEW_SIZE, not_rated_limit: POSTER_PREVIEW_SIZE)
+          watchlist_limit: COLLECTION_PREVIEW_SIZE)
         catalogue = ::Registry::CatalogueQueries::CatalogueOverview.call(limit: COLLECTION_PREVIEW_SIZE)
         can_view_account = viewer.can_view_account?
         profile = ::Ratings::TasteProfiling::ViewTasteProfile.preview(user_id: viewer.id) if can_view_account
@@ -21,17 +21,14 @@ module Views
         new(profile:, preference_evidence:, recommendations:, activity: recent_activity(user_id: viewer.id),
           recommendation_stats: ::Recommendations::ResponseSummary.call(user_id: viewer.id, film_ratings:),
           member_since: (viewer.created_at if can_view_account), rated_count: ratings.count, observation_count: ratings.with_notes.count,
-          ratings_preview: ratings_preview(viewer:, watched_films: library.watched_not_rated),
+          ratings_preview: ratings_preview(viewer:),
           library:, catalogue:, member_count: ::Identity::UserRegistered.count)
       end
 
-      def self.ratings_preview(viewer:, watched_films:)
-        limit = POSTER_PREVIEW_SIZE - watched_films.size
-        return watched_films unless limit.positive?
-
-        film_ids = ::Ratings::CandidateSelection::PreviewCandidates.film_ids(user: viewer, limit:, excluding_film_ids: watched_films.map(&:id))
+      def self.ratings_preview(viewer:)
+        film_ids = ::Ratings::CandidateSelection::PreviewCandidates.film_ids(user: viewer, limit: POSTER_PREVIEW_SIZE)
         films = films_by_id(film_ids)
-        watched_films + film_ids.filter_map { |film_id| films[film_id] }
+        film_ids.filter_map { |film_id| films[film_id] }
       end
 
       def self.recent_activity(user_id:)

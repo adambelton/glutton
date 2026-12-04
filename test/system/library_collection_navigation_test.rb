@@ -1,6 +1,41 @@
 require "application_system_test_case"
 
 class LibraryCollectionNavigationTest < ApplicationSystemTestCase
+  test "full Library pages complete every poster row as the grid changes width" do
+    visit library_path
+    click_button I18n.t("identity.entry.try_it_out")
+    assert_current_path library_path
+    user = Identity::UserGuest.last
+    25.times do |index|
+      film = Registry::Film.create!(title: "Film #{index + 1}")
+      Library::LibraryFilm.new(user:, film:).add_to_watchlist!
+    end
+
+    visit library_path
+    { 1400 => 6, 750 => 4, 669 => 4, 651 => 4, 650 => 4, 649 => 4, 532 => 4, 500 => 3, 390 => 3, 320 => 3 }.each do |width, columns|
+      set_viewport(width, 900, mobile: width == 320)
+      rows = all(".library-films .film-poster-tile", count: 24).group_by { |tile| element_rectangle(tile).y }
+      assert_equal Array.new(24 / columns, columns), rows.values.map(&:size), "Poster rows at #{width}px"
+      assert_selector ".library-pagination", text: "Page 1 of 2"
+    end
+    assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
+    first(".library-films .library-card-actions").all("button", count: 2).each do |button|
+      bounds = element_rectangle(button)
+      assert_operator bounds.width, :>=, 44
+      assert_operator bounds.height, :>=, 44
+    end
+
+    set_viewport(1400, 900)
+    within ".library-pagination" do
+      click_link I18n.t("ui.pagination.next")
+      assert_text "Page 2 of 2"
+      assert_no_link I18n.t("ui.pagination.next")
+    end
+    assert_selector ".library-films .film-poster-tile", text: "Film 1", count: 1
+  ensure
+    reset_viewport
+  end
+
   test "touch confirmation keeps the paginated TMDB results open when canceled or applied" do
     client = Registry::Sources::TmdbClient
     original_search = client.method(:search)
@@ -20,8 +55,8 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     fill_in I18n.t("library.search.label"), with: "Alien"
 
     within ".library-film-search-dropdown" do
-      click_link I18n.t("library.browser.next")
-      assert_text I18n.t("library.browser.page", number: 2)
+      click_link I18n.t("ui.pagination.next")
+      assert_text I18n.t("ui.pagination.current_page", number: 2)
     end
     user = Identity::UserGuest.last
     enable_touch
@@ -48,7 +83,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     assert_selector ".ui-toast", text: I18n.t("library.detail.watched")
     assert_field I18n.t("library.search.label"), with: "Alien"
     within ".library-film-search-dropdown" do
-      assert_text I18n.t("library.browser.page", number: 2)
+      assert_text I18n.t("ui.pagination.current_page", number: 2)
       assert_selector "li", text: /Alien 6.*#{I18n.t("library.search.in_watched")}/m
       assert_selector "li", text: "Alien 7"
     end
@@ -172,7 +207,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
       assert_no_selector ".film-search-tooltip"
       watchlist_button.execute_script("this.focus()")
       assert_selector ".film-search-tooltip", text: I18n.t("library.detail.add_to_watchlist")
-      click_link I18n.t("library.browser.next")
+      click_link I18n.t("ui.pagination.next")
       assert_selector "li", count: 5
       assert_text "Alien 1-7"
       assert_text "Alien 2-3"
@@ -182,14 +217,14 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
         assert_equal [ poster.width, poster.height ], [ placeholder.width, placeholder.height ]
         assert_selector ".film-search-overview", text: "A crew answers a distress signal"
       end
-      click_link I18n.t("library.browser.next")
+      click_link I18n.t("ui.pagination.next")
       assert_selector "li", count: 2
       assert_text "Alien 2-5"
-      assert_no_link I18n.t("library.browser.next")
+      assert_no_link I18n.t("ui.pagination.next")
       assert_current_path library_path
-      click_link I18n.t("library.browser.previous")
+      click_link I18n.t("ui.pagination.previous")
       assert_text "Alien 1-7"
-      click_link I18n.t("library.browser.previous")
+      click_link I18n.t("ui.pagination.previous")
       assert_selector "h3", text: "Alien (1979)", exact_text: true
       first("li").click_button I18n.t("library.detail.add_to_watchlist")
     end

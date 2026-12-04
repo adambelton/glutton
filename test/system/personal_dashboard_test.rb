@@ -52,12 +52,24 @@ class PersonalDashboardBrowserTest < ApplicationSystemTestCase
     assert_operator element_rectangle(find(".dashboard-context")).y, :>, element_rectangle(find(".dashboard-main")).y
     assert_selector '.dashboard-main > section[aria-labelledby="dashboard-library"] + section[aria-labelledby="dashboard-activity"]:last-child',
       text: I18n.t("dashboard.activity_empty")
-    all(".dashboard-panel", minimum: 1).each do |section|
+    mobile_header = element_rectangle(find("header.ui-header"))
+    content = element_rectangle(find(".ui-content"))
+    all(".dashboard-panel", count: 5).each_with_index do |section, index|
+      first = index.zero?
       assert_equal({
-        "background-color" => "rgba(0, 0, 0, 0)", "border-top-width" => "0px",
-        "border-top-left-radius" => "0px", "padding-inline-start" => "0px", "padding-block-start" => "0px"
-      }, section.style("background-color", "border-top-width", "border-top-left-radius", "padding-inline-start", "padding-block-start"))
-      assert_in_delta element_rectangle(find(".ui-content")).x, element_rectangle(section).x, 1
+        "background-color" => "rgba(0, 0, 0, 0)", "border-top-width" => first ? "0px" : "1px",
+        "border-bottom-width" => "0px", "border-top-left-radius" => "0px", "padding-inline-start" => first ? "0px" : "16px",
+        "padding-block-start" => first ? "0px" : "16px"
+      }, section.style("background-color", "border-top-width", "border-bottom-width", "border-top-left-radius", "padding-inline-start",
+        "padding-block-start"))
+      inset_heading = element_rectangle(section.find(".dashboard-panel-heading"))
+      assert_in_delta content.x, inset_heading.x, 1
+      assert_in_delta content.width, inset_heading.width, 1
+      next if first
+
+      divider = element_rectangle(section)
+      assert_in_delta mobile_header.x, divider.x, 1
+      assert_in_delta mobile_header.width, divider.width, 1
     end
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
     within('[aria-labelledby="dashboard-community"] .dashboard-film-grid') do
@@ -138,6 +150,8 @@ class PersonalDashboardBrowserTest < ApplicationSystemTestCase
     set_viewport(390, 900, mobile: true)
     assert_selector ".dashboard-main > section[aria-labelledby=dashboard-library] + section[aria-labelledby=dashboard-activity]"
     assert_equal %w[dashboard-ratings dashboard-profile dashboard-recommendations dashboard-library dashboard-activity dashboard-community], card_order
+    divider_widths = all(".dashboard-panel", count: 6).map { |section| section.style("border-top-width").fetch("border-top-width") }
+    assert_equal [ "0px", "1px", "1px", "1px", "1px", "1px" ], divider_widths
     assert_selector ".dashboard-recommendation-grid .film-poster-tile", count: 3
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
     %w[.dashboard-library .dashboard-recommendations].each do |selector|

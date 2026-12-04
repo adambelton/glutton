@@ -49,7 +49,7 @@ class AdminRegistryFilmImportTest < ActionDispatch::IntegrationTest
       [ "Alien", "Missing film" ].each do |query|
         get tmdb_search_admin_films_path, params: { tmdb_query: query }, headers: { "Turbo-Frame" => "admin-tmdb-film-results" }
         assert_response :success
-        assert_select ".film-search-pagination", text: I18n.t("ui.search.pagination.page", number: 1, total: 1) do
+        assert_select ".film-search-pagination", text: I18n.t("ui.pagination.page", number: 1, total: 1) do
           assert_select "a", count: 0
         end
       end

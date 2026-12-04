@@ -30,7 +30,8 @@ class Library::BrowseFilmCollectionTest < ActiveSupport::TestCase
     29.times { create_entry.call }
     assert_equal single_count, count_queries.call
     page = Library::CollectionManagement::BrowseFilmCollection.call(user_id: user.id, view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 1)
-    assert_equal 25, page.entries.size
-    assert page.next_page
+    assert_equal Library::CollectionManagement::BrowseFilmCollection::PAGE_SIZE, page.entries.size
+    assert_equal 30, page.total
+    assert_equal 2, page.total_pages
   end
 end

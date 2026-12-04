@@ -49,8 +49,8 @@ class CommunityModeratorWorkspaceTest < ApplicationSystemTestCase
       end
       assert_selector "a[href='#{community_moderation_reports_path}']", count: 1
       within ".community-board-pagination" do
-        click_link I18n.t("community.pagination.next")
-        assert_text I18n.t("community.pagination.page", number: 2)
+        click_link I18n.t("ui.pagination.next")
+        assert_text I18n.t("ui.pagination.page", number: 2, total: 2)
       end
       assert_selector ".community-curation-card", count: 1
       pagination = element_rectangle(find(".community-board-pagination"))

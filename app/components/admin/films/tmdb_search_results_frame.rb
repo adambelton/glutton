@@ -65,7 +65,7 @@ module Admin
           page_path(page + 1)
         end
         current, total = batch_count > 1 ? [ batch, batch_count ] : [ page, [ page, total_pages ].max ]
-        render Shared::FilmSearchPagination.new(page: current, total:,
+        render Shared::Pagination.new(page: current, total:, label: t("ui.search.pagination.label"), class_name: "film-search-pagination",
           previous: ({ href: previous } if previous.present?), next_page: ({ href: following } if following.present?))
       end
 

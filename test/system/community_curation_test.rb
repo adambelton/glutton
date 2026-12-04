@@ -329,26 +329,26 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
       fill_in search, with: reference.title
       assert_text I18n.t("community.curations.no_matches")
       assert_no_button I18n.t("community.curations.add_film", title: reference.title)
-      assert_selector ".film-search-pagination", text: I18n.t("ui.search.pagination.page", number: 1, total: 1)
+      assert_selector ".film-search-pagination", text: I18n.t("ui.pagination.page", number: 1, total: 1)
       fill_in search, with: "The"
       within ".film-search-dropdown" do
         assert_selector ".film-search-results > li", count: 5
-        assert_text I18n.t("ui.search.pagination.page", number: 1, total: 2)
-        click_button I18n.t("ui.search.pagination.next")
+        assert_text I18n.t("ui.pagination.page", number: 1, total: 2)
+        click_button I18n.t("ui.pagination.next")
         assert_selector ".film-search-results > li", count: 2
-        assert_text I18n.t("ui.search.pagination.page", number: 2, total: 2)
-        click_button I18n.t("ui.search.pagination.previous")
-        assert_text I18n.t("ui.search.pagination.page", number: 1, total: 2)
-        click_button I18n.t("ui.search.pagination.next")
+        assert_text I18n.t("ui.pagination.page", number: 2, total: 2)
+        click_button I18n.t("ui.pagination.previous")
+        assert_text I18n.t("ui.pagination.page", number: 1, total: 2)
+        click_button I18n.t("ui.pagination.next")
       end
       assert_field search, with: "The"
       fill_in search, with: "Th"
-      assert_text I18n.t("ui.search.pagination.page", number: 1, total: 2)
+      assert_text I18n.t("ui.pagination.page", number: 1, total: 2)
       fill_in search, with: "The W"
       within ".film-search-pagination" do
-        assert_text I18n.t("ui.search.pagination.page", number: 1, total: 1)
-        assert_no_button I18n.t("ui.search.pagination.previous")
-        assert_no_button I18n.t("ui.search.pagination.next")
+        assert_text I18n.t("ui.pagination.page", number: 1, total: 1)
+        assert_no_button I18n.t("ui.pagination.previous")
+        assert_no_button I18n.t("ui.pagination.next")
       end
       assert_selector ".film-search-results > li", count: 5
       reference_top = element_rectangle(reference_row).y

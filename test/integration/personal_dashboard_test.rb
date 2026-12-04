@@ -202,14 +202,20 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     assert_select 'input[name="previous_rating_id"][value=?]', revision.id.to_s
   end
 
-  test "Home prioritises up to five recently watched films still waiting for the viewer's rating" do
+  test "Home previews up to five Ratings candidates in queue order and excludes skipped watched films" do
     viewer = register("not_rated-preview")
     another_viewer = register("not_rated-other")
     films = 6.times.map { |index| Registry::Film.create!(title: "Awaiting rating #{index}") }
     films.each_with_index do |film, index|
-      travel_to((7 - index).days.ago) { Library::LibraryFilm.new(user: viewer, film:).add_to_watched! }
+      travel_to((7 - index).days.ago) do
+        Library::LibraryFilm.new(user: viewer, film:).add_to_watched!
+        Ratings::RatingFilm.create!(user: viewer, film:)
+      end
     end
-    Ratings::RatingFilm.create!(user: another_viewer, film: films.last).submit_rating!(value: "brilliant")
+    Ratings::RatingFilm.create!(user: another_viewer, film: films.first).submit_rating!(value: "brilliant")
+    skipped = Registry::Film.create!(title: "Skipped watched film")
+    Library::LibraryFilm.new(user: viewer, film: skipped).add_to_watched!
+    Ratings::RatingFilm.create!(user: viewer, film: skipped).dismiss!
     rated = Registry::Film.create!(title: "Already rated")
     Library::LibraryFilm.new(user: viewer, film: rated).add_to_watched!
     Ratings::RatingFilm.create!(user: viewer, film: rated).submit_rating!(value: "pretty_good")
@@ -227,31 +233,37 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
       assert_select "#dashboard-ratings + dl + h3", text: "Films to rate"
       assert_select "h3 + .dashboard-ratings-grid"
       assert_select ".film-poster-title a", count: 5 do |titles|
-        assert_equal films.last(5).reverse.map(&:title), titles.map(&:text)
+        assert_equal films.first(5).map(&:title), titles.map(&:text)
       end
       assert_select "h2 a[href=?]", new_rating_path
       assert_select "form", count: 0
       assert_select "dt", text: "Ratings with notes"
     end
     assert_select ".dashboard-library" do
-      assert_select '.dashboard-rating-bar > span[data-rating="not_rated"][style=?]', "--rating-count: 6"
+      assert_select '.dashboard-rating-bar > span[data-rating="not_rated"][style=?]', "--rating-count: 7"
       assert_select '.dashboard-rating-distribution [data-rating="not_rated"] a[href=?]', library_path(view: :watched, ratings: [ "not_rated" ]) do
-        assert_select ".dashboard-rating-count", text: "6"
+        assert_select ".dashboard-rating-count", text: "7"
       end
     end
     assert_select '[aria-labelledby="dashboard-community"] dt', text: "Ratings with notes", count: 0
+
+    get new_rating_path
+    assert_response :success
+    assert_select "h2", text: films.first.title
   end
 
   test "Home fills spare Ratings places in pending and catalogue order without admitting candidates" do
     viewer = register("mixed-ratings-preview")
     watched = Registry::Film.create!(title: "Recently watched")
-    unqueued_watched = Registry::Film.create!(title: "Just watched", tmdb_metadata: { details: { vote_count: 200 } })
+    unqueued_watched = Registry::Film.create!(title: "Just watched", tmdb_metadata: { details: { vote_count: 1 } })
     pending = Registry::Film.create!(title: "Pending in Ratings")
     high_vote = Registry::Film.create!(title: "High vote count", tmdb_metadata: { details: { vote_count: 100 } })
     low_vote = Registry::Film.create!(title: "Low vote count", tmdb_metadata: { details: { vote_count: 10 } })
     Ratings::RatingFilm.create!(user: viewer, film: pending)
-    Ratings::RatingFilm.create!(user: viewer, film: watched)
     travel_to(1.day.ago) { Library::LibraryFilm.new(user: viewer, film: watched).add_to_watched! }
+    event = DomainEvents::DomainEvent.joins(:domain_event_stream)
+      .where(domain_event_streams: { user_id: viewer.id, stream_key: "film:#{watched.id}" }, name: Library::Events::FILM_MARKED_WATCHED).sole
+    Ratings::EventHandlers::ConsumeLibraryEvent.call(event:, user: viewer)
     Library::LibraryFilm.new(user: viewer, film: unqueued_watched).add_to_watched!
 
     get new_session_path
@@ -263,7 +275,7 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     assert_select "#dashboard-ratings + dl + h3", text: "Films to rate"
     assert_select "h3 + .dashboard-ratings-grid"
     assert_select ".dashboard-ratings-grid .film-poster-title a", count: 5 do |titles|
-      assert_equal [ unqueued_watched, watched, pending, high_vote, low_vote ].map(&:title), titles.map(&:text)
+      assert_equal [ pending, watched, high_vote, low_vote, unqueued_watched ].map(&:title), titles.map(&:text)
     end
   end
 
@@ -275,11 +287,15 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     another_not_rated = Registry::Film.create!(title: "Another accepted without a rating")
     rejected = Registry::Film.create!(title: "Rejected but rated")
     pending = Registry::Film.create!(title: "Pending recommendation")
+    earlier = Registry::Film.create!(title: "Earlier recommendation")
+    suppressed = Registry::Film.create!(title: "Suppressed recommendation")
     [ accepted, unwatched, another_not_rated ].each do |film|
       Recommendations::RecommendationFilm.create!(user: viewer, film:, recommended_at: Time.current).record_response!(response: "accepted")
     end
     Recommendations::RecommendationFilm.create!(user: viewer, film: rejected, recommended_at: Time.current).record_response!(response: "rejected")
     Recommendations::RecommendationFilm.create!(user: viewer, film: pending, recommended_at: Time.current)
+    Recommendations::RecommendationFilm.create!(user: viewer, film: earlier, recommended_at: 1.day.ago)
+    Recommendations::RecommendationFilm.create!(user: viewer, film: suppressed, recommended_at: 2.days.ago).suppress!
     rating_film = Ratings::RatingFilm.create!(user: viewer, film: accepted)
     original = rating_film.submit_rating!(value: "garbage")
     rating_film.revise_rating!(previous_rating_id: original.id, value: "brilliant")
@@ -293,6 +309,9 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     assert_select '[aria-labelledby="dashboard-recommendations"]' do
       assert_select "h3", text: "Your ratings for accepted recommendations"
       assert_select ".dashboard-recommendation-totals + h3 + .dashboard-recommendation-grid"
+      assert_select ".film-poster-title", count: 2 do |titles|
+        assert_equal [ earlier.title, pending.title ], titles.map(&:text)
+      end
       assert_select ".dashboard-recommendation-totals div", text: "Accepted3"
       assert_select ".dashboard-recommendation-totals div", text: "Rejected1"
       assert_select ".dashboard-rating-bar[aria-hidden=true]" do
@@ -313,6 +332,10 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
       end
       assert_select ".dashboard-rating-count", text: "0%", count: 3
     end
+
+    get recommendation_path
+    assert_response :success
+    assert_select "h2", text: earlier.title
   end
 
   private

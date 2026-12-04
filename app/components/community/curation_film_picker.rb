@@ -16,7 +16,7 @@ module Community
     def view_template
       fieldset(class: "community-reference-picker", data: { controller: "curation-film-picker",
         action: ("resize@window->curation-film-picker#fitDropdown scroll@document->curation-film-picker#fitDropdown:capture" if @in_dialog),
-        curation_film_picker_page_label_value: t("ui.search.pagination.page", number: "{number}", total: "{total}"),
+        curation_film_picker_page_label_value: t("ui.pagination.page", number: "{number}", total: "{total}"),
         curation_film_picker_saved_ids_value: @saved_film_ids.map(&:to_s).to_json }) do
         legend do
           plain @heading
@@ -68,7 +68,7 @@ module Community
     end
 
     def pagination
-      render Shared::FilmSearchPagination.new(page: 1, total: 1,
+      render Shared::Pagination.new(page: 1, total: 1, label: t("ui.search.pagination.label"), class_name: "film-search-pagination",
         previous: { hidden: true, data: { curation_film_picker_target: "previous", action: "curation-film-picker#previousPage" } },
         next_page: { hidden: true, data: { curation_film_picker_target: "next", action: "curation-film-picker#nextPage" } },
         page_attributes: { aria: { live: "polite" }, data: { curation_film_picker_target: "page" } })

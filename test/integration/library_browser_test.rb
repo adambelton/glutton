@@ -83,13 +83,16 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
     assert_select ".library-films h3", count: 1
     assert_select 'input[type="search"][value="50% FILM"]'
     assert_select "a[href=?]", library_path(view: "watched", ratings: [ "not_rated" ]), text: "×"
+    assert_select ".library-pagination span", text: "Page 1 of 1"
+    assert_select ".library-pagination a", count: 0
 
     get library_path(view: "watched", ratings: [ "not_rated" ], q: "%")
     assert_select ".library-films h3", count: 1
     assert_select ".library-films h3", text: film.title
 
-    get library_path(view: "watched", q: "film")
-    assert_select "a[href=?]", library_path(view: "watched", q: "film", page: 2)
+    get library_path(view: "watched", ratings: [ "not_rated" ], q: "film")
+    assert_select ".library-pagination span", text: "Page 1 of 2"
+    assert_select "a[href=?]", library_path(view: "watched", ratings: [ "not_rated" ], q: "film", page: 2)
     get library_path(q: [ "film" ])
     assert_response :bad_request
   end
@@ -149,23 +152,27 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
 
   test "pagination is bounded stable and preserves view while tabs reset page" do
     freeze_time do
-      rows = 27.times.map { |i| entry(title: "Film #{i}") }
+      page_size = Library::CollectionManagement::BrowseFilmCollection::PAGE_SIZE
+      rows = (page_size + 2).times.map { |i| entry(title: "Film #{i}") }
       get library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED)
-      assert_select "h3", count: 25
-      assert_equal rows.reverse.first(25).map { |row| row.film.title }, Nokogiri::HTML(response.body).css("h3").map(&:text)
-      assert_select "a[href=?]", library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 2)
+      assert_select "h3", count: page_size
+      assert_equal rows.reverse.first(page_size).map { |row| row.film.title }, Nokogiri::HTML(response.body).css("h3").map(&:text)
+      assert_select ".library-pagination span", text: "Page 1 of 2"
+      assert_select "a[rel=next][href=?]", library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 2)
       get library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 2)
       assert_select "h3", count: 2
-      assert_select "a[href=?]", library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 1)
-      assert_select "a", text: "Next", count: 0
+      assert_select ".library-pagination span", text: "Page 2 of 2"
+      assert_select "a[rel=prev][href=?]", library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 1)
+      assert_select ".library-pagination a[rel=next]", count: 0
       assert_select "nav.library-tabs" do
         assert_select "a", count: 2
         assert_select "a[href=?]", library_path(view: "watchlist")
         assert_select 'a[aria-current="page"][href=?]', library_path(view: "watched")
       end
-      get library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 3)
-      assert_select "h3", count: 0
-      assert_select "p", "No watched films on this page."
+      get library_path(view: "watched", q: "Film", ratings: [ "not_rated" ], page: 3)
+      assert_redirected_to library_path(view: "watched", q: "Film", ratings: [ "not_rated" ], page: 2)
+      follow_redirect!
+      assert_select ".library-pagination span", text: "Page 2 of 2"
     end
   end
 

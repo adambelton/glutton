@@ -25,8 +25,8 @@ module Identity
             render Shared::CollectionSearchField.new(label: t("library.browser.search.#{view}"), controls: nil, input_data: {}, clear_data: {})
           end
         end
-        render ::Library::FilmCollection.new(view:, page: ::Library::CollectionManagement::BrowseFilmCollection::Page.new(entries:, next_page: false),
-          page_number: 1, ratings:, preview: true) do |library_film, index|
+        sample_page = CountedPage.new(entries:, number: 1, total: entries.size, total_pages: 1)
+        render ::Library::FilmCollection.new(view:, page: sample_page, ratings:, preview: true) do |library_film, index|
           sample = samples.fetch(index)
           value = sample.fetch(:rating)
           sample_rating = value || ::Ratings::RatingFilm::NOT_RATED if watched
