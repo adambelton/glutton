@@ -221,20 +221,13 @@ The **taste profile is derived only from explicit expressions**, never from rati
 
 Maintain the distinction between direct evidence and inferred attribution. Reinterpretation must not recursively feed its conclusions into the taste profile or count reinterpreted evidence as independent additional user statements. The initial numeric formula, balance between implicit and explicit evidence, degree of redistribution and approach to conflicting/conditional preferences are **open experimental and architectural decisions**.
 
-### 6.3 Save-time assessment, profile building and periodic improvements
+### 6.3 Save-time assessment, profile building and reassessment
 
-Saving a film triggers two distinct assessments:
+Saving a rating durably schedules a rating quality assessment. A journal change also requests a Glutton Profile assessment. Viewers can continue rating while either workflow runs.
 
-1. **Quality scoring through JEV:** Assess implicit evidence from the rating and explicit evidence from the submitted expressions. Profile-informed interpretation uses the applicable taste profile and preserves its actual input version, following the Ratings scoring design. JEV handles both kinds of quality scoring; Claude is not required for this scoring round. Preserve the distinction between implicit and explicit evidence.
-2. **Expressions profile building:** Independently assess whether the submitted expressions meaningfully change the viewer's explicit preference understanding. Profile synthesis and updates require an LLM call. No JEV gate is assumed; meaningful-change criteria and processing cadence remain for the Ratings implementation. The profile remains exclusively grounded in original expressions.
+The rating quality assessment checks the film’s journal and applies the published Glutton Profile to unresolved qualities. The overall rating supplies the baseline. The Glutton Profile assessment looks for preferences across the viewer’s original journals, and publishing a new revision requests reassessment of current rating quality scores. This lets a viewer who adds journals after rating many films benefit from profile evidence on those earlier ratings.
 
-New expressions benefit recommendations through their own explicit scoring once processing completes. Updated profiles inform subsequently assessed films once available. Earlier ratings are reinterpreted through periodic scoring improvements, including the implicit scoring of the submission that changed the profile. A viewer who first rates many films without expressions and later adds some receives that retrospective benefit when reassessment runs.
-
-Saving viewer input and completing assessment are distinct. Users should be able to continue rating while processing completes. Do not claim that recommendations already reflect changes still awaiting processing.
-
-The exact periodic cadence, meaningful-change criteria and any manual/on-demand refresh control remain open. A profile assessment that finds no material change should not force full historical recalculation. New ratings need not reprocess all previous ratings. Retain sufficient input/version provenance to recover from failures and revise assessments after edits or processing improvements.
-
-Refresh must replace or supersede previous interpretations rather than count them again. It must not feed inferred conclusions into the taste profile. The detailed reassessment method, reuse opportunities and cost limits belong to implementation experiments; constant live reprocessing is not required.
+Reassessment supersedes the previous score set and retains the evidence and policies that produced it. Recommendations reflect the latest applied rating quality scores. Inferred scores stay outside profile synthesis. See the [Ratings scoring design](ratings_scoring_design.md) and [assessment rerun guide](assessment_reruns.md) for current triggers, evidence reuse and recovery.
 
 ### 6.4 Matching baseline
 

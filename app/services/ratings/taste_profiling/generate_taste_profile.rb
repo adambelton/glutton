@@ -12,13 +12,18 @@ module Ratings
 
       attr_reader :input, :result
 
-      def initialize(evidence:, basis:, trace_id:, tracer:, trace_tags:)
+      def self.prompt
+        { "version" => CURRENT_VERSION, "instructions" => INSTRUCTIONS,
+          "sha256" => Digest::SHA256.hexdigest(INSTRUCTIONS), "schema" => SCHEMA }
+      end
+
+      def initialize(evidence:, previous_profile_basis:, trace_id:, tracer:, trace_tags:)
         @evidence, @trace_id, @tracer, @trace_tags = evidence, trace_id, tracer, trace_tags
         @notes_by_rating = evidence.index_by { |note| note.fetch("rating_id") }
-        @basis = basis
+        @previous_profile_basis = previous_profile_basis
         @input = []
-        @changes = NoteComparison.new(previous: basis&.fetch(:evidence) || [], current: evidence)
-        @prior_claims = basis.present? ? prior_claims : []
+        @changes = NoteComparison.new(previous_notes: previous_profile_basis&.fetch(:evidence) || [], current_notes: evidence)
+        @prior_claims = previous_profile_basis.present? ? prior_claims : []
         @note_changes = @changes.changes.map { |before, after| note_change(before, after) }
         citable_ids = citable_rating_ids
         @note_changes += @changes.retained.values.reject { |note| citable_ids.include?(note.fetch("rating_id")) }
@@ -37,13 +42,13 @@ module Ratings
       private
 
       def synthesis_input
-        previous_profile = { "narrative" => @basis.fetch(:profile), "claims" => @prior_claims } if @basis.present?
+        previous_profile = { "narrative" => @previous_profile_basis.fetch(:profile), "claims" => @prior_claims } if @previous_profile_basis.present?
         { "previous_profile" => previous_profile, "note_changes" => @note_changes }
       end
 
       def prior_claims
-        evidence = @basis.fetch(:evidence).index_by { |note| note.fetch("rating_id") }
-        @basis.fetch(:annotations).map do |annotation|
+        evidence = @previous_profile_basis.fetch(:evidence).index_by { |note| note.fetch("rating_id") }
+        @previous_profile_basis.fetch(:annotations).map do |annotation|
           supporting_notes = annotation.fetch("citations").group_by { |citation| citation.fetch("rating_id") }.map do |id, citations|
             prior_support(evidence.fetch(id), citations)
           end
@@ -51,18 +56,18 @@ module Ratings
         end
       end
 
-      def prior_support(previous, citations)
-        id = previous.fetch("rating_id")
-        current = @changes.current_by_film[previous.fetch("film_id")]
+      def prior_support(previous_note, citations)
+        id = previous_note.fetch("rating_id")
+        current_note = @changes.current_notes_by_film[previous_note.fetch("film_id")]
         quotes = citations.map do |citation|
-          previous.fetch("text")[citation.fetch("start_offset")...citation.fetch("end_offset")]
+          previous_note.fetch("text")[citation.fetch("start_offset")...citation.fetch("end_offset")]
         end
         support = {
-          "film_title" => previous.fetch("film_title"), "previous_rating_id" => id,
-          "current_rating_id" => current&.fetch("rating_id"), "quotes" => quotes,
-          "retained_quotes" => quotes.select { |quote| current && unique_quote_start(current.fetch("text"), quote) }
+          "film_title" => previous_note.fetch("film_title"), "previous_rating_id" => id,
+          "current_rating_id" => current_note&.fetch("rating_id"), "quotes" => quotes,
+          "retained_quotes" => quotes.select { |quote| current_note.present? && unique_quote_start(current_note.fetch("text"), quote) }
         }
-        support["text"] = previous.fetch("text") if @changes.retained.key?(id)
+        support["text"] = previous_note.fetch("text") if @changes.retained.key?(id)
         support
       end
 
@@ -80,9 +85,9 @@ module Ratings
         change
       end
 
-      def synthesis_basis
+      def recorded_synthesis_basis
         {
-          "previous_profile_revision_id" => @basis.fetch(:revision_id),
+          "previous_profile_revision_id" => @previous_profile_basis.fetch(:revision_id),
           "note_changes" => @note_changes.map { |change| change.slice("before_rating_id", "after_rating_id") },
           "retained_rating_ids" => @changes.retained.transform_values { |note| note.fetch("rating_id") }
         }
@@ -159,10 +164,8 @@ module Ratings
           annotations = validated_conclusions(profile, conclusions)
           summary = validated_summary(summary)
         end
-        provenance = result.slice("settings").merge(
-          "prompt" => { "version" => CURRENT_VERSION, "instructions" => INSTRUCTIONS,
-            "sha256" => Digest::SHA256.hexdigest(INSTRUCTIONS), "schema" => SCHEMA })
-        provenance["basis"] = synthesis_basis if @basis.present?
+        provenance = result.slice("settings").merge("prompt" => self.class.prompt)
+        provenance["basis"] = recorded_synthesis_basis if @previous_profile_basis.present?
         [ profile, annotations, summary, provenance.merge("provider" => provider, "model" => model, "usage" => usage.slice("input", "output")) ]
       end
 

@@ -18,6 +18,13 @@ module Ratings
       { revision_id: id, profile:, evidence: output.fetch("evidence"), annotations: }
     end
 
+    def synthesis_policy_outdated?(prompt)
+      return false if notes.pluck("film_id").uniq.size < TasteProfile::MINIMUM_SUPPORTING_FILMS
+
+      synthesis = taste_profile_revision_eval.output["synthesis"]
+      synthesis.present? && synthesis["prompt"]&.slice("instructions", "schema") != prompt.slice("instructions", "schema")
+    end
+
     def readonly?
       super || persisted?
     end

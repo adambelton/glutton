@@ -118,7 +118,7 @@ Qualities and quality categories are editable descriptive product data. Do not i
 
 Reprocessing replaces or supersedes an interpretation. It must not accumulate duplicate evidence. Running the same assessment or aggregation repeatedly with identical inputs must not amplify preference strength.
 
-Group constants that represent a set of model values in named modules so references carry the context of the value. For example, use `Rating::Values::BRILLIANT` and `RatingQuality::Classifications::UNEXPRESSED`.
+Group constants that represent a set of model values in named modules so references carry the context of the value. For example, use `Rating::Values::BRILLIANT` and `RatingQuality::ScoreSources::RATING_JOURNAL`.
 
 ### Service organisation and naming
 
@@ -130,7 +130,7 @@ The retained Community domain uses Board for the mixed post feed, search and car
 
 Use `Browse` for paginated queries over local collections, as in `BrowseCatalogue`, `BrowseUsers`, `BrowseFilmCollection`, `BrowseCurations` and `BrowseInitialRatingFilms`. Use source-specific names for remote searches, such as `SearchTmdbFilmsForImport`. Page names describe returned values, such as `CountedPage`. Give presentation components names that identify their role when related components sit side by side, such as `TmdbFilmSearchResultRow`, `TmdbFilmSearchResultsPanel` and `TmdbSearchResultsFrame`.
 
-Keep closely collaborating commands, queries, calculations, AI operations, validators, value objects and assets together; group domain exceptions in the domain’s errors directory. Flat capability interiors make their collaborations traceable. Keep question JSON and prompt text adjacent to their consuming operations. Versioned operation assets use the consuming Ruby file stem with a numbered suffix, such as `evaluate_explicit_qualities.rb` and `evaluate_explicit_qualities_v1.json`; shared provider configuration keeps its provider-oriented name. There is no global queries, values, policies or AI layer; a supporting object belongs beside its closest collaborators. TmdbMetadata and WikipediaContext therefore remain in Registry::Sources, while Subscription remains in DomainEvents::Delivery.
+Keep closely collaborating commands, queries, calculations, AI operations, validators, value objects and assets together; group domain exceptions in the domain’s errors directory. Flat capability interiors make their collaborations traceable. Keep question JSON and prompt text adjacent to their consuming operations. Use the owning service’s filename stem and a numbered suffix for versioned JSON policies, such as `check_journal_evidence.rb` and `check_journal_evidence_v1.json`. Rename the policy files with their service and preserve their contents and version numbers for a naming-only change. Shared provider configuration keeps its provider-oriented name. There is no global queries, values, policies or AI layer; a supporting object belongs beside its closest collaborators. TmdbMetadata and WikipediaContext therefore remain in Registry::Sources, while Subscription remains in DomainEvents::Delivery.
 
 Choose a class name from its responsibility, complete interface, return value and lifecycle. A `.call` method alone does not establish whether it is an operation or information object. Avoid names that could reasonably describe both a command and its resulting artefact.
 
@@ -139,7 +139,7 @@ Choose a class name from its responsibility, complete interface, return value an
 | Commands/application coordinators | ScoreRatingQualities coordinates assessment and applied scores; RefreshTasteProfile coordinates one viewer's refresh/publication; AssignInitialFilmQualities records and applies initial assignments. Use actions describing outcomes. |
 | Queries/calculations | FindCurrentRating and FilmIdsByTmdbVoteCount identify what is retrieved or derived. Preserve clear existing names rather than forcing grammatical uniformity. |
 | Information/results | NoteComparison calculates once in its constructor and exposes changes, retained notes and current mappings. It represents a comparison rather than a command called NoteChanges. |
-| Executable AI operations | EvaluateRatingQualities combines explicit and implicit judgments; EvaluateInitialFilmQualities executes support judgments and selection; GenerateTasteProfile produces validated proposed text and citations without publication. Retained input/result state does not make these passive result objects. |
+| Executable AI operations | EvaluateRatingQualities combines CheckJournalEvidence and CheckProfileEvidence; EvaluateInitialFilmQualities executes support judgments and selection; GenerateTasteProfile produces validated proposed text and citations without publication. Retained input/result state does not make these passive result objects. |
 | Persisted evaluation evidence | RatingQualityEval, FilmQualityEval and TasteProfileRevisionEval represent immutable assessment evidence/provenance. They are distinct from executable operations and applied domain results. |
 | Exceptions | Name the specific failure under its owning domain’s Errors namespace, preserving reason and recovery contracts. |
 
@@ -195,46 +195,25 @@ Source-backed film information is directly accessible; normal navigation is thro
 
 ## 6. Saving a rated film
 
-Scoring clarification, 22 October 2026: [Ratings scoring design](ratings_scoring_design.md) records the agreed unexpressed, implicitly expressed and explicitly expressed classifications, current-profile recomputation rules and proposed Rating/RatingQuality relationships. Profile versions and evidence classifications follow that design. The current rating flow captures original expressions; scoring and profile processing remain deferred.
+A Ratings operation validates the rating and saves the rating version and its original journal together. It queues a rating quality assessment in the same transaction. When the journal text changes, Ratings also records a pending Glutton Profile refresh. Scoring can start as soon as the rating is saved.
 
-### Record the submission
+### Rating quality assessment
 
-A Ratings operation validates its own seen confirmation and the rating, without requiring a Library watched record, then atomically persists the rating and expressions and preserves the submitted rating and original expressions. The viewer can continue rating once their input is durably saved.
+One assessment produces a complete quality score set for one rating. It runs the journal evidence check first and uses the latest published Glutton Profile for qualities that still need a profile evidence check. The overall rating supplies the baseline where neither source resolves a quality. Each score stores its `score_source` and links to the evaluation that records the policies and supporting evidence.
 
-Saving and assessment completion are distinct states. Provider failure must not lose the submission. Deferred work must be durably discoverable and retryable; the exact database-backed job or pending-work mechanism is an implementation decision.
+### Glutton Profile assessment
 
-### Branch A: quality scoring through JEV
-
-Use the rating, submitted expressions, relevant film knowledge and the applicable taste profile to produce:
-
-1. Implicit quality evidence based on the rating, interpreted using that profile.
-2. Explicit quality evidence based on the expressions submitted for this film.
-
-Record the actual profile/input versions used and reject stale work. Both kinds of scoring are handled through JEV; Claude is not required for this round of scoring. This specifies responsibility, not whether the assessments require one provider request or several.
-
-Store implicit and explicit outputs separately enough to inspect and evaluate them. How JEV represents relevance, direction and strength, and how these outputs combine, must be established through experiments.
-
-### Branch B: taste profile assessment
-
-Use an LLM call to synthesize and update the taste profile from original expressions, preserving their context. No JEV gate is assumed. Meaningful-change criteria, synthesis inputs, revision semantics and cadence remain for the Ratings implementation. Preserve original expressions and processing state so failures can be recovered without treating inferred quality scores as new user statements.
-
-Submissions without expressions do not require profile synthesis. Edits and deletions require reassessing the affected explicit evidence; an additions-only novelty check is insufficient for removing an earlier claim.
+The profile uses original journals across films. OpenAI synthesizes a narrative, anchored conclusions and a Home preview when the viewer has notes across at least two films. Inferred quality scores and rating values stay outside the synthesis evidence. The existing profile remains available while a refresh is pending. Profile publication records a request and queues reassessment of the viewer’s current ratings in the same transaction.
 
 ### Completion and concurrency
 
-The two branches may complete independently. Completed scoring can affect recommendations without waiting for profile synthesis. A new profile revision informs subsequent assessments once available, and makes historical assessments candidates for refresh.
+The workflows complete independently. A rating quality job uses the profile revision available when it starts and records that revision on the evaluation. A newer profile revision can supersede older scores without rewriting that score set. The apply step checks whether the candidate is still current and can apply. A failed or obsolete assessment leaves the last applied result in place. [Ratings scoring and concurrency](ratings_scoring_design.md)
 
-Rapid submissions may be assessed against the same profile revision while processing is pending. Record this honestly and reconcile through reassessment. Profile updates must detect an outdated base revision and merge or retry against current explicit evidence, rather than overwrite another update. The serialization strategy remains open.
+## 7. Immediate effects and reassessment
 
-## 7. Immediate effects and periodic reassessment
+Journal evidence affects the current film’s scores once its rating quality assessment completes. Later, a new Glutton Profile revision can inform the viewer’s current ratings, including the one that contributed the journal. Compatible journal answers can be reused.
 
-An expression contributes explicit evidence for its own film as soon as scoring completes. After its profile update completes, it can inform implicit scoring of subsequent submissions. Existing assessments are updated later through periodic or explicitly triggered work.
-
-Refresh considers all relevant rated films, including the implicit assessment of the submission that caused the profile change. It recomputes from authoritative inputs and selected current revisions, preserving the distinction between direct expression evidence and inferred attribution.
-
-Track freshness through input revisions rather than a single ambiguous updated timestamp. Relevant changes include ratings, expressions, taste profile, accepted film qualities, vocabulary and scoring method. Different changes may require different processing stages; a profile change need not require reclassifying unchanged expression text.
-
-The exact refresh cadence, material-change criteria and whether MVP offers a manual refresh control remain open. Coalesce superseded work, bound provider costs, and avoid claiming that recommendations incorporate a profile revision before the relevant processing completes.
+A verified production release can also request work for saved results created under stale policies. Foundation records one check per commit, with counts for rating quality jobs and Glutton Profile refresh requests. Ratings owns eligibility and evidence reuse. Changes to accepted film qualities or their definitions have a separate future reassessment path. [Policy changes and recovery](assessment_reruns.md#assessment-policy-changes)
 
 ## 8. Recommendation construction
 

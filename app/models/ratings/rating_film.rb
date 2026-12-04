@@ -23,6 +23,12 @@ module Ratings
       !ratings.exists?
     end
 
+    def accepted_quality_definitions
+      film.qualities.order(:id).to_h do |quality|
+        [ quality.id.to_s, { "name" => quality.name, "match_rule" => quality.match_rule, "not_sufficient" => quality.not_sufficient } ]
+      end
+    end
+
     def submit_rating!(value:, notes: nil)
       transaction do
         raise Ratings::Errors::AlreadyRated unless can_submit_rating?

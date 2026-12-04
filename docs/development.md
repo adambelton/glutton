@@ -61,6 +61,14 @@ Render runs `bin/rails db:prepare` before switching traffic to the new web insta
 2. **Switch the web and worker code.** If both versions run at once, keep their reads and writes compatible for the overlap. Complete any required data migration before the new code depends on the migrated values. Verify that both services are on the intended commit, old processes have drained, a signed-in request exercises the changed path, and the worker completes an affected job. Check runtime logs for errors during the transition.
 3. **Drop obsolete columns in a separate release.** Once both services have stopped using the old columns, remove them in a later migration. Confirm that the running versions and the intended rollback version can operate after removal. A Render application rollback does not reverse a database migration.
 
+### Post-deploy data jobs
+
+The [Production post-deploy workflow](../.github/workflows/post-deploy.yml) follows successful CI on `main`. It waits for the production web and worker services to report that commit live, then starts a Render one-off job on the worker build. The Rails task verifies the build commit and migration state and records `checked_at`, `rating_assessment_jobs_queued` and `glutton_profile_refreshes_requested` once per commit. A successful check can record two zeroes. The requests and queue entries commit with the receipt. Inspect GoodJob for individual job outcomes.
+
+Before the first production run, configure `RENDER_API_KEY` as a secret and `RENDER_WEB_SERVICE_ID` and `RENDER_WORKER_SERVICE_ID` as variables in the GitHub Actions `production` environment. Use a Render credential with access to read the production deploys and create and read one-off jobs. Retry a failed workflow after checking the two live commits. For a deploy started directly in Render or for manual recovery, verify both services are live on the same commit, then run `bin/rails 'release:enqueue_post_deploy[COMMIT]'` in the matching production worker shell. Use the full SHA.
+
+Register domain enqueuers in [EnqueuePostDeployJobs](../app/services/foundation/enqueue_post_deploy_jobs.rb). Each enqueuer provides an `enqueue!` entry point that participates in the release database transaction, returns its work count, and raises on failure. Ratings checks the synthesis policy for Glutton Profile assessments and the journal and profile evidence policies for rating quality assessments. It records pending profile refreshes and queues rating quality reassessments. [Policy reassessment flow](assessment_reruns.md#assessment-policy-changes)
+
 ## Accounts and mail
 
 Set `APP_ORIGIN` to the actual application origin for registration and recovery links. Development supports localhost and the `glutton.local` alias. For the alias, map `glutton.local` to `127.0.0.1` in the local hosts file. Production uses an HTTPS origin.
@@ -91,11 +99,15 @@ Bring the same private export into the post-deploy shell before importing. It co
 
 ## Background processing
 
-See [domain event operations](domain_event_operations.md) for worker configuration and delivery diagnostics. GoodJob schedules taste-profile refresh every 15 minutes in production. Superusers can inspect and queue a refresh of their own profile from Account. Operators can process pending requests from the console with `Ratings::TasteProfiling::ProcessProfileRefreshes.call`. See [AI configuration](ai_configuration.md) for provider setup.
+See [domain event operations](domain_event_operations.md) for worker configuration and delivery diagnostics. [Model assessment reruns](assessment_reruns.md) covers automatic triggers, manual recovery and unsupported reruns. See [AI configuration](ai_configuration.md) for provider setup.
 
 Public film imports with ready Wikipedia source context enqueue initial quality assignment on `registry_assignment`. The `bin/dev` worker includes that queue. Workers configured with an explicit queue list need to include it to process public imports.
 
 The retained Community alert jobs used the `default` queue. The application skips Community alert delivery when a queued job runs.
+
+### Rating quality prompt benchmark
+
+Run the [synthetic journal cases](../test/live/rating_quality_score_cases.yml) when changing the journal or profile scoring questions. With an approved budget and the development TypeSafe key configured, run `RATING_QUALITY_LIVE_BUDGET_USD=0.02 bin/rails test test/live/rating_quality_scores_live.rb`. The suite compares each final score and evidence source with the expected result and writes the requests and responses under the ignored `tmp/` directory. Review any mismatch before releasing a prompt change. The suite is opt-in and uses synthetic data.
 
 ## Quality vocabulary seed
 

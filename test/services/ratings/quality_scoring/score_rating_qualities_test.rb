@@ -4,6 +4,7 @@ require_relative "../../../support/tmdb_http"
 require Rails.root.join("test/support/taste_profile_openai_stub")
 
 class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
   include TasteProfileOpenaiStub
   Client = Struct.new(:handler) do
     def configuration
@@ -130,9 +131,70 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
     assert_equal 2, phases.size
     assert_equal revision.id, evaluation.output.dig("implicit_assessment", "profile_revision_id")
-    assert_equal({ @quality.id => [ "explicitly_expressed", 5 ], @other_quality.id => [ "implicitly_expressed", 3 ] },
-      evaluation.rating_qualities.pluck(:quality_id, :classification, :score).to_h { |id, classification, score| [ id, [ classification, score ] ] })
+    assert_equal({ @quality.id => [ "rating_journal", 5 ], @other_quality.id => [ "glutton_profile", 3 ] },
+      evaluation.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
     assert_nil assess(rating, no_call_client)
+  end
+
+  test "a changed profile question policy reuses the journal for the same profile revision" do
+    rating = submit([ "Dread builds slowly." ])
+    add_profile_evidence(@user)
+    revision = publish_profile
+    policy = Ratings::QualityScoring::CheckProfileEvidence
+    original_policy = policy.method(:question_policy)
+    older_policy = original_policy.call.merge("minimum_support" => 0.85)
+    policy.define_singleton_method(:question_policy) { older_policy }
+    original = assess(rating, Client.new(->(questions:, **) { response(questions) }))
+    policy.define_singleton_method(:question_policy, original_policy)
+
+    assert_enqueued_with(job: Ratings::AssessRatingQualitiesJob, args: [ rating.id ]) do
+      Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
+    end
+    client = Client.new(lambda do |questions:, phase:, **|
+      assert_equal "assess-implicit-quality-evidence", phase
+      response(questions, questions.keys.grep(/_reinforces\z/).index_with(0.80))
+    end)
+    updated = assess(rating, client)
+
+    assert_equal revision.id, updated.profile_revision_id
+    assert_equal [ "assess-implicit-quality-evidence" ], updated.input.pluck("phase")
+    assert_equal original.id, updated.inherited_explicit_evaluation_id
+    assert_nil updated.output.dig("implicit_assessment", "source_evaluation_ids")
+    assert_equal [ 2, 2 ], original.rating_qualities.pluck(:score)
+    assert_equal [ 3, 3 ], updated.rating_qualities.pluck(:score)
+    assert_nil assess(rating, no_call_client)
+    assert_no_enqueued_jobs(only: Ratings::AssessRatingQualitiesJob) do
+      Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
+    end
+  ensure
+    policy.define_singleton_method(:question_policy, original_policy) if original_policy
+  end
+
+  test "changing both policies reruns the journal and all unresolved profile questions" do
+    rating = submit([ "The tension stayed with me." ])
+    add_profile_evidence(@user)
+    publish_profile
+    policy = Ratings::QualityScoring::CheckProfileEvidence
+    current_policy = policy.method(:question_policy)
+    older_policy = current_policy.call.merge("minimum_support" => 0.85)
+    policy.define_singleton_method(:question_policy) { older_policy }
+    client = Client.new(lambda do |questions:, phase:, **|
+      supported = phase == "assess-explicit-quality-evidence" ? { "notes_#{rating.id}_quality_#{@quality.id}_reinforces" => 0.90 } : {}
+      response(questions, supported)
+    end)
+    stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+      assess(rating, client)
+    end
+    policy.define_singleton_method(:question_policy, current_policy)
+
+    updated = assess(rating, client)
+
+    assert_equal [ "assess-explicit-quality-evidence", "assess-implicit-quality-evidence" ], updated.input.pluck("phase")
+    assert_nil updated.inherited_explicit_evaluation_id
+    assert_nil updated.output.dig("implicit_assessment", "source_evaluation_ids")
+    assert_equal [ @other_quality.id.to_s ], updated.input.last.dig("request", "state", "qualities").keys
+  ensure
+    policy.define_singleton_method(:question_policy, current_policy) if current_policy
   end
 
   test "profile reassessment preserves explicit judgments when the initial evaluation publishes during JEV work" do
@@ -244,7 +306,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     evaluation = assess(rating, client)
 
     assert_equal({ @quality.id => 5, @other_quality.id => 0 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
-    assert_equal({ "direct_notes" => 1, "glutton_profile" => 1, "ratings_only" => 0 },
+    assert_equal({ "rating_journal" => 1, "glutton_profile" => 1, "rating" => 0 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
   end
 
@@ -263,10 +325,39 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
     evaluation = assess(rating, client)
 
-    assert_equal({ @quality.id => [ "implicitly_expressed", 3 ], @other_quality.id => [ "explicitly_expressed", 0 ] },
-      evaluation.rating_qualities.pluck(:quality_id, :classification, :score).to_h { |id, classification, score| [ id, [ classification, score ] ] })
-    assert_equal({ "direct_notes" => 2, "glutton_profile" => 0, "ratings_only" => 0 },
+    assert_equal({ @quality.id => [ "rating_journal", 3 ], @other_quality.id => [ "rating_journal", 0 ] },
+      evaluation.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
+    assert_equal({ "rating_journal" => 2, "glutton_profile" => 0, "rating" => 0 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
+  end
+
+  test "the database supplies score sources on inserts from a worker writing only classifications" do
+    baseline_quality = quality_categories(:tone).qualities.create!(name: "Bleakness")
+    Registry::FilmQuality.create!(film: @film, quality: baseline_quality)
+    rating = submit([ "The practical effects were great." ])
+    add_profile_evidence(@user)
+    publish_profile
+    client = Client.new(lambda do |questions:, phase:, **|
+      supported = if phase == "assess-explicit-quality-evidence"
+        "notes_#{rating.id}_quality_#{@quality.id}_praises_execution"
+      else
+        "quality_#{@other_quality.id}_reinforces"
+      end
+      response(questions, { supported => 0.95 })
+    end)
+    applied = assess(rating, client)
+    assessment = Struct.new(:input, :result).new(applied.input, applied.output)
+    legacy_evaluation = Ratings::RatingQualityEval.record!(rating:, assessment:)
+    legacy_evaluation.rating_qualities.insert_all!(applied.rating_qualities.map do |quality_score|
+      { rating_id: rating.id, quality_id: quality_score.quality_id,
+        classification: quality_score.classification, score: quality_score.score }
+    end)
+
+    sources = { @quality.id => "rating_journal", @other_quality.id => "glutton_profile", baseline_quality.id => "rating" }
+    assert_equal sources, legacy_evaluation.rating_qualities.pluck(:quality_id, :score_source).to_h
+
+    legacy_evaluation.rating_qualities.update_all(score_source: nil)
+    assert_equal sources, legacy_evaluation.rating_qualities.pluck(:quality_id, :score_source).to_h
   end
 
   test "disliking a quality in a positive film records negative points and execution criticism records zero" do
@@ -284,13 +375,104 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_equal({ @quality.id => -5, @other_quality.id => 0 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
   end
 
+  test "valuing a quality earns three points in a negatively rated film even when execution is also criticised" do
+    rating = @rating_film.submit_rating!(value: "not_for_me",
+      notes: "I wanted the dread to build, but the reveal came too early. The sense of isolation felt forced.")
+    client = Client.new(lambda do |questions:, **|
+      assert_includes questions.fetch("notes_#{rating.id}_quality_#{@quality.id}_praises_execution").fetch("instructions"),
+        "valued what"
+      response(questions, {
+        "notes_#{rating.id}_quality_#{@quality.id}_praises_execution" => 0.80,
+        "notes_#{rating.id}_quality_#{@quality.id}_criticises_execution" => 0.89,
+        "notes_#{rating.id}_quality_#{@other_quality.id}_praises_execution" => 0.79,
+        "notes_#{rating.id}_quality_#{@other_quality.id}_criticises_execution" => 0.89
+      })
+    end)
+
+    evaluation = assess(rating, client)
+
+    assert_equal({ @quality.id => 3, @other_quality.id => 0 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal({ "rating_journal" => 2, "glutton_profile" => 0, "rating" => 0 },
+      Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
+  end
+
+  test "a changed journal policy reassesses notes for the same profile and preserves scores if the provider fails" do
+    previous = submit([ "I wanted more of the dreadful atmosphere." ])
+    add_profile_evidence(@user)
+    profile = publish_profile
+    rating = @rating_film.revise_rating!(previous_rating_id: previous.id, value: "not_for_me", notes: previous.notes)
+    client = Client.new(lambda do |questions:, phase:, **|
+      probabilities = if phase == "assess-explicit-quality-evidence"
+        { "notes_#{rating.id}_quality_#{@quality.id}_praises_execution" => 0.90 }
+      else
+        {}
+      end
+      response(questions, probabilities)
+    end)
+    older = stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+      assess(rating, client)
+    end
+    assert_equal profile.id, older.profile_revision_id
+    assert_equal [ -1, -1 ], older.rating_qualities.pluck(:score)
+
+    failed = Client.new(->(**) { raise TypeSafeClient::Error.new(reason: :timeout) })
+    assert_raises Ratings::Errors::QualityAssessmentFailed do
+      assess(rating, failed)
+    end
+    assert_equal older, rating.rating_quality_evals.sole
+
+    replacement = assess(rating, client)
+    assert_equal profile.id, replacement.profile_revision_id
+    assert_equal [ "assess-explicit-quality-evidence" ], replacement.input.pluck("phase")
+    assert_nil replacement.inherited_explicit_evaluation_id
+    assert_equal({ @other_quality.id.to_s => older.id }, replacement.output.dig("implicit_assessment", "source_evaluation_ids"))
+    assert_equal({ @quality.id => 3, @other_quality.id => -1 }, replacement.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal [ -1, -1 ], older.rating_qualities.pluck(:score)
+    assert_nil assess(rating, no_call_client)
+  end
+
+  test "a changed journal policy queries the profile only for newly unresolved qualities" do
+    retained_quality = quality_categories(:tone).qualities.create!(name: "Bleakness")
+    Registry::FilmQuality.create!(film: @film, quality: retained_quality)
+    rating = submit([ "The atmosphere and isolation stood out." ])
+    add_profile_evidence(@user)
+    publish_profile
+    old_client = Client.new(lambda do |questions:, phase:, **|
+      supported = if phase == "assess-explicit-quality-evidence"
+        "notes_#{rating.id}_quality_#{@quality.id}_reinforces"
+      else
+        "quality_#{retained_quality.id}_reinforces"
+      end
+      response(questions, { supported => 0.90 })
+    end)
+    older = stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+      assess(rating, old_client)
+    end
+    client = Client.new(lambda do |questions:, phase:, state:|
+      if phase == "assess-explicit-quality-evidence"
+        response(questions, { "notes_#{rating.id}_quality_#{@other_quality.id}_reinforces" => 0.90 })
+      else
+        assert_equal [ @quality.id.to_s ], state.fetch(:qualities).keys
+        assert questions.keys.all? { |id| id.start_with?("quality_#{@quality.id}_") }
+        response(questions, { "quality_#{@quality.id}_reinforces" => 0.90 })
+      end
+    end)
+
+    replacement = assess(rating, client)
+
+    assert_equal [ "assess-explicit-quality-evidence", "assess-implicit-quality-evidence" ], replacement.input.pluck("phase")
+    assert_equal({ retained_quality.id.to_s => older.id }, replacement.output.dig("implicit_assessment", "source_evaluation_ids"))
+    assert_equal({ @quality.id => 3, @other_quality.id => 5, retained_quality.id => 3 }, replacement.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_nil assess(rating, no_call_client)
+  end
+
   test "no expressions produce baseline rows and an empty call history" do
     evaluation = assess(submit([]), no_call_client)
 
     assert_empty evaluation.input
     assert_empty evaluation.output.fetch("calls")
     assert_equal({ @quality.id => 2, @other_quality.id => 2 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
-    assert_equal({ "direct_notes" => 0, "glutton_profile" => 0, "ratings_only" => 2 },
+    assert_equal({ "rating_journal" => 0, "glutton_profile" => 0, "rating" => 2 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
     other_user = Identity::UserGuest.create!
     assert_equal 0, Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: other_user.id).values.sum
@@ -386,7 +568,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_equal evaluation.id, root.attributes.fetch("rating_quality_eval_id")
     assert_equal client.configuration, evaluation.reload.output.dig("configuration", "provider")
     assert_equal client.configuration, evaluation.output.dig("implicit_assessment", "configuration")
-    assert_equal "1", evaluation.output.dig("question_policy", "version")
+    assert_equal "2", evaluation.output.dig("question_policy", "version")
     assert_equal "1", evaluation.output.dig("implicit_assessment", "question_policy", "version")
     assert_equal 2, http.requests.size
     assert_equal http.requests.map { |request| JSON.parse(request.body) }, evaluation.input.pluck("request")
