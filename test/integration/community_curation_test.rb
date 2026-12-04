@@ -166,7 +166,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     get community_path
     assert_select "main:not(.ui-card) > .ui-page-body.ui-card .community-board-actions a.bg-primary[href=?]",
       new_community_post_path, text: I18n.t("community.curations.create")
-    assert_select "nav.community-board-pagination > span", text: I18n.t("community.pagination.page", number: 1)
+    assert_select "nav.community-board-pagination > span", text: I18n.t("ui.pagination.page", number: 1, total: 1)
     get new_community_post_path
     assert_response :success
     assert_select "main.ui-card.community-curation-form"
@@ -409,7 +409,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     assert_select ".community-curation-card h2", count: 10 do |titles|
       assert_equal 12.downto(3).map { |number| "Curation #{number}" }, titles.map(&:text)
     end
-    assert_select "nav.community-board-pagination > span", text: I18n.t("community.pagination.page", number: 1)
+    assert_select "nav.community-board-pagination > span", text: I18n.t("ui.pagination.page", number: 1, total: 2)
     assert_select "nav a[rel=next][href=?]", community_path(page: 2)
     assert_select "nav a[rel=prev]", count: 0
 
@@ -418,7 +418,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     assert_select ".community-curation-card h2", count: 2 do |titles|
       assert_equal [ "Curation 2", "Curation 1" ], titles.map(&:text)
     end
-    assert_select "nav.community-board-pagination > span", text: I18n.t("community.pagination.page", number: 2)
+    assert_select "nav.community-board-pagination > span", text: I18n.t("ui.pagination.page", number: 2, total: 2)
     assert_select "nav a[rel=prev][href=?]", community_path
     assert_select "nav a[rel=next]", count: 0
 
@@ -485,7 +485,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
 
     get community_path(q: "something else")
     assert_select ".ui-empty", text: I18n.t("community.search.no_matches")
-    assert_select "nav.community-board-pagination > span", text: I18n.t("community.pagination.page", number: 1)
+    assert_select "nav.community-board-pagination > span", text: I18n.t("ui.pagination.page", number: 1, total: 1)
   end
 
   test "rejects another member's watched film and an author's watchlist film without saving" do

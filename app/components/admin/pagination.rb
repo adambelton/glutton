@@ -8,7 +8,7 @@ module Admin
     def view_template
       nav(class: "admin-pagination", aria: { label: t("admin.pagination.label") }) do
         div(class: "admin-page-summary") do
-          p { t("admin.pagination.page", number: @page.number, total: @page.total_pages) }
+          p { t("ui.pagination.page", number: @page.number, total: @page.total_pages) }
           p { t("admin.pagination.records", count: @page.total) } if @show_count
         end
         div(class: "admin-page-links") do
@@ -21,7 +21,7 @@ module Admin
     private
 
     def page_link(direction, number)
-      label = t("admin.pagination.#{direction}")
+      label = t("ui.pagination.#{direction}")
       if @method == :post && @query.present?
         form_with(url: @path, method: :post, data: { turbo_frame: @frame }) do
           input(type: "hidden", name: "page", value: number)

@@ -2,7 +2,7 @@
 
 > **Retained implementation and historical design.** Community is disabled in the application. The launch, roadmap and browser availability described here belong to the former design. Use this document for retained technical contracts, including ownership, deletion and restore replay. Consult the [current product direction](glutton-product-identity.md#current-product-direction) and [implementation status](implementation_plan.md#retained-community-implementation) for active scope.
 
-Status: Proposed for review  
+Status: Retained technical reference  
 Updated: 27 November 2026
 
 ## Launch scope

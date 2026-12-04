@@ -68,7 +68,11 @@ class LibraryController < ApplicationController
 
     ratings = ratings.uniq
     page = Library::CollectionManagement::BrowseFilmCollection.call(user_id: current_user.id, view:, page: collection_search.page, ratings:, title_query: collection_search.query)
-    render ::Views::Library::FilmCollection.new(view:, page:, page_number: collection_search.page, ratings:, query: collection_search.query)
+    if page.number > page.total_pages
+      return redirect_to library_path(view:, page: page.total_pages, ratings: ratings.presence, q: collection_search.query.presence)
+    end
+
+    render ::Views::Library::FilmCollection.new(view:, page:, ratings:, query: collection_search.query)
   end
 
   private

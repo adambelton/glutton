@@ -49,7 +49,17 @@ Once the PR merges, check local changes and preserve any unrelated edits or untr
 
 Keep production data, database backups, catalogue exports and exports containing user information in private storage outside the Git checkout. Use synthetic data for fixtures and examples.
 
+For local editorial analysis, [refresh and inspect the Registry film knowledge snapshot](../script/film_knowledge/README.md). It extracts film data in one read-only statement and validates a private SQLite file before replacing the previous copy.
+
 Git ignores common dump and export filenames. `bin/check-ignored-files` checks the Git index against the repository's `.gitignore` and runs first in `bin/ci`. It catches force-added files covered by those rules. The check uses filenames, so review staged changes before pushing, including exports saved under other names. Hosted CI runs after the push.
+
+## Production schema changes
+
+Render runs `bin/rails db:prepare` before switching traffic to the new web instance. The outgoing web instance can still serve requests after the migration runs. The web and GoodJob worker also deploy independently, so either service may run the previous version against the updated database. An empty table still has to support the queries issued by running code.
+
+1. **Add the replacement schema.** Keep the existing columns and keep new constraints compatible with writes from the running web and worker. For a rename, add the replacement column alongside the original. Verify locally that the versions currently live can still perform affected reads and writes after the migration.
+2. **Switch the web and worker code.** If both versions run at once, keep their reads and writes compatible for the overlap. Complete any required data migration before the new code depends on the migrated values. Verify that both services are on the intended commit, old processes have drained, a signed-in request exercises the changed path, and the worker completes an affected job. Check runtime logs for errors during the transition.
+3. **Drop obsolete columns in a separate release.** Once both services have stopped using the old columns, remove them in a later migration. Confirm that the running versions and the intended rollback version can operate after removal. A Render application rollback does not reverse a database migration.
 
 ## Accounts and mail
 

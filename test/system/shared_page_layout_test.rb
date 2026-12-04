@@ -179,6 +179,46 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     reset_viewport
   end
 
+  test "tablet header labels fit on one line with the Admin link and Recommendations lock" do
+    visit new_session_path
+    sign_in_member
+    assert_selector ".ui-nav a", text: I18n.t("admin.title")
+    assert_selector '.ui-nav [role="link"][aria-disabled="true"]'
+    assert_equal "13px", find(".ui-nav").style("font-size").fetch("font-size")
+
+    [ 800, 700, 651 ].each do |width|
+      set_viewport(width, 900)
+      layout = page.evaluate_script(<<~JS)
+        (() => {
+          const links = Array.from(document.querySelector('.ui-nav').children)
+          const wrapped = links.flatMap(link => {
+            const label = Array.from(link.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim())
+            const range = document.createRange()
+            range.selectNodeContents(label)
+            return range.getClientRects().length > 1 ? [label.textContent] : []
+          })
+          const controls = document.querySelector('.ui-header-controls').getBoundingClientRect()
+          return {
+            wrapped,
+            linksRight: links.at(-1).getBoundingClientRect().right,
+            controlsLeft: controls.left,
+            controlsRight: controls.right,
+            headerRight: document.querySelector('.ui-header-inner').getBoundingClientRect().right
+          }
+        })()
+      JS
+      assert_empty layout.fetch("wrapped"), "Navigation labels at #{width}px"
+      assert_operator layout.fetch("linksRight"), :<=, layout.fetch("controlsLeft"), "Navigation width at #{width}px"
+      assert_operator layout.fetch("controlsRight"), :<=, layout.fetch("headerRight") + 1, "Account controls at #{width}px"
+    end
+
+    set_viewport(650, 900)
+    assert_no_selector ".ui-nav"
+    assert_selector "select.ui-primary-navigation"
+  ensure
+    reset_viewport
+  end
+
   test "Small account dialog actions fill their rows at desktop and mobile widths" do
     visit new_session_path
     sign_in_member

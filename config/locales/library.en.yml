@@ -34,9 +34,6 @@ en:
       notes_present: Has rating notes
       notes_absent: No rating notes
       pagination: Library pages
-      previous: Previous
-      next: Next
-      page: Page %{number}
       sign_in_required: Sign in or register to browse your library.
       invalid: This library view or page is not available.
       return: Return to Library

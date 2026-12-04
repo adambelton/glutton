@@ -430,6 +430,8 @@ Ratings candidate ordering clarification: the owner subsequently approved oldest
 
 ## Mobile-first navigation — 26 October 2026
 
+This section records the October navigation decision. See [Agreed navigation](implementation_plan.md#agreed-navigation) for the current Home and Glutton Profile workspaces, mobile selector and default entry.
+
 Agreed product structure: Ratings, Recommendations and Library are the three primary destinations, in that order. Anonymous visitors see labelled, illustrative previews of Ratings, Recommendations, Library and Glutton Profile, using shared application components, real film metadata and fictional sample activity; no identity or personal queue entry exists until meaningful explicit interaction. Product pages require login, completed registration or Continue as guest. A requested resource takes priority after entry; without one, guests go to Ratings and registered users to Library. Login/registration use dedicated pages, and login also offers guest continuation. This supersedes the earlier universal Ratings-root/no-homepage proposal.
 
 - On mobile, use persistent bottom navigation with an icon and visible text label for each destination and a clear active state. Keep account/sign-in controls in the page header. Reserve content space for the navigation and device safe area so it never obscures forms, actions or the final list item. Use comfortable touch targets and verify keyboard/focus behaviour, zoom and narrow screens.
