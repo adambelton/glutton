@@ -6,6 +6,7 @@
 - Check the worktree, branch, and local changes before editing or switching branches. Preserve unrelated staged and unstaged edits and untracked files.
 - Whenever you change dependencies, restart all running local Glutton services. Verify that the web server serves requests and the worker completes jobs before handing back.
 - After the task’s PR merges, fetch `origin/main`, switch the main worktree back to `main`, and fast-forward it. Verify that local `main` matches `origin/main` and that Git status shows only unrelated local work. See the [development guide](docs/development.md#git-workflow-in-zed).
+- For authorized Glutton work on Render, use the owner-confirmed **Glutton** workspace (`tea-dbs7ka67bikc73er22i0`). Pass its ID to Render tools if the connector has no selected workspace. Reuse this confirmation across tasks and verify the service or database for the target environment.
 
 ## Product direction
 

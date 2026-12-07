@@ -121,10 +121,8 @@ class RatingsController < ApplicationController
     render_invalid_revision
   rescue Ratings::Errors::StaleRating => error
     @rating_film = Ratings::CandidateSelection::FindCandidate.call(user_id: current_user.id, rating_film_id: rating_film_id_param)
-    @error = error.message
-    started_at = editor_start
-    render ::Views::Ratings::Stale.new(error: @error, back_to: rating_return_path, back_label: rating_return_label,
-      reopen_path: reopen_editor_path, sidebar: editor_sidebar(started_at:)), status: :conflict
+    render_rating_page(started_at: editor_start, back_to: rating_return_path, back_label: rating_return_label,
+      error: error.message, reopen_path: reopen_editor_path, status: :conflict)
   end
 
   def dismiss
@@ -210,16 +208,10 @@ class RatingsController < ApplicationController
   end
 
   def render_new(status: :ok)
-    if @requested_film_id.blank? || return_to == "flow"
-      started_at = sidebar_flow_start
-      sidebar = activity_sidebar(started_at:)
-    end
     if @requested_film_id.present? && @rating_film.present?
       back_to, back_label = rating_return_path, rating_return_label
     end
-    render ::Views::Ratings::New.new(rating_film: @rating_film, requested_film_id: @requested_film_id,
-      value: @value, notes: @notes, errors: @errors, flow_started_at: started_at&.iso8601(6),
-      back_to:, back_label:, sidebar:, return_to:), status:
+    render_rating_page(started_at: sidebar_flow_start, back_to:, back_label:, status:)
   end
 
   def sidebar_flow_start
@@ -227,7 +219,7 @@ class RatingsController < ApplicationController
   end
 
   def activity_sidebar(started_at:)
-    activity = rating_activity.call(since: started_at)
+    activity = Ratings::RatingRecording::ReadRatingActivity.new(viewer: current_user).call(since: started_at)
     history = activity.fetch(:recent_history)
     if activity.key?(:feedback)
       Ratings::RatingFeedback.new(feedback: activity.fetch(:feedback),
@@ -269,27 +261,24 @@ class RatingsController < ApplicationController
   end
 
   def render_edit(status: :ok)
-    started_at = editor_start
-    sidebar = editor_sidebar(started_at:)
-    render ::Views::Ratings::Edit.new(rating_film: @rating_film, previous_rating_id: @previous_rating_id,
-      value: @value, notes: @notes, errors: @errors, saved_rating: @saved_rating,
-      back_to: rating_return_path, back_label: rating_return_label, sidebar:,
-      flow_started_at: (started_at&.iso8601(6) if sidebar.present?), return_to:), status:
+    render_rating_page(started_at: editor_start, back_to: rating_return_path, back_label: rating_return_label, status:)
+  end
+
+  def render_rating_page(started_at:, back_to:, back_label:, status:, error: nil, reopen_path: nil)
+    form = rating_form(started_at:) if @rating_film.present? && reopen_path.blank?
+    render ::Views::Ratings::Show.new(sidebar: activity_sidebar(started_at:), form:, back_to:, back_label:, error:, reopen_path:), status:
+  end
+
+  def rating_form(started_at:)
+    revising = @previous_rating_id.present?
+    dismissible = !revising && (@requested_film_id.blank? || (@rating_film.dismissed? && history_entry?))
+    Ratings::Form.new(film: @rating_film.film, rating_film_id: @rating_film.id, method: revising ? :patch : :post,
+      value: @value, notes: @notes, errors: @errors, previous_rating_id: @previous_rating_id, saved_rating: @saved_rating,
+      dismissible:, requested_film_id: @requested_film_id, flow_started_at: started_at&.iso8601(6), return_to:)
   end
 
   def editor_start
     past_timestamp(params[:flow_started_at]) || Time.current if current_user.can_view_account?
-  end
-
-  def editor_sidebar(started_at:)
-    recent_film = rating_activity.recent_history.any? { |entry| entry.film.id == @rating_film.film_id }
-    if recent_film || return_to == "flow"
-      activity_sidebar(started_at:)
-    end
-  end
-
-  def rating_activity
-    @rating_activity ||= Ratings::RatingRecording::ReadRatingActivity.new(viewer: current_user)
   end
 
   def read_rating_input

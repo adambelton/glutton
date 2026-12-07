@@ -61,7 +61,7 @@ class RatingsBrowserTest < ActionDispatch::IntegrationTest
 
     get new_rating_path(film_id: film.id)
     assert_response :success
-    assert_select feedback, count: 0
+    assert_select ".page-sidebar #{feedback}"
 
     signed_out = open_session
     signed_out.get feedback_rating_path
@@ -119,6 +119,8 @@ class RatingsBrowserTest < ActionDispatch::IntegrationTest
     assert_no_difference [ "Ratings::RatingFilm.count", "Ratings::Rating.count" ] do
       get new_rating_path(film_id: skipped.film_id, return_to: "history")
       assert_response :success
+      assert_select "#rating-page-main .rating-interface"
+      assert_select ".page-sidebar .rating-history-preview"
       assert_select "input[name=film_id][value=?]", skipped.film_id.to_s
       assert_select "#rating-form input[name=return_to][value='history']"
       get new_rating_path(film_id: @candidate.film_id, return_to: "history")
@@ -177,18 +179,21 @@ class RatingsBrowserTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "editing a film outside the recent History preview opens the standalone editor" do
+  test "editing a film outside the recent History preview keeps the Ratings layout" do
     travel_to 2.hours.ago do
       @candidate.submit_rating!(value: "brilliant")
     end
     3.times { |index| candidate("Recent rating #{index}").submit_rating!(value: "pretty_good") }
 
-    get edit_rating_path(film_id: @candidate.film_id, return_to: "history")
+    { "history" => history_rating_path, "film" => registry_film_path(@candidate.film), nil => library_path(view: "watched") }.each do |return_to, back_to|
+      get edit_rating_path(film_id: @candidate.film_id, return_to:)
 
-    assert_response :success
-    assert_select ".page-sidebar", count: 0
-    assert_select ".rating-interface h2", text: "#{@candidate.film.title} (1982)"
-    assert_select ".ui-card + .ui-secondary-links a[href=?]", history_rating_path, text: I18n.t("ratings.activity.back_to_history")
+      assert_response :success
+      assert_select ".page-sidebar .rating-history-preview > li", count: 3
+      assert_select ".page-sidebar .rating-history-title", text: "#{@candidate.film.title} (1982)", count: 0
+      assert_select "#rating-page-main .rating-interface h2", text: "#{@candidate.film.title} (1982)"
+      assert_select "#rating-page-main .ui-secondary-links a[href=?]", back_to
+    end
   end
 
   test "history continues to the next page in the same order" do

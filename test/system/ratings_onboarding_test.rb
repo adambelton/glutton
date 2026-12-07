@@ -83,7 +83,16 @@ class RatingsOnboardingTest < ApplicationSystemTestCase
     click_button I18n.t("ratings.activity.recent_activity")
     assert_selector ".page-sidebar .rating-history-preview"
     click_button I18n.t("ratings.activity.recent_activity")
-    within(".sidebar-page-main .rating-actions") { click_button I18n.t("library.detail.add_to_watchlist") }
+    set_viewport(390, 700, mobile: true)
+    enable_touch
+    within(".sidebar-page-main .rating-actions") { tap_control(find_button(I18n.t("library.detail.add_to_watchlist"))) }
+    dialog = find("#film-action-confirmation[open]")
+    assert_selector "#film-action-confirmation h2", exact_text: I18n.t("library.detail.add_to_watchlist")
+    assert_equal find(".ui-header").style("background-color"), dialog.style("background-color")
+    assert_equal "20px", dialog.style("padding-inline-start").fetch("padding-inline-start")
+    assert_equal "rgba(0, 0, 0, 0.55)", dialog.evaluate_script("getComputedStyle(this, '::backdrop').backgroundColor")
+    within(dialog) { tap_control(find_button(I18n.t("ui.film_confirmation.confirm"))) }
+    reset_touch
     assert_current_path new_rating_path
     assert_selector '[role="status"]', text: I18n.t("library.detail.watchlisted")
     click_button I18n.t("ratings.activity.recent_activity")
