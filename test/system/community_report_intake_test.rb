@@ -13,7 +13,7 @@ class CommunityReportIntakeBrowserTest < ApplicationSystemTestCase
     film = Registry::Film.create!(title: "The Fog", tmdb_id: 790)
     Library::CollectionManagement::AddToWatchlist.call(user_id: moderator.id, film_id: film.id)
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Isolated landscapes",
-      description: "Original description.", reference_film_ids: [], reference_comments: {})
+      description: "Original description.", film_ids: [], film_comments: {})
 
     visit new_session_path
     fill_in I18n.t("identity.sessions.email"), with: moderator.email_address
@@ -22,7 +22,7 @@ class CommunityReportIntakeBrowserTest < ApplicationSystemTestCase
     assert_current_path new_rating_path
     visit library_path
     find("main .search-bar").hover
-    film_title = find_link("The Fog", href: "https://www.themoviedb.org/movie/790")
+    film_title = find_link("The Fog", href: registry_film_path(film))
     assert_equal "none", film_title.style("text-decoration-line").fetch("text-decoration-line")
     film_title.hover
     assert_equal "underline", film_title.style("text-decoration-line").fetch("text-decoration-line")
@@ -103,7 +103,7 @@ class CommunityReportIntakeBrowserTest < ApplicationSystemTestCase
       password_confirmation: password, email_confirmed_at: Time.current, superuser: true)
     Community::Moderation::ManageModeratorRoles.grant(actor_id: moderator.id, member_id: moderator.id)
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Isolated landscapes",
-      description: "Original description.", reference_film_ids: [], reference_comments: {})
+      description: "Original description.", film_ids: [], film_comments: {})
 
     visit new_session_path
     fill_in I18n.t("identity.sessions.email"), with: moderator.email_address

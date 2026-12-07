@@ -366,35 +366,36 @@ class LandingInteractionsTest < ApplicationSystemTestCase
     end
   end
 
-  test "ratings and recommendation previews disclose long synopses" do
+  test "ratings and recommendation previews give access to long descriptions" do
     overview = ("A visitor arrives in a town where nobody goes out after dark. " * 18).strip
     create_preview_catalogue(overviews: { 348 => overview, 2671 => overview, 310131 => overview })
     visit root_path
 
-    %i[ratings recommendations].each do |feature|
-      within preview(feature) do
-        if feature == :recommendations
-          click_button I18n.t("identity.entry.demo.select", position: 2, count: 3)
-          assert_selector "h2", text: "The Witch"
-        end
-        synopsis = find(".film-synopsis-text")
-        assert synopsis_clipped?(synopsis)
-        click_button I18n.t("ui.synopsis.expand")
-        assert_button I18n.t("ui.synopsis.collapse")
-        assert_not synopsis_clipped?(synopsis)
-        synopsis.send_keys(:escape)
-        assert_button I18n.t("ui.synopsis.expand")
-        assert synopsis_clipped?(synopsis)
-      end
+    within preview(:ratings) do
+      assert_selector '[role="tab"][aria-selected="true"]', exact_text: I18n.t("ratings.browser.panels.rating")
+      find('[role="tab"]', exact_text: I18n.t("ratings.browser.panels.about")).click
+      assert_selector ".rating-description", exact_text: overview
+    end
+    within preview(:recommendations) do
+      click_button I18n.t("identity.entry.demo.select", position: 2, count: 3)
+      assert_selector "h2", text: "The Witch"
+      synopsis = find(".film-synopsis-text")
+      assert synopsis_clipped?(synopsis)
+      click_button I18n.t("ui.synopsis.expand")
+      assert_button I18n.t("ui.synopsis.collapse")
+      assert_not synopsis_clipped?(synopsis)
+      synopsis.send_keys(:escape)
+      assert_button I18n.t("ui.synopsis.expand")
+      assert synopsis_clipped?(synopsis)
     end
 
     set_viewport(390, 844, mobile: true)
-    %i[ratings recommendations].each do |feature|
-      within preview(feature) do
-        synopsis = find(".film-synopsis-text")
-        assert_no_button I18n.t("ui.synopsis.expand")
-        assert_not synopsis_clipped?(synopsis)
-      end
+    within preview(:ratings) do
+      assert_selector ".rating-description", exact_text: overview
+    end
+    within preview(:recommendations) do
+      assert_no_button I18n.t("ui.synopsis.expand")
+      assert_not synopsis_clipped?(find(".film-synopsis-text"))
     end
   ensure
     reset_viewport

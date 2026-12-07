@@ -172,7 +172,7 @@ class ReciprocalReferralsBrowserTest < ApplicationSystemTestCase
     film = Registry::Film.create!(title: "Referral viewed film", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
     [ author, reader ].each { |account| Library::LibraryFilm.new(user: account, film:).add_to_watched! }
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user,
-      title: "Horror recommendations", description: "A list of films.", reference_film_ids: [ film.id ], reference_comments: { film.id => "The first film." })
+      title: "Horror recommendations", description: "A list of films.", film_ids: [ film.id ], film_comments: { film.id => "The first film." })
     root = curation.comments.sole
     Community::Discussions::PublishCurationReply.call(curation_id: curation.id, comment_id: root.id,
       community_user: author.community_user, body: "A reply from the curator.")

@@ -718,7 +718,7 @@ class CommunityReportIntakeTest < ActionDispatch::IntegrationTest
   test "moderators can review and escalate, and account closure and replay preserve the evidence" do
     film = Registry::Film.create!(title: "A folk horror film", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
     Library::LibraryFilm.new(user: @author, film:).add_to_watched!
-    curation = publish_curation(reference_film_ids: [ film.id ], reference_comments: { film.id => "Opening comment." })
+    curation = publish_curation(film_ids: [ film.id ], film_comments: { film.id => "Opening comment." })
     comment = curation.comments.sole
     sign_in(@reporter)
     source_path = community_post_report_path(curation)
@@ -1125,9 +1125,9 @@ class CommunityReportIntakeTest < ActionDispatch::IntegrationTest
   private
 
   def protected_curation
-    film = Registry::Film.create!(title: "Reference film", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
+    film = Registry::Film.create!(title: "Selected film", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
     Library::LibraryFilm.new(user: @author, film:).add_to_watched!
-    curation = publish_curation(reference_film_ids: [ film.id ], reference_comments: { film.id => "Opening comment." })
+    curation = publish_curation(film_ids: [ film.id ], film_comments: { film.id => "Opening comment." })
     root = curation.comments.sole
     [ @reporter, @operator, @reporter, @operator, @reporter ].each do |author|
       root.publish_reply(community_user: author.community_user || author.create_community_user!, body: "A contribution from another member.")
@@ -1158,9 +1158,9 @@ class CommunityReportIntakeTest < ActionDispatch::IntegrationTest
       password_confirmation: PASSWORD, email_confirmed_at: Time.current, **attributes)
   end
 
-  def publish_curation(title: "Slow-burn folk horror", reference_film_ids: [], reference_comments: {})
+  def publish_curation(title: "Slow-burn folk horror", film_ids: [], film_comments: {})
     Community::Curations::PublishCuration.call(community_user: @author.community_user, title:,
-      description: "An original description.", reference_film_ids:, reference_comments:)
+      description: "An original description.", film_ids:, film_comments:)
   end
 
   def sign_in(user)

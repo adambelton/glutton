@@ -13,10 +13,10 @@ module Recommendations
         div(class: "recommendation-artwork") { render ::Registry::FilmPoster.new(film: @film) }
         div(class: "recommendation-details") do
           header(class: "recommendation-heading") do
-            h2 { render ::Registry::FilmTitle.new(film: @film) }
+            title = @readonly ? ::Registry::FilmTitle : ::Registry::FilmTitleLink
+            h2 { render title.new(film: @film) }
             div(class: "recommendation-metadata") do
               match_score if @match_percentage.present? || !@readonly
-              render ::Registry::FilmLinks.new(film: @film, readonly: @readonly)
             end
           end
           div(class: "recommendation-response") do
@@ -62,10 +62,10 @@ module Recommendations
           render Shared::GhostButton.new(type: :submit, disabled: @readonly, class: "ui-action-button") { t("recommendations.reject") }
         end
         label = t("library.detail.add_to_watched")
-        render ::Library::FilmActionForm.new(url: add_to_watched_from_recommendations_path, params:,
+        render Shared::FilmActionForm.new(url: add_to_watched_library_film_path(@film), params: { return_to: "recommendations" },
           action_label: label, film_title: @film.title, readonly: @readonly) do
           render Shared::IconButton.new(type: :submit, disabled: @readonly, variant: :secondary, size: :xl, class: "ui-action-button",
-            aria: { label: }, data: ({ tooltip: label } unless @readonly)) do
+            aria: { label: }, tooltip: (label unless @readonly)) do
             render ::Library::EyeCheckIcon.new
           end
         end
@@ -87,10 +87,11 @@ module Recommendations
       player_id = "recommendation-trailer-player"
       player_id += "-#{@film.id}" unless @sample_active.nil?
       source = "https://www.youtube.com/embed/#{video_id}"
-      iframe(id: player_id, src: (source unless @sample_active == false), title: t("recommendations.trailer_for", title: @film.title),
+      iframe(id: player_id, src: (source unless @sample_active == false), title: t("registry.film_presentation.trailer_for", title: @film.title),
         loading: "lazy", allowfullscreen: true, referrerpolicy: "strict-origin-when-cross-origin",
         data: ({ recommendation_trailer_target: "player", trailer_src: source } unless @sample_active.nil?))
       render Shared::IconButton.new(variant: :plain, class: "recommendation-trailer-toggle", hidden: true,
+        tooltip: t("recommendations.expand_trailer"),
         aria: { controls: player_id, expanded: "false", label: t("recommendations.expand_trailer") },
         data: { recommendation_trailer_target: "toggle", action: "recommendation-trailer#toggle",
           expand_label: t("recommendations.expand_trailer"), collapse_label: t("recommendations.collapse_trailer") }) do

@@ -42,23 +42,37 @@ class PersonalDashboardBrowserTest < ApplicationSystemTestCase
     assert_text film.title
     assert_no_link I18n.t("account.profile")
     assert_no_text "Member since"
-    assert_operator element_rectangle(find(".dashboard-context")).x, :>, element_rectangle(find(".dashboard-main")).x
+    main = element_rectangle(find(".dashboard-main"))
+    context = element_rectangle(find(".dashboard-context"))
+    assert_in_delta 16, context.x - (main.x + main.width), 1
+    %w[.dashboard-main .dashboard-context].each do |column|
+      all("#{column} > .dashboard-panel").map { |card| element_rectangle(card) }.each_cons(2) do |previous, next_card|
+        assert_in_delta 16, next_card.y - (previous.y + previous.height), 1
+      end
+    end
+
+    set_viewport(1400, 550)
+    sidebar_bounds = element_rectangle(find(".dashboard-context"))
+    footer = element_rectangle(find(".ui-footer"))
+    assert_operator sidebar_bounds.y + sidebar_bounds.height, :<=, 550 - footer.height - 71
+    assert_operator footer.y + footer.height, :>, 550
 
     set_viewport(768, 900)
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
     set_viewport(320, 900, mobile: true)
     assert_select I18n.t("ui.navigation"), selected: I18n.t("ui.home")
     assert_in_delta 1, element_rectangle(find("main > h1", visible: :all)).height, 1
-    assert_operator element_rectangle(find(".dashboard-context")).y, :>, element_rectangle(find(".dashboard-main")).y
+    main = element_rectangle(find(".dashboard-main"))
+    context = element_rectangle(find(".dashboard-context"))
+    assert_in_delta 16, context.y - (main.y + main.height), 1
     assert_selector '.dashboard-main > section[aria-labelledby="dashboard-library"] + section[aria-labelledby="dashboard-activity"]:last-child',
       text: I18n.t("dashboard.activity_empty")
-    mobile_header = element_rectangle(find("header.ui-header"))
     content = element_rectangle(find(".ui-content"))
     all(".dashboard-panel", count: 5).each_with_index do |section, index|
       first = index.zero?
       assert_equal({
         "background-color" => "rgba(0, 0, 0, 0)", "border-top-width" => first ? "0px" : "1px",
-        "border-bottom-width" => "0px", "border-top-left-radius" => "0px", "padding-inline-start" => first ? "0px" : "16px",
+        "border-bottom-width" => "0px", "border-top-left-radius" => "0px", "padding-inline-start" => "0px",
         "padding-block-start" => first ? "0px" : "16px"
       }, section.style("background-color", "border-top-width", "border-bottom-width", "border-top-left-radius", "padding-inline-start",
         "padding-block-start"))
@@ -68,8 +82,8 @@ class PersonalDashboardBrowserTest < ApplicationSystemTestCase
       next if first
 
       divider = element_rectangle(section)
-      assert_in_delta mobile_header.x, divider.x, 1
-      assert_in_delta mobile_header.width, divider.width, 1
+      assert_in_delta content.x, divider.x, 1
+      assert_in_delta content.width, divider.width, 1
     end
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
     within('[aria-labelledby="dashboard-community"] .dashboard-film-grid') do
@@ -119,21 +133,21 @@ class PersonalDashboardBrowserTest < ApplicationSystemTestCase
     assert_selector ".dashboard-context > section[aria-labelledby=dashboard-library] + section[aria-labelledby=dashboard-activity]"
     find("main > h1").hover
     within('[aria-labelledby="dashboard-library"]') do
-      workspace_link = find("h2 > a", text: I18n.t("library.browser.title"))
+      section_link = find("h2 > a", text: I18n.t("library.browser.title"))
       assert_selector "h2 > a[href='#{library_path}'] > svg[aria-hidden=true]"
-      assert_operator element_rectangle(workspace_link).height, :>=, 44
+      assert_operator element_rectangle(section_link).height, :>=, 44
       collection_links = all(".dashboard-totals dt a", count: 2)
       collection_links.each do |link|
         assert_equal "none", link.style("text-decoration-line").fetch("text-decoration-line")
         link.hover
         assert_equal "underline", link.style("text-decoration-line").fetch("text-decoration-line")
       end
-      workspace_link.hover
+      section_link.hover
       page.driver.with_playwright_page { |browser_page| browser_page.keyboard.press("Tab") }
       collection_links.last.execute_script("this.focus()")
       assert_equal "underline", collection_links.last.style("text-decoration-line").fetch("text-decoration-line")
-      workspace_link.execute_script("this.focus()")
-      assert_equal "solid", workspace_link.style("outline-style").fetch("outline-style")
+      section_link.execute_script("this.focus()")
+      assert_equal "solid", section_link.style("outline-style").fetch("outline-style")
     end
     assert_selector ".dashboard-recommendation-grid .film-poster-tile", count: 5
     assert_equal %w[dashboard-ratings dashboard-profile dashboard-recommendations dashboard-library dashboard-activity dashboard-community], card_order

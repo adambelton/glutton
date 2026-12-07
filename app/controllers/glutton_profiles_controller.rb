@@ -3,7 +3,13 @@ class GluttonProfilesController < ApplicationController
   before_action :require_superuser, only: :refresh
 
   def show
-    render Views::GluttonProfiles::Show.new(profile: Ratings::TasteProfiling::ViewTasteProfile.call(user_id: current_user.id),
+    assessment = params[:assessment]
+    assessment_id = Integer(assessment, exception: false) if assessment.is_a?(String)
+    rating = params[:rating_id]
+    rating_id = Integer(rating, exception: false) if rating.is_a?(String)
+    profile = Ratings::TasteProfiling::ViewTasteProfile.call(user_id: current_user.id,
+      evaluation_id: assessment_id, since: activity_started_at, rating_id:, requested_scope: params[:qualities])
+    render Views::GluttonProfiles::Show.new(profile:,
       can_refresh_taste_profile: current_user.superuser?)
   end
 
@@ -21,6 +27,16 @@ class GluttonProfilesController < ApplicationController
   end
 
   private
+
+  def activity_started_at
+    since = params[:since]
+    return unless since.is_a?(String)
+
+    time = Time.iso8601(since)
+    time if time <= Time.current
+  rescue ArgumentError
+    nil
+  end
 
   def require_account_access
     response.headers["Cache-Control"] = "no-store"

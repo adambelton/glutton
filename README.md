@@ -7,11 +7,13 @@ Useful personal artefacts that viewers choose to share outside Glutton are the b
 ## How it works
 
 1. **Home** shows rating and recommendation candidates, Library stats and recent Library activity. Viewers start in Ratings until they have rated five distinct films, then default to Home. They can open Home from navigation at any time after entry.
-2. **Ratings** presents one film at a time. Viewers can save a rating and optional film notes, dismiss the prompt, or add the film to their Watchlist. Existing eligible candidates are served oldest first. When Ratings needs a new candidate, TMDB vote count helps it choose films viewers may recognise.
+2. **Ratings** presents one film at a time. Viewers can save a rating and optional film notes, skip the film, or add it to their Watchlist. The sidebar shows recent activity and opens **Rating History**, where viewers can update ratings and reopen dismissed films. Existing eligible candidates are served oldest first. When Ratings needs a new candidate, TMDB vote count helps it choose films viewers may recognise.
 3. **Recommendations** unlocks after five distinct films have current ratings with applied quality scores. It ranks eligible films using the signed contributions of their qualities across the viewer’s current applied rating scores. The selected film stays visible while it remains eligible and unanswered. Accepting it adds it to the Watchlist through Library. Viewers can also reject it or mark it watched. The card shows a trailer when Registry has one.
 4. **Library** has Watchlist and Watched poster grids. Viewers can combine rating filters on Watched and open a film to add or revise its rating. Marking a film watched can make it available for rating.
 
 Registered viewers can open **Glutton Profile** from navigation to see their private taste profile and quality rankings. Anonymous visitors can try a read-only preview or explicitly start a guest session. Guests can keep their activity by confirming a registered account.
+
+Film titles link to the canonical film page, which shows film details and the viewer’s match score, rating and available actions.
 
 ## Terms used in the project
 
@@ -43,7 +45,7 @@ Domains can read authoritative data across these boundaries while preserving vie
 
 - [Product direction](docs/glutton-product-identity.md) for governing principles and positioning.
 - [Product brief](docs/product_brief.md) for the intended viewer experience and exploratory capabilities.
-- [Phase 2 product brief](docs/glutton-phase-2-product-brief.md) for the personal dashboard and workspace direction.
+- [Phase 2 product brief](docs/glutton-phase-2-product-brief.md) for Home, Ratings, Rating History and the other personal pages.
 - [Implementation plan](docs/implementation_plan.md) for current progress and release work.
 - [Ratings scoring design](docs/ratings_scoring_design.md) for evidence, scoring and reassessment.
 - [Development guide](docs/development.md) for setup, configuration and operator commands.

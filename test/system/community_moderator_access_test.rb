@@ -1,7 +1,7 @@
 require "application_system_test_case"
 
-class CommunityModeratorWorkspaceTest < ApplicationSystemTestCase
-  test "a retained moderator assignment gives access to the workspace" do
+class CommunityModeratorAccessTest < ApplicationSystemTestCase
+  test "a retained moderator assignment gives access to moderation pages" do
     password = "a long test password"
     superuser = Identity::UserRegistered.create!(email_address: "moderation-operator@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current, superuser: true)
@@ -28,7 +28,7 @@ class CommunityModeratorWorkspaceTest < ApplicationSystemTestCase
       assert_current_path new_rating_path
       11.times do |index|
         Community::Curations::PublishCuration.call(community_user: member.community_user, title: "Curation #{index + 1}",
-          description: "Films with a strong sense of place.", reference_film_ids: [], reference_comments: {})
+          description: "Films with a strong sense of place.", film_ids: [], film_comments: {})
       end
       visit community_path
       moderation_label = I18n.t("community.moderation.title")

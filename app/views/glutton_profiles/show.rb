@@ -8,7 +8,8 @@ module Views
 
       def view_template
         page(title: t("account.profile"), class: "account-page", heading_outside_card: true) do
-          render ::Ratings::TasteProfileSummary.new(profile: @profile, heading: :h2)
+          render ::Ratings::TasteProfileSummary.new(profile: @profile, heading: :h2, show_rankings: false)
+          render ::Ratings::ProfileQualityGrid.new(**@profile.fetch(:quality_breakdown))
           p(class: "muted") { t("account.preference_evidence_explanation") }
           section(aria: { labelledby: "pending-evidence-heading" }) do
             h2(id: "pending-evidence-heading") { t("account.pending") }

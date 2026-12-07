@@ -73,10 +73,15 @@ module Ratings
       !dismissed?
     end
 
-    def dismiss!
-      raise Ratings::Errors::DismissalUnavailable unless can_dismiss?
+    def dismiss!(reopened: false)
+      permitted = if reopened
+        dismissed? && can_submit_rating?
+      else
+        can_dismiss?
+      end
+      raise Ratings::Errors::DismissalUnavailable unless permitted
 
-      update!(dismissed: true)
+      update!(dismissed: true, dismissed_at: Time.current)
       self
     end
 

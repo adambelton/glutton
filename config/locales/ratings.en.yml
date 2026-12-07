@@ -1,4 +1,7 @@
 en:
+  time:
+    formats:
+      rating_history: "%-d %b %Y, %H:%M"
   ratings:
     not_rated: Not rated
     onboarding:
@@ -13,13 +16,96 @@ en:
       empty: There are no films in the catalogue yet.
       selection_required: "Select at least %{count} different films to continue."
       unavailable: Your rating queue has already started.
+    activity:
+      rate_films: Rate films
+      recent_activity: Recent activity
+      view_all_history: View full history
+      rated_count:
+        one: You’ve rated one film.
+        other: "You’ve rated %{count} films."
+      history: History
+      history_title: Rating History
+      history_empty:
+        all: Your saved ratings and dismissed films will appear here.
+        ratings: You haven’t rated any films yet.
+        dismissals: You haven’t dismissed any films yet.
+      history_filter: Filter history
+      history_filter_trigger: "Filter history: %{filter}"
+      history_filters:
+        all: All activity
+        ratings: Ratings
+        dismissals: Dismissals
+      history_summary: Summary
+      history_rated_count:
+        one: One film rated
+        other: "%{count} films rated"
+      history_dismissed_count:
+        one: One film dismissed
+        other: "%{count} films dismissed"
+      history_pagination: Rating History pages
+      history_buttons:
+        profile_changes:
+          label: View Glutton Profile changes
+          unavailable: Glutton Profile changes are available to registered viewers
+          accessible_counts: "View Glutton Profile changes for %{film}. %{increased} scores rose and %{decreased} fell."
+          accessible_status: "View Glutton Profile changes for %{film}. %{status}."
+        update_rating:
+          label: Update rating
+          accessible_label: "Update rating for %{film}"
+          rating_tooltip: "Update rating · %{rating}"
+        reopen:
+          label: Reopen
+          accessible_label: "Reopen %{film}"
+      back_to_history: Back to History
+      back_to_flow: Back to Rate films
+      summary_activity: Summary refresh
+      summary_updated: Summary updated
+      profile_status:
+        initial:
+          detail: Updates as you rate
+          context: Changes appear below
+          drawer_context: Changes appear inside
+          label: Idle
+        processing:
+          detail: Updating quality scores…
+          label: Processing
+        complete:
+          detail: Quality scores updated
+          label: Complete
+        failed:
+          detail: Update unsuccessful
+          label: Failed
+        refreshing_summary: Refreshing summary…
+        multiple_films: Multiple films
+      no_profile_updates: No profile updates yet.
+      view_profile_summary: View Glutton Profile summary
+      change_count:
+        increase: "↑ %{count}"
+        decrease: "↓ %{count}"
+        processing: Updating scores
+        none: No score changes
+        failed: Update unsuccessful
+        unscored: No scores yet
+      quality_change:
+        increase:
+          one: Rose by one point.
+          other: "Rose by %{count} points."
+        decrease:
+          one: Fell by one point.
+          other: "Fell by %{count} points."
+      quality_delta:
+        increase: "+%{points}"
+        decrease: "−%{points}"
     browser:
       title: Ratings
+      back_to_film: Back to film
       reload: Reload current rating
       choice: What did you think?
       notes: Your notes (optional)
       panels:
-        label: Film reaction
+        label: Film rating card
+        about: About
+        about_empty: No description available.
         rating: Rating
         journal: Journal
         has_notes: Journal notes present

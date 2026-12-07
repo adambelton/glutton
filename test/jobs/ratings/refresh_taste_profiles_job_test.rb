@@ -17,6 +17,24 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     Rails.application.config.x.openai_client = @openai_client
   end
 
+  test "a queued summary reports the next enabled check" do
+    viewer = Identity::UserGuest.create!
+    config = GoodJob.configuration.options
+    previous = config[:enable_cron]
+    config[:enable_cron] = true
+    cron = GoodJob::CronEntry.find(:ratings_taste_profile_refresh)
+    cron.enable
+
+    travel_to Time.utc(2026, 12, 5, 11, 5) do
+      add_profile_evidence(viewer)
+      feedback = Ratings::TasteProfiling::ReadRatingFeedback.call(user_id: viewer.id, since: 15.minutes.ago, rating_ids: [])
+      assert_equal :queued, feedback.fetch(:summary_state)
+      assert_equal Time.utc(2026, 12, 5, 11, 15), feedback.fetch(:next_summary_check)
+    end
+  ensure
+    config[:enable_cron] = previous if config.present?
+  end
+
   test "quarter-hour cron runs one batch at a time and the next tick recovers pending work" do
     cron = GoodJob::CronEntry.find(:ratings_taste_profile_refresh)
     tick = Time.utc(2026, 11, 9, 10)
@@ -32,6 +50,7 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     calls = 0
     synthesizer = lambda do |input:, **|
       calls += 1
+      assert_equal :running, Ratings::TasteProfiling::ReadRatingFeedback.call(user_id: user.id, since: tick, rating_ids: []).fetch(:summary_state)
       raise Ratings::Errors::TasteProfileRefreshFailed.new(reason: :provider_failure) if calls == 1
 
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
@@ -46,12 +65,14 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     assert_equal "ratings_assessment", cron.jobs.sole.queue_name
     assert_nil perform_next(cron).unhandled_error
     assert Ratings::TasteProfileRefreshRequest.exists?(user:)
+    assert_equal :queued, Ratings::TasteProfiling::ReadRatingFeedback.call(user_id: user.id, since: tick, rating_ids: []).fetch(:summary_state)
 
     travel 15.minutes
     cron.enqueue(tick + 30.minutes)
     assert_nil perform_next(cron).unhandled_error
     assert_equal 2, calls
     refute Ratings::TasteProfileRefreshRequest.exists?(user:)
+    assert_equal :refreshed, Ratings::TasteProfiling::ReadRatingFeedback.call(user_id: user.id, since: tick, rating_ids: []).fetch(:summary_state)
     revision = Ratings::TasteProfile.find_by!(user:).current_revision
     assert_equal "Enjoys quiet dread.", revision.profile
     assert_equal revision.id, Ratings::RatingQualityReassessmentRequest.find_by!(user:).taste_profile_revision_id

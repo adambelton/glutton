@@ -201,9 +201,9 @@ en:
       title_hint: Describe your niche. The more specific, the better.
       description: Description
       description_hint: What kind of films belong on this list?
-      reference_films: Reference films
+      selection_heading: Films to include
       search_watched: Search your Watched films
-      reference_hint: (Optional)
+      selection_hint: (Optional)
       no_matches: No available Watched films match your search.
       selected_films: Selected films
       add: Add
@@ -368,9 +368,9 @@ en:
         community/post_community_curation:
           attributes:
             base:
-              duplicate_references: Choose each reference film once.
+              duplicate_films: Choose each film once.
               opening_comment_too_long: "Each opening comment must be %{count} characters or fewer."
-              unavailable_reference: Reference films must be eligible horror films in your Watched list.
+              unavailable_selected_film: Selected films must be eligible horror films in your Watched list.
               endorsement_film_required: Choose at least one film to endorse.
               endorsements_per_member_limit: "Choose up to %{count} films to endorse in this curation."
               repeated_endorsement_film: "Choose %{film} only once."

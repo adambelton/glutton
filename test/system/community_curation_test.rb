@@ -12,7 +12,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     reference = Registry::Film.create!(title: "The shared reference", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
     Library::LibraryFilm.new(user: author, film: reference).add_to_watched!
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Quiet horror", description: "Understated films.",
-      reference_film_ids: [ reference.id ], reference_comments: { reference.id => "A quiet film." })
+      film_ids: [ reference.id ], film_comments: { reference.id => "A quiet film." })
     root = curation.comments.sole
     [ reader, reader, reader, reader, second_reader ].each_with_index do |member, index|
       Community::Discussions::PublishCurationReply.call(curation_id: curation.id, comment_id: root.id, community_user: member.community_user, body: "Reply #{index + 1}.")
@@ -187,7 +187,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     search = I18n.t("community.curations.search_watched")
     assert_field search, placeholder: search
     heading = element_rectangle(find(".community-reference-picker legend"))
-    guidance = element_rectangle(find("#curation_reference_hint"))
+    guidance = element_rectangle(find("#curation_films_hint"))
     search_field = element_rectangle(find_field(search))
     assert_operator guidance.x, :>, heading.x
     assert_in_delta 8, search_field.y - (heading.y + heading.height), 1
@@ -280,7 +280,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
       film
     end
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Folk horror in isolated places",
-      description: "Films where the setting shapes the story.", reference_film_ids: [ reference.id ], reference_comments: {})
+      description: "Films where the setting shapes the story.", film_ids: [ reference.id ], film_comments: {})
 
     visit new_session_path
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
@@ -429,7 +429,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
       community_code_of_conduct_accepted_at: Time.current)
     title = "Slow-burn folk horror about isolated communities, old rituals, and outsiders lost in the countryside"
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title:,
-      description: "Folklore in film.", reference_film_ids: [], reference_comments: {})
+      description: "Folklore in film.", film_ids: [], film_comments: {})
 
     visit new_session_path
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
@@ -527,7 +527,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
       tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
     Library::LibraryFilm.new(user: author, film:).add_to_watched!
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Folk horror", description: "Films for this theme.",
-      reference_film_ids: [ film.id ], reference_comments: {})
+      film_ids: [ film.id ], film_comments: {})
 
     visit new_session_path
     fill_in I18n.t("identity.sessions.email"), with: viewer.email_address
@@ -584,9 +584,9 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     end
     title = "Slow-burn folk horror about isolated communities, old rituals, and outsiders lost in the countryside"
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title:, description: "Isolated communities and older traditions.",
-      reference_film_ids: films.map(&:id), reference_comments: { films.first.id => "An isolated setting." })
+      film_ids: films.map(&:id), film_comments: { films.first.id => "An isolated setting." })
     shorter = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Two-film curation", description: "A narrower theme.",
-      reference_film_ids: films.first(2).map(&:id), reference_comments: {})
+      film_ids: films.first(2).map(&:id), film_comments: {})
 
     visit new_session_path
     fill_in I18n.t("identity.sessions.email"), with: author.email_address
@@ -703,7 +703,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
       film
     end
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Unsettling landscapes", description: "A strong sense of place.",
-      reference_film_ids: [ first.id, second.id ], reference_comments: { first.id => "The landscape shapes the story.", second.id => "Woodland folklore." })
+      film_ids: [ first.id, second.id ], film_comments: { first.id => "The landscape shapes the story.", second.id => "Woodland folklore." })
     root = curation.film_endorsements.find_by!(film: first).comments.sole
 
     visit new_session_path
@@ -903,7 +903,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     film = Registry::Film.create!(title: "The Empty Field", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
     Library::LibraryFilm.new(user: author, film:).add_to_watched!
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Unsettling landscapes", description: "A strong sense of place.",
-      reference_film_ids: [ film.id ], reference_comments: { film.id => "The landscape shapes the story." })
+      film_ids: [ film.id ], film_comments: { film.id => "The landscape shapes the story." })
     root = curation.comments.sole
     leaf = Community::Discussions::PublishCurationReply.call(curation_id: curation.id, comment_id: root.id, community_user: author.community_user,
       body: "My follow-up.").fetch(:reply).comment
@@ -1017,7 +1017,7 @@ class CommunityCurationBrowserTest < ApplicationSystemTestCase
     film = Registry::Film.create!(title: "The Quiet Field", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
     Library::LibraryFilm.new(user: author, film:).add_to_watched!
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Rural horror", description: "Films with a strong sense of place.",
-      reference_film_ids: [ film.id ], reference_comments: { film.id => "The landscape makes the whole film feel isolated." })
+      film_ids: [ film.id ], film_comments: { film.id => "The landscape makes the whole film feel isolated." })
     root = curation.comments.sole
     reply = Community::Discussions::PublishCurationReply.call(curation_id: curation.id, comment_id: root.id, community_user: author.community_user,
       body: "The fog helps too.").fetch(:reply).comment

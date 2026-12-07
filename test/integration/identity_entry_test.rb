@@ -136,20 +136,17 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_equal ids.uniq, ids
   end
 
-  test "previews retain safe images and source labels and load only the selected trailer" do
+  test "previews retain safe images and load only the selected trailer" do
     create_marketing_catalogue(poster_paths: { 1091 => "https://evil.test/poster.jpg" })
     get root_path
     assert_select 'img[src="https://image.tmdb.org/t/p/w500/poster.jpg"]'
     assert_select ".poster-placeholder"
     assert_select 'img[src^="https://evil.test"]', count: 0
-    assert_select '[aria-labelledby="ratings-preview-heading"] .rating-film-links', count: 3
-    assert_select ".rating-film-link", text: I18n.t("registry.film_presentation.wikipedia")
-    assert_select ".rating-film-link", text: I18n.t("registry.film_presentation.tmdb")
     assert_select ".marketing-preview a[href], .recommendation-trailer img", count: 0
     assert_select ".recommendation-trailer iframe[loading=lazy][allowfullscreen]", count: 3
     assert_select ".recommendation-trailer iframe[src]", count: 1
     assert_select '.recommendation-trailer iframe[src="https://www.youtube.com/embed/yAmO3vanfDQ"][title=?]',
-      I18n.t("recommendations.trailer_for", title: "Ring"), count: 1
+      I18n.t("registry.film_presentation.trailer_for", title: "Ring"), count: 1
     assert_select ".demo-frame[hidden] iframe:not([src])", count: 2
   end
 
@@ -198,7 +195,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_select ".marketing-preview .library-rating-filters button[value]", count: 5
     assert_select ".marketing-preview .library-pagination", count: 2
     assert_select ".marketing-preview .library-card-actions button[disabled]"
-    assert_select ".marketing-preview .library-rating-notes-badge"
+    assert_select ".marketing-preview .rating-notes-badge"
     assert_select ".marketing-preview .library-rating-icon[aria-description=?]", I18n.t("library.browser.notes_absent")
     assert_select ".marketing-preview .library-rating-icon[aria-label=?]", I18n.t("library.browser.edit_film_rating", title: "The Thing")
     assert_no_match(/translation missing/i, response.body)

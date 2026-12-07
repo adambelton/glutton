@@ -198,14 +198,14 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     assert_select ".dashboard-film-grid li" do |tiles|
       tiles.each do |tile|
         assert_select tile, ".film-poster", count: 1
-        assert_select tile, ".film-poster-title a[target=_blank]", count: 1
+        assert_select tile, ".film-poster-title a[href^='/registry/films/']", count: 1
       end
     end
     assert_select '[aria-labelledby="dashboard-activity"]' do
       assert_select "h2", text: I18n.t("dashboard.activity")
       assert_select "h2 a", count: 0
       assert_select ".dashboard-timeline > li", count: 1
-      assert_select 'h3 a[href="https://www.themoviedb.org/movie/1234"]', text: saved.title
+      assert_select "h3 a[href=?]", registry_film_path(saved), text: saved.title
       assert_select "p", text: I18n.t("dashboard.activities.added_watchlist")
       assert_select "h3", text: watched.title, count: 0
       assert_select "h3", text: accepted.title, count: 0
@@ -221,7 +221,7 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
       assert_select ".dashboard-rating-count", text: "0", count: 4
       assert_select "li", text: saved.title, count: 1 do
         assert_select 'img.film-poster[src$="/watchlist.jpg"]', count: 1
-        assert_select '.film-poster-title a[href="https://www.themoviedb.org/movie/1234"]', text: saved.title, count: 1
+        assert_select ".film-poster-title a[href=?]", registry_film_path(saved), text: saved.title, count: 1
       end
       assert_select ".film-poster-title", text: other.title, count: 0
     end

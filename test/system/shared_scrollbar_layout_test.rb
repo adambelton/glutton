@@ -23,7 +23,25 @@ class SharedScrollbarLayoutTest < ApplicationSystemTestCase
     assert_operator page.evaluate_script("window.scrollY"), :>, 0
   end
 
+  test "scrolling Ratings and other authenticated pages use the same gutters" do
+    Registry::Film.create!(title: "A candidate")
+    visit new_rating_path
+    click_button I18n.t("identity.entry.try_it_out")
+    click_button I18n.t("ratings.onboarding.surprise")
+    assert_selector ".sidebar-page-main"
+    before = horizontal_bounds(".ui-content")
+
+    visit history_rating_path
+    assert_equal before, horizontal_bounds(".ui-content")
+    visit library_path
+    assert_equal before, horizontal_bounds(".ui-content")
+  end
+
   private
+
+  def horizontal_bounds(selector)
+    find(selector).evaluate_script("(({ x, width }) => [x, width])(this.getBoundingClientRect())")
+  end
 
   def horizontal_layout
     page.evaluate_script(<<~JS)

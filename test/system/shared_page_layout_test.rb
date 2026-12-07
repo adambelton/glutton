@@ -1,11 +1,90 @@
 require "application_system_test_case"
 
 class SharedPageLayoutTest < ApplicationSystemTestCase
+  test "authenticated destinations share the same outer widths" do
+    visit new_session_path
+    member = sign_in_member
+    rated = Registry::Film.create!(title: "Rated film")
+    Ratings::RatingFilm.create!(user: member, film: rated).submit_rating!(value: "brilliant")
+    Ratings::RatingFilm.create!(user: member, film: Registry::Film.create!(title: "Next film"))
+
+    [ [ 2560, 1120 ], [ 390, 358 ] ].each do |viewport, width|
+      set_viewport(viewport, 900)
+      [ home_path, library_path, glutton_profile_path, account_settings_path, new_rating_path, history_rating_path ].each do |path|
+        visit path
+        assert_current_path path
+        content = find(".ui-content")
+        top_inset = if viewport > 650
+          "22px"
+        elsif [ new_rating_path, history_rating_path ].include?(path)
+          "0px"
+        else
+          "16px"
+        end
+        assert_equal top_inset, content.style("padding-block-start").fetch("padding-block-start"), path
+        bottom_inset = viewport <= 650 && path != new_rating_path ? "16px" : "72px"
+        assert_equal bottom_inset, content.style("padding-block-end").fetch("padding-block-end"), path
+        outer = element_rectangle(content)
+        assert_in_delta width, outer.width, 1, path
+        %w[.ui-header-inner .ui-footer-inner].each do |selector|
+          chrome = element_rectangle(find(selector))
+          assert_in_delta outer.x, chrome.x, 1, path
+          assert_in_delta outer.width, chrome.width, 1, path
+        end
+        within(".ui-footer-inner") do
+          links = element_rectangle(find("nav"))
+          copyright = element_rectangle(find(".ui-footer-copyright"))
+          assert_operator copyright.y, :>=, links.y + links.height - 1, path
+        end
+        assert_mobile_footer if viewport <= 650 && path == new_rating_path
+      end
+    end
+  ensure
+    reset_viewport
+  end
+
+  test "Rating History grows with its entries and scrolls the document" do
+    visit new_session_path
+    viewer = sign_in_member
+    11.times do |index|
+      film = Registry::Film.create!(title: "History film #{index}")
+      Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant")
+    end
+    film = Registry::Film.create!(title: "Dismissed film")
+    Ratings::RatingFilm.create!(user: viewer, film:).dismiss!
+
+    set_viewport(1400, 550)
+    visit history_rating_path(filter: "ratings")
+    main = find(".sidebar-page-main")
+    card = find(".rating-history-content")
+    filters = find(".page-sidebar")
+    assert_selector ".rating-history-entry", count: 10
+    assert_selector ".rating-history-pagination span", exact_text: I18n.t("ui.pagination.page", number: 1, total: 2)
+    assert_operator element_rectangle(card).height, :>, 550
+    assert_operator element_rectangle(filters).height, :<, element_rectangle(card).height
+    assert_equal "visible", main.style("overflow-y").fetch("overflow-y")
+    next_page = find_link(I18n.t("ui.pagination.next"), href: history_rating_path(page: 2, filter: "ratings"))
+    next_page.evaluate_script("this.scrollIntoView()")
+    assert_operator page.evaluate_script("window.scrollY"), :>, 0
+    next_page.click
+    assert_current_path history_rating_path(page: 2, filter: "ratings")
+    assert_selector ".rating-history-entry", count: 1
+    assert_selector ".rating-history-pagination span", exact_text: I18n.t("ui.pagination.page", number: 2, total: 2)
+    click_link I18n.t("ratings.activity.history_filters.dismissals")
+    assert_current_path history_rating_path(filter: "dismissals")
+    assert_selector ".rating-history-entry", text: film.title
+    assert_no_selector ".rating-history-pagination a"
+    assert_selector ".rating-history-pagination span", exact_text: I18n.t("ui.pagination.page", number: 1, total: 1)
+  ensure
+    reset_viewport
+  end
+
   test "signed-out pages use the shared mobile inset and reserve header entry controls for desktop" do
     [ root_path, about_path, terms_of_service_path, privacy_notice_path, community_code_of_conduct_path, new_session_path ].each do |path|
       visit path
       set_viewport(651, 844)
-      assert_equal "72px", find(".ui-content").style("padding-block-end").fetch("padding-block-end"), path
+      assert_equal({ "padding-block-start" => "22px", "padding-block-end" => "72px" },
+        find(".ui-content").style("padding-block-start", "padding-block-end"), path)
       assert_no_selector ".ui-footer-mark"
       within "header.ui-header" do
         assert_link I18n.t("ui.log_in"), href: new_session_path
@@ -13,7 +92,8 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
         assert_button I18n.t("identity.entry.try_it_out")
       end
       set_viewport(650, 844)
-      assert_equal "16px", find(".ui-content").style("padding-block-end").fetch("padding-block-end"), path
+      assert_equal({ "padding-block-start" => "16px", "padding-block-end" => "16px" },
+        find(".ui-content").style("padding-block-start", "padding-block-end"), path)
       assert_mobile_footer
       within "header.ui-header" do
         assert_no_link I18n.t("ui.log_in"), href: new_session_path
@@ -35,7 +115,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
     member = sign_in_member
     assert_mobile_footer
     curation = Community::Curations::PublishCuration.call(community_user: member.community_user, title: "Isolated landscapes",
-      description: "Films with a strong sense of place.", reference_film_ids: [], reference_comments: {})
+      description: "Films with a strong sense of place.", film_ids: [], film_comments: {})
 
     within "footer.ui-footer" do
       click_link I18n.t("identity.about.title"), href: about_path
@@ -90,7 +170,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
 
     standalone_paths = [ new_password_reset_path, community_code_of_conduct_path, privacy_notice_path, terms_of_service_path ]
     standalone_paths.each do |path|
-      assert_in_delta 48, card_gap(path), 1, path
+      assert_in_delta 22, card_gap(path), 1, path
       assert_equal "1px", main_card.style("border-top-width").fetch("border-top-width"), path
     end
     [ privacy_notice_path, terms_of_service_path ].each do |path|
@@ -102,23 +182,23 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
       end
     end
 
-    assert_back_card_gap new_session_path, inset: 48
+    assert_back_card_gap new_session_path, inset: 22
     assert_in_delta element_rectangle(main_card).x, element_rectangle(find(".ui-page-back-above a")).x, 1
     member = sign_in_member
     curation = Community::Curations::PublishCuration.call(community_user: member.community_user, title: "Isolated landscapes",
-      description: "Films with a strong sense of place.", reference_film_ids: [], reference_comments: {})
+      description: "Films with a strong sense of place.", film_ids: [], film_comments: {})
 
     [ privacy_notice_path, terms_of_service_path ].each do |path|
-      assert_in_delta 48, card_gap(path), 1, path
+      assert_in_delta 22, card_gap(path), 1, path
       within "header.ui-header" do
         assert_link I18n.t("library.browser.title"), href: library_path
         assert_link I18n.t("account.title"), href: account_settings_path
       end
     end
-    assert_back_card_gap community_post_path(curation), inset: 48
-    assert_in_delta 48, card_gap(new_community_post_path), 1
+    assert_back_card_gap community_post_path(curation), inset: 22
+    assert_in_delta 22, card_gap(new_community_post_path), 1
     headed_gap = card_gap(library_path)
-    assert_operator headed_gap, :>, 48
+    assert_operator headed_gap, :>, 22
     assert_in_delta headed_gap, card_gap(community_path), 1
     [ account_settings_path, new_rating_path ].each do |path|
       assert_in_delta headed_gap, card_gap(path), 1, path
@@ -131,7 +211,7 @@ class SharedPageLayoutTest < ApplicationSystemTestCase
       assert_in_delta headed_gap, card_gap(path), 1, path
     end
     assert_in_delta headed_gap, card_gap(account_settings_path), 1
-    assert_in_delta 48, card_gap(community_code_of_conduct_path), 1
+    assert_in_delta 22, card_gap(community_code_of_conduct_path), 1
 
     set_viewport(390, 844)
     assert_in_delta 16, card_gap(account_settings_path), 1

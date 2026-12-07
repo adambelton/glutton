@@ -18,11 +18,14 @@ Rails.application.routes.draw do
   resource :session, only: [ :new, :create, :destroy ]
 
   get "home", to: "dashboard#show", as: :home
+  get "registry/films/:id", to: "registry/film_pages#show", as: :registry_film
   resource :glutton_profile, path: "glutton-profile", only: :show do
     post :refresh
   end
 
   resource :rating, only: [ :new, :create, :edit, :update ], controller: :ratings do
+    get :history
+    get :feedback
     post :dismiss
     get :choose_films
     post :queue_films
@@ -44,8 +47,9 @@ Rails.application.routes.draw do
     post :reject
   end
 
-  post "library/from_ratings/watchlist", to: "library#add_to_watchlist_from_ratings", as: :add_to_watchlist_from_ratings
-  post "library/from_recommendations/watched", to: "library#add_to_watched_from_recommendations", as: :add_to_watched_from_recommendations
+  post "library/films/:film_id/watchlist", to: "library#add_to_watchlist", as: :add_to_watchlist_library_film
+  post "library/films/:film_id/add_to_watched", to: "library#add_to_watched", as: :add_to_watched_library_film
+  post "library/films/:film_id/watched", to: "library#mark_watched", as: :mark_watched_library_film
 
   resource :library, only: :show, controller: :library
   get "library/search", to: "library/tmdb_film_search#index", as: :library_tmdb_film_search

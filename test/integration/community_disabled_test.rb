@@ -59,7 +59,7 @@ class CommunityDisabledTest < ActionDispatch::IntegrationTest
     Library::LibraryFilm.new(user: member, film:).add_to_watched!
     debrief = Community::FilmDebriefs::OpenFilmDebrief.call(community_user: member.community_user, film_id: film.id)
     curation = Community::Curations::PublishCuration.call(community_user: member.community_user, title: "Quiet horror",
-      description: "Films that build tension slowly.", reference_film_ids: [], reference_comments: {})
+      description: "Films that build tension slowly.", film_ids: [], film_comments: {})
 
     get new_session_path
     post session_path, params: { email_address: member.email_address, password: PASSWORD, authenticity_token: page_token }

@@ -26,7 +26,7 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "#library-collection-query[placeholder=?]", I18n.t("library.browser.search.watchlist")
       assert_select "h3", text: watchlist.film.title, count: 1
-      assert_select '.library-film h3 a[href="https://www.themoviedb.org/movie/4321"][target="_blank"][rel~="noopener"][rel~="noreferrer"]',
+      assert_select ".library-film h3 a[href=?]", registry_film_path(watchlist.film),
         text: watchlist.film.title, count: 1
       assert_select "h3", count: 1
       assert_select 'nav.library-tabs a[aria-current="page"][href=?]', library_path(view: "watchlist"), text: "Watchlist"
@@ -34,7 +34,7 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
       { Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED => watched }.each do |view, row|
         get library_path(view:)
         assert_select "#library-collection-query[placeholder=?]", I18n.t("library.browser.search.watched")
-        assert_select '.library-film h3 a[href="https://www.themoviedb.org/movie/4322"][target="_blank"][rel~="noopener"][rel~="noreferrer"]',
+        assert_select ".library-film h3 a[href=?]", registry_film_path(row.film),
           text: "#{row.film.title} (2001)", count: 1 do
           assert_select ".film-year", text: "(2001)", count: 1
         end
@@ -223,13 +223,15 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
   end
 
   test "titles are escaped dates optional and page is private" do
-    entry(title: "<script>alert('film')</script>", release_date: Date.new(2001, 1, 1))
-    entry(title: "No release date")
+    dated = entry(title: "<script>alert('film')</script>", release_date: Date.new(2001, 1, 1))
+    undated = entry(title: "No release date")
     get library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED)
     assert_select "h3", text: "<script>alert('film')</script> (2001)"
     assert_select "script", text: /alert\('film'\)/, count: 0
     assert_select "h3 .film-year", text: "(2001)", count: 1
-    assert_select '.library-film h3 a[href^="https://www.themoviedb.org/search?query="][target=_blank]', count: 2
+    [ dated, undated ].each do |row|
+      assert_select ".library-film h3 a[href=?]", registry_film_path(row.film), count: 1
+    end
     assert_select 'nav[aria-label="Library pages"]'
     assert_equal "no-store", response.headers["Cache-Control"]
     assert_select 'meta[name="turbo-cache-control"][content="no-cache"]'

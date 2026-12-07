@@ -1,8 +1,8 @@
 module Ratings
   module TasteProfiling
     class ViewTasteProfile
-      def self.call(user_id:)
-        new(user_id:).call
+      def self.call(user_id:, evaluation_id: nil, since: nil, rating_id: nil, requested_scope: nil)
+        new(user_id:).call(evaluation_id:, since:, rating_id:, requested_scope:)
       end
 
       def self.inspect_saved(user_id:)
@@ -13,13 +13,19 @@ module Ratings
         new(user_id:).preview
       end
 
+      def self.summary_preview(user_id:)
+        new(user_id:).summary_preview
+      end
+
       def initialize(user_id:)
         @user_id = user_id
       end
 
-      def call
+      def call(evaluation_id:, since:, rating_id:, requested_scope:)
         revision = current_revision
-        profile_with_rankings(revision).merge(changes: changes(revision, current_notes))
+        movements, update = selected_update(evaluation_id:, since:, rating_id:)
+        { profile: revision&.profile, insufficient_evidence: revision&.insufficient_evidence?,
+          quality_breakdown: quality_breakdown(movements, update:, requested_scope:), changes: changes(revision, current_notes) }
       end
 
       def inspect_saved
@@ -30,12 +36,30 @@ module Ratings
       end
 
       def preview
+        summary_preview.merge(quality_rankings: quality_rankings)
+      end
+
+      def summary_preview
         revision = current_revision
         summary = revision&.summary || revision&.profile&.split(/\n\s*\n/, 2)&.first
-        { summary:, insufficient_evidence: revision&.insufficient_evidence?, quality_rankings: quality_rankings }
+        { summary:, insufficient_evidence: revision&.insufficient_evidence? }
       end
 
       private
+
+      def selected_update(evaluation_id:, since:, rating_id:)
+        if rating_id.present?
+          movements = QualityScoring::RatingQualityChanges.for_rating(user_id: @user_id, rating_id:)
+          return [ movements, { rating_id: } ] unless movements.nil?
+
+          return [ [], nil ]
+        end
+
+        movements = QualityScoring::FlowQualityActivity.new(user_id: @user_id, since:).changes_for_evaluation(evaluation_id:)
+        return [ [], nil ] if movements.nil?
+
+        [ movements, { assessment: evaluation_id, since: since.iso8601(6) } ]
+      end
 
       def current_revision
         TasteProfile.find_by(user_id: @user_id)&.current_revision
@@ -68,12 +92,37 @@ module Ratings
       end
 
       def quality_rankings
-        totals = RatingQuality.current_rating_qualities_for_user(user_id: @user_id).group(:quality_id).sum(:score)
-        positive, negative = totals.reject { |_, score| score.zero? }.partition { |_, score| score.positive? }
-        top = positive.sort_by { |id, score| [ -score, id ] }.first(10).map(&:first)
-        bottom = negative.sort_by { |id, score| [ score, id ] }.first(10).map(&:first)
+        totals = quality_totals
+        top, bottom = ranked_quality_ids(totals, limit: 10)
         qualities = Registry::Quality.where(id: top + bottom).index_by(&:id)
         { top: ranked_qualities(top, totals, qualities), bottom: ranked_qualities(bottom, totals, qualities) }
+      end
+
+      def ranked_quality_ids(totals, limit:)
+        positive, negative = totals.reject { |_, score| score.zero? }.partition { |_, score| score.positive? }
+        [ positive.sort_by { |id, score| [ -score, id ] }.first(limit).map(&:first),
+          negative.sort_by { |id, score| [ score, id ] }.first(limit).map(&:first) ]
+      end
+
+      def quality_breakdown(movements, update:, requested_scope:)
+        totals = quality_totals
+        deltas = movements.to_h { |movement| movement.values_at(:quality_id, :delta) }
+        options = update.present? ? %w[changed all] : %w[5 10 20 all]
+        scope = options.include?(requested_scope) ? requested_scope : options.first
+        ids = case scope
+        when "changed" then deltas.keys
+        when "all" then totals.keys | deltas.keys
+        else ranked_quality_ids(totals, limit: scope.to_i).flatten
+        end
+        qualities = Registry::Quality.where(id: ids).includes(:quality_category).map do |quality|
+          { category: quality.quality_category.name, name: quality.name, definition: quality.match_rule,
+            score: totals.fetch(quality.id, 0), delta: deltas[quality.id] }
+        end
+        { qualities:, scope:, options:, update: }
+      end
+
+      def quality_totals
+        RatingQuality.current_rating_qualities_for_user(user_id: @user_id).group(:quality_id).sum(:score)
       end
 
       def ranked_qualities(ids, totals, qualities)

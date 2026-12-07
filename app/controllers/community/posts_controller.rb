@@ -90,18 +90,18 @@ module Community
 
     def publish_curation
       ActivityMonitoring.current_operation_span&.set_operation(ActivityMonitoring::Operations::PUBLISH_COMMUNITY_CURATION)
-      title, description, reference_film_ids, reference_comments = publication_fields
+      title, description, film_ids, film_comments = publication_fields
       if (retry_after = request_retry_after(:curation))
         return head :forbidden unless Membership::PostingAccess.allowed?(user: current_user)
 
         draft = rate_limited_draft(PostCommunityCuration.new(title:, description:), retry_after:)
-        return render_form(draft, reference_film_ids:, reference_comments:, status: contribution_error_status(draft))
+        return render_form(draft, film_ids:, film_comments:, status: contribution_error_status(draft))
       end
 
       community_user = current_user.community_user
-      curation = Curations::PublishCuration.call(community_user:, title:, description:, reference_film_ids:, reference_comments:)
+      curation = Curations::PublishCuration.call(community_user:, title:, description:, film_ids:, film_comments:)
       if curation.errors.any?
-        return render_form(curation, reference_film_ids:, reference_comments:, status: :unprocessable_content)
+        return render_form(curation, film_ids:, film_comments:, status: :unprocessable_content)
       end
 
       redirect_to community_post_path(curation), notice: t("community.curations.published"), status: :see_other
@@ -156,7 +156,7 @@ module Community
     def publication_fields
       fields = curation_fields
       title, description = text_fields(fields)
-      film_ids, comments = CurationFilmSelectionParameters.parse(ids: fields[:reference_film_ids], comments: fields[:reference_comments])
+      film_ids, comments = CurationFilmSelectionParameters.parse(ids: fields[:film_ids], comments: fields[:film_comments])
       [ title, description, film_ids, comments ]
     end
 
@@ -176,9 +176,9 @@ module Community
       [ title, description ]
     end
 
-    def render_form(curation, reference_film_ids: [], reference_comments: {}, status: :ok)
+    def render_form(curation, film_ids: [], film_comments: {}, status: :ok)
       films = Curations::BrowseEligibleCurationFilms.choices(community_user: current_user.community_user)
-      render Views::Community::NewCuration.new(curation:, films:, reference_film_ids:, reference_comments:), status:
+      render Views::Community::NewCuration.new(curation:, films:, film_ids:, film_comments:), status:
     end
   end
 end

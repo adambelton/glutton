@@ -54,10 +54,14 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
   test "overlapping delivery waits and then reuses the completed evaluation" do
     rating = submit(expressions: [ "Dread builds slowly." ])
     duplicate = Job.enqueue!(rating.id)
+    queued = Ratings::QualityScoring::FlowQualityActivity.call(user_id: @user.id, since: 15.minutes.ago, rating_ids: [ rating.id ])
+    assert_equal :processing, queued.fetch(:quality_state)
+    assert_equal @rating_film.film.title, queued.fetch(:quality_film)
     requests = 0
     stub_provider do |questions:, **|
       requests += 1
       assert_equal 1, requests
+      assert_equal :processing, Ratings::QualityScoring::FlowQualityActivity.call(user_id: @user.id, since: 15.minutes.ago, rating_ids: [ rating.id ]).fetch(:quality_state)
       assert perform_next.retried?
       assert_nil jobs.find_by!(active_job_id: duplicate.job_id).finished_at
       { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
@@ -72,6 +76,9 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
     assert_equal 1, requests
     evaluation = rating.rating_quality_evals.sole
     assert_equal [ [ @quality.id, 5 ] ], evaluation.rating_qualities.pluck(:quality_id, :score)
+    feedback = Ratings::QualityScoring::FlowQualityActivity.call(user_id: @user.id, since: 15.minutes.ago, rating_ids: [ rating.id ])
+    assert_equal :complete, feedback.fetch(:quality_state)
+    assert_equal [ { quality_id: @quality.id, name: @quality.name, delta: 5, source: "rating_journal" } ], feedback.fetch(:quality_change_groups).sole.fetch(:changes)
   end
 
   test "superseded and missing ratings finish without assessment, and the current version receives baseline scores" do

@@ -51,7 +51,7 @@ Keep private source text, derived personal preferences and shared film knowledge
 
 The [product discovery examples](product_brief.md#72-areas-for-product-discovery) suggest that several activities may use three independent inputs.
 
-- **Experiential criteria.** The qualities or experiences the viewer wants to find or compare, potentially drawn from a reference film or selected directly.
+- **Experiential criteria.** The qualities or experiences the viewer wants to find or compare, potentially drawn from a film the viewer chooses or selected directly.
 - **Candidate population.** The full catalogue, Watchlist, previously watched films or positively rated films.
 - **Personal or contextual constraints.** Additional filters, such as a rating range, desired mood or limits associated with a particular activity.
 
@@ -170,6 +170,10 @@ Place application components in the domain that owns what they present. Registry
 Views and components can orchestrate presentation and call domain services directly when they need data to render. Use the same cross-domain read rules and preserve viewer access controls. Controllers handle HTTP input and dispatch user actions to the owning domain. Rendering uses read operations, and the domain services retain their rules and transaction responsibilities.
 
 AI workflows follow the [AI model services design](ai_model_services_design.md), which defines the responsibilities of orchestration services, assessments, provider adapters, evaluations and result models.
+
+#### Returning after an action
+
+When a page action can return to different places, use an optional `return_to` with a fixed destination name. Carry it through the form and recovery links. The controller maps supported names to Rails route helpers and uses its default when the value is absent. Ratings also uses its default for unsupported values. Known-film Library actions reject unsupported values before applying changes. Use the authorised film to build a film-specific destination. The form can use the same destination for its Back link. See [Ratings return destinations](ratings_targeted_entry.md#return-destinations).
 
 #### Preparing data and permissions for the UI
 
@@ -393,9 +397,19 @@ Follow [current progress](implementation_plan.md) and [repository instructions](
 
 Implementation tasks belong to one domain/supporting area and one focused capability where practical. First review any apparent cross-domain work for an incorrect boundary or misplaced invariant. If ownership remains sound, consume established contracts without modifying the other domain; necessary changes require separately scoped work. UI wiring is no exception. Introduce concrete structures only when needed.
 
+### Application pages and sidebars
+
+`Shared::Layout` uses a common responsive width for the header, content and footer, capped at 1120px. Views can constrain individual components within it. Desktop content starts 22px below the header, including any guest banner. Ratings and Rating History share `Shared::SidebarPageLayout`. On desktop, their 280px sidebars sit to the left of the main panel. The main panel scrolls with the document and determines footer placement. The Ratings activity list scrolls within the space available to its sidebar.
+
+Below 1140px, the sidebar becomes a drawer above the full-width main panel. The drawer expands in the document flow and pushes the panel down. Ratings shows progress, and Rating History shows the active filter on the trigger. The History drawer displays its Filter history heading when expanded. Tablets use a bordered card. Phones use a flat trigger with a bottom divider.
+
 ### Mobile page layout
 
-At widths of 650px and below, shared pages use 16px content gutters and a 16px bottom inset, with a flat outer page container. The shared stylesheet removes the page container’s surface, border, rounding and inner padding whether the heading is inside or outside the container. New pages inherit this behavior from `Views::Base#page`. Cards within a page, dialogs and controls keep their own styles.
+At widths of 650px and below, shared pages use 16px content gutters and a 16px bottom inset, with a flat outer page container. The shared stylesheet removes the page container’s surface, border, rounding and inner padding whether the heading is inside or outside the container. New pages inherit this behaviour from `Views::Base#page`. Cards within a page, dialogs and controls keep their own styles. On Ratings and Rating History, the navigation shows the page title and the drawer starts at the top of the content area. Ratings keeps a 72px bottom inset.
+
+### Canonical film page
+
+`GET /registry/films/:id` uses the Registry Film ID. The page reads the film, the viewer’s Library and Ratings data, and their current match. Registry assembles the view data. Library and Ratings own the actions offered from the page. Admin catalogue routes use the separate Registry films controller.
 
 ### User-facing copy
 
@@ -409,7 +423,7 @@ Ratings candidate ordering clarification: the owner subsequently approved oldest
 
 ## Mobile-first navigation — 26 October 2026
 
-This section records the October navigation decision. See [Agreed navigation](implementation_plan.md#agreed-navigation) for the current Home and Glutton Profile workspaces, mobile selector and default entry.
+This section records the October navigation decision. See [Agreed navigation](implementation_plan.md#agreed-navigation) for the current Home and Glutton Profile pages, mobile selector and default entry.
 
 Agreed product structure: Ratings, Recommendations and Library are the three primary destinations, in that order. Anonymous visitors see labelled, illustrative previews of Ratings, Recommendations, Library and Glutton Profile, using shared application components, real film metadata and fictional sample activity; no identity or personal queue entry exists until meaningful explicit interaction. Product pages require login, completed registration or Continue as guest. A requested resource takes priority after entry; without one, guests go to Ratings and registered users to Library. Login/registration use dedicated pages, and login also offers guest continuation. This supersedes the earlier universal Ratings-root/no-homepage proposal.
 

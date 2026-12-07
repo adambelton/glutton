@@ -12,8 +12,10 @@ class NotificationTest < ApplicationSystemTestCase
       assert_selector ".rating-interface"
       before = element_rectangle(find(".rating-interface")).y
       banner = find("header.ui-header + .guest-banner")
-      expected_content_top = width <= 650 ? element_rectangle(banner).y + element_rectangle(banner).height : element_rectangle(banner).y
-      assert_in_delta expected_content_top, element_rectangle(find(".ui-content")).y, 1
+      banner_bounds = element_rectangle(banner)
+      content = find(".ui-content")
+      assert_in_delta banner_bounds.y + banner_bounds.height, element_rectangle(content).y, 1
+      assert_equal(width <= 650 ? "0px" : "22px", content.style("padding-block-start").fetch("padding-block-start"))
       assert_equal "center", banner.style("text-align").fetch("text-align")
       choose I18n.t("ratings.values.brilliant"), allow_label_click: true
       click_button I18n.t("ratings.browser.save")
@@ -22,10 +24,19 @@ class NotificationTest < ApplicationSystemTestCase
       assert_in_delta before, element_rectangle(find(".rating-interface")).y, 1
       notification = find(".ui-toast")
       overlay = find(".ui-notifications")
-      assert_equal({ "position" => "fixed", "right" => "16px" }, overlay.style("position", "right"))
-      assert_operator element_rectangle(notification).x, :>=, 16
+      assert_equal "fixed", overlay.style("position").fetch("position")
+      toast_bounds = element_rectangle(notification)
+      if width <= 650
+        assert_in_delta 0, toast_bounds.x, 1
+        assert_in_delta width, toast_bounds.width, 1
+      else
+        assert_equal "16px", overlay.style("right").fetch("right")
+        assert_operator toast_bounds.x, :>=, 16
+      end
       assert page.evaluate_script("arguments[0].getBoundingClientRect().right <= document.documentElement.clientWidth", notification)
       dismiss = find_button(I18n.t("ui.dismiss_notification"))
+      dismiss_bounds = element_rectangle(dismiss)
+      assert_operator dismiss_bounds.x + dismiss_bounds.width, :<, toast_bounds.x + toast_bounds.width
       dismiss.hover
       assert_equal "rgb(114, 222, 208)", dismiss.style("color").fetch("color")
       accent = notification.style("border-left-color", "border-left-width", "border-right-width")

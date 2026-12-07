@@ -36,6 +36,7 @@ class LibraryTmdbFilmSearchTest < ActionDispatch::IntegrationTest
       get library_tmdb_film_search_path(query: "Film")
       assert_select "main > .ui-page-body.ui-card + .ui-secondary-links a[href=?]", library_path, text: I18n.t("library.browser.return")
       assert_equal (348..352).map { |id| "Film #{id}" }, css_select(".film-search-results h3").map(&:text)
+      assert_select ".film-search-results h3 a", count: 0
       next_path = css_select(".film-search-pagination a").sole["href"]
       get next_path
       assert_equal (353..357).map { |id| "Film #{id}" }, css_select(".film-search-results h3").map(&:text)
@@ -204,7 +205,7 @@ class LibraryTmdbFilmSearchTest < ActionDispatch::IntegrationTest
         end
       end
       follow_redirect!
-      assert_select '[role="alert"]', /could not be imported/
+      assert_select '[role="alert"]', text: I18n.t("library.search.import_failed")
     end
   end
 

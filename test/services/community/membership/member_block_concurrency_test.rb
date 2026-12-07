@@ -10,7 +10,7 @@ class CommunityMemberBlockConcurrencyTest < ActiveSupport::TestCase
     film = Registry::Film.create!(title: "A contested reply", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
     Library::LibraryFilm.new(user: author, film:).add_to_watched!
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Folk Horror",
-      description: "Horror in small villages.", reference_film_ids: [ film.id ], reference_comments: { film.id => "An example." })
+      description: "Horror in small villages.", film_ids: [ film.id ], film_comments: { film.id => "An example." })
     parent = curation.comments.sole
     reader_profile = reader.community_user
     ready = Queue.new

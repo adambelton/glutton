@@ -69,4 +69,16 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
       @touch_enabled = false
     end
   end
+
+  def tap_control(control)
+    x, y = control.evaluate_script(<<~JS)
+      (() => {
+        this.scrollIntoView({ block: "nearest" })
+        const rect = this.getBoundingClientRect()
+        return [Math.round(rect.x + rect.width / 2), Math.round(rect.y + rect.height / 2)]
+      })()
+    JS
+    chromium_command("Input.dispatchTouchEvent", type: "touchStart", touchPoints: [ { x:, y: } ])
+    chromium_command("Input.dispatchTouchEvent", type: "touchEnd", touchPoints: [])
+  end
 end

@@ -131,7 +131,7 @@ These capability areas define the scope of Phase 2 product discovery. Individual
 
 Provide a consolidated Home view of the user's relationship with horror and their relationship with Glutton. It should communicate personal activity, contributions, possible next activities, the individual's place within the Glutton community and the state of that community.
 
-Guests and registered viewers default to Ratings until they have rated five films, then Home. The dashboard should function as a window into the corresponding workspaces, particularly the Glutton Profile. Each preview should provide useful information in its own right and, where appropriate, a route into the corresponding workspace. It should not duplicate complete workflows or become a collection of promotional shortcuts.
+Guests and registered viewers default to Ratings until they have rated five films, then Home. Home previews the main pages, particularly the Glutton Profile. Each preview should be useful on its own and link to the corresponding page where appropriate.
 
 | Information area | Initial opportunities |
 |---|---|
@@ -145,7 +145,7 @@ The Glutton community consists of the people using and maintaining Glutton. Belo
 
 Use an information-led overview composition, with coherent alignment and spacing and cards of different sizes where the content warrants it. The contextual sidebar should provide useful orientation rather than duplicate the main panel. Adapt content to the user's stage of use without imposing a task checklist. Later capabilities may add viewing records, saved artefacts, deeper insights and explicit knowledge contributions when available.
 
-For future discovery, give each workspace a private activity history that serves as the main place to review and undo actions. Examples include reversing a rejected recommendation or a skipped rating. Each workspace owns the actions it supports and the rules for undoing them. Home provides a short cross-workspace preview.
+Explore private history pages where viewers can review and undo actions, such as reversing a rejected recommendation or reopening a dismissed film. Each domain defines the actions it supports and the rules for undoing them. Home can preview recent activity across domains.
 
 ### 7.2 Watchlist building
 
@@ -190,11 +190,11 @@ Viewing history should support recollection, reflection, preference intelligence
 
 ### 7.6 Preference intelligence
 
-Make the existing Glutton Profile visible alongside rating activity from the initial delivery stage, so users can observe how saved ratings affect their preferences. Show actual profile developments and cumulative rating evidence, without arbitrary completion percentages or misleading claims of immediate updates. Distinguish rating-derived changes from asynchronously processed observations where relevant. Provide access to the full profile.
+Make the existing Glutton Profile visible alongside rating activity from the initial delivery stage, so users can observe how saved ratings contribute to their profile. Confirm the save immediately. Show when quality assessments are queued or running and name the qualities whose scores changed, including those outside the visible rankings. Show when journal evidence is waiting for a summary refresh and when the refresh is under way. Surface published changes during the session without requiring a page reload and provide access to the full profile.
 
-Establish the Glutton Profile as a permanent workspace with its own primary navigation link. It is an active place to understand, explore and refine personal preference knowledge, rather than only a static analytical output. The initial workspace should expose existing rankings of qualities the viewer tends to enjoy or rate lower, observation-derived information and supporting evidence where available, with contextual profile updates surfaced in other workspaces.
+Give the Glutton Profile its own page in primary navigation. Viewers can explore and refine their understanding of their preferences there. The page should show current totals for qualities the viewer tends to enjoy or rate lower, along with observations and supporting evidence where available. Show profile updates alongside relevant activities on other pages.
 
-Develop the Glutton Profile beyond its existing role in recommendations. Help users identify meaningful patterns across their ratings independently of whether they maintain personal observations. Later experiential games and comparative activities can live within this workspace where their purpose is to investigate nuances of personal preferences. Explore both user-directed and system-suggested activities, without requiring either sophisticated activity selection or new analytical capabilities in the initial delivery stage. Activities should remain intrinsically useful or enjoyable.
+Develop the Glutton Profile beyond its existing role in recommendations. Help users identify meaningful patterns across their ratings independently of whether they maintain personal observations. Later experiential games and comparative activities can live on the Glutton Profile page when they help viewers investigate nuances of personal preferences. Explore both user-directed and system-suggested activities, without requiring either sophisticated activity selection or new analytical capabilities in the initial delivery stage. Activities should remain intrinsically useful or enjoyable.
 
 Potential insights include preferences for individual qualities, combinations of qualities, conditional preferences, differences between positively and negatively rated films, exceptions, previously unrecognised preferences and changes over time.
 
@@ -204,7 +204,7 @@ Qualitative observations may provide additional context. Distinguish supported p
 
 Give users greater control over how films are discovered and compared. Potential capabilities include:
 
-- Discovery using selected qualities from a reference film or shared qualities across multiple reference films.
+- Discovery using selected qualities from one film or qualities shared across several films.
 - Independently selected combinations of qualities, including exclusions.
 - Discovery informed by personal preference insights.
 - Intentional exploration beyond established preferences.
@@ -222,9 +222,11 @@ Potential forms include collections generated from experiential criteria, saved 
 
 For example, a user responding to a recommendation request might filter positively rated films using relevant experiential qualities, refine the results and export a branded recommendation artefact.
 
-### 7.9 Film reference pages
+### 7.9 Dedicated film pages
 
 Introduce dedicated film pages in the initial delivery stage, consolidating existing film information and the individual's relationship to it, without requiring new narrative editing or knowledge contribution functionality. Provide consistent access from Rating, Discovery and Library, including through film titles and posters where appropriate. Expose existing actions and information according to access and spoiler boundaries. Expand these pages as narrative knowledge and personal capabilities develop.
+
+The film page is available to signed-in viewers and active guests. It shows stored, spoiler-safe film details alongside the viewer’s private Library status, current match, rating and journal. It offers existing Library and Ratings actions and groups the source links under Sources. Film qualities appear only once a film is in Watched. For rated films, scores appear in the shared quality grid with positive and negative columns and expandable definitions. The Glutton Profile and film pages group signed scores by category when the grid is too narrow for separate columns.
 
 Before viewing, prioritise spoiler-safe information supporting discovery and selection: identification, synopsis, trailer, availability, runtime, personal match information, Watchlist intentions and tags.
 
@@ -232,19 +234,23 @@ After viewing, provide fuller narrative information, characters and relationship
 
 Spoiler management should reflect the user's relationship with the film while allowing explicit control over visibility. Collective experiential evidence should not be presented as public opinion or commentary on film pages.
 
-### 7.10 Ratings and Recommendations workspaces
+### 7.10 Ratings, Rating History and Recommendations
 
-Give both workspaces permanent list pages, reusing existing candidate selection logic. Retain Ratings and Recommendations as domain terminology; Discovery is the preferred user-facing label for the Recommendations workspace because recommendations are one mechanism for discovery. The user-facing label for Ratings remains undecided. Rating, Viewing Activity, Viewing Experience and Experience may be considered in the context of the actual interface. Do not rename domains solely to match navigation labels.
+Retain Ratings and Recommendations as domain terminology. Discovery is the preferred user-facing label for the Recommendations page because recommendations are one mechanism for discovery.
 
-The Ratings workspace concerns recording and revisiting viewing experiences. Initially this involves establishing historical experience through candidate-based ratings, viewing status and notes. Over time it should become a place to document ongoing viewing activity, provide feedback, record individual viewings and revisit previous experiences. Library, by contrast, concerns managing and applying the personal collection, including selecting what to watch. Information can be accessible in both workspaces where useful.
+On the Ratings page, viewers rate candidates sequentially. Rating History is a separate page for revisiting past ratings and dismissals. Multi-film candidate selection belongs to onboarding, which gathers initial preference evidence for personalised recommendations.
+
+The Ratings page displays the rating card in the main panel. On desktop the poster fills the left column, and the right column holds the film title, tabs, rating controls and actions. About contains the description. Rating opens by default, and Journal holds the viewer’s notes. The main panel scrolls with the document and determines footer placement. The desktop sidebar fits above the footer allowance and the 72px bottom inset. Its middle card scrolls the three most recent ratings and dismissals between the calculation status and View full history. The fixed-height Glutton Profile status card shows the current quality score update or its latest outcome during the flow. Its heading and status icon sit above two single-line details. On narrow screens the progress header sits above the rating card and expands to show Recent activity and View full history, pushing the rating card down. View full history opens the full list. Recent ratings distinguish pending updates, completed updates with no changes, and how many quality scores rose or fell. The links open those changes on the Glutton Profile. Reloading switches the indicators back to each rating’s recorded changes and keeps the three most recent entries. Dedicated History links each saved rating to its historical score changes. The sidebar shows the summary only after a refresh in the current flow, with active refreshes visible in the status card. The full Profile displays current totals by category. Direct visits default to the top and bottom five. An update opens on the changed qualities and highlights their movements, with an option to show all.
+
+Rating History lists the viewer’s ratings, edits and dismissals newest first, with document scrolling and 10 entries per page. Pagination preserves the active filter and changing the filter returns to the first page. Its filter panel offers filters for all activity, ratings and dismissals and shows counts of films rated and dismissed. When the layout stacks, the filters open from a drawer above the full-width list. The trigger shows the active filter. Update rating opens the current rating. Reopen lets a viewer revisit an accidentally dismissed film. Opening either action from the recent activity preview shows the form on the Ratings page. Saving returns viewers to Ratings from the preview or to Rating History from the full list. The original dismissal stays in the list.
 
 | Dimension | Ratings | Recommendations |
 |---|---|---|
-| Default list | Rating candidates | Personalised discovery candidates |
-| Ordering | Existing candidate logic | Highest personal match |
-| Selection | Select multiple films to rate | Select multiple candidates to consider |
+| Collection | Private History | Personalised discovery candidates |
+| Ordering | Most recent activity | Highest personal match |
+| Selection | Multiple candidates during onboarding | Select multiple candidates to consider |
 | Focused activity | Individual rating cards | Individual recommendation cards |
-| Previous actions | Skipped candidates | Skipped and rejected candidates |
+| Previous actions | Rating saves, edits and dismissals | Skipped and rejected candidates |
 
 Retain direct access to the existing individual card workflows. Selecting discovery candidates for consideration is not accepting recommendations or adding films to the Watchlist. Process individual decisions in the focused workflow rather than requiring bulk acceptance or rejection.
 
@@ -252,29 +258,29 @@ Provide access to skipped and rejected items, ordered by most recent relevant ac
 
 ### 7.11 Application structure and contextual layout
 
-Organise workspaces around personal objectives rather than underlying domain boundaries. A workspace may combine capabilities from several existing domains. Preserve existing domain terminology unless separate domain discovery identifies a substantive reason to change it.
+Organise pages around what viewers want to do. A page may combine capabilities from several domains. Preserve domain terminology unless discovery identifies a substantive reason to change it.
 
 | Destination | Personal objective |
 |---|---|
 | Dashboard / Home | Understand my relationship with horror and my place within Glutton. |
-| Ratings workspace (UI label undecided) | Record and revisit my viewing experiences. |
-| Recommendations workspace (Discovery preferred) | Explore what I might enjoy. |
+| Ratings | Record my viewing experiences and revisit them through Rating History. |
+| Recommendations (Discovery preferred) | Explore what I might enjoy. |
 | Library | Organise my collection, explore what I am in the mood for and decide what to watch. |
 | Glutton Profile | Understand and actively explore my horror preferences. |
 
-Provide primary navigation access to all five destinations, including the full Glutton Profile. Dedicated film pages are shared reference destinations accessible from the relevant workspaces. Navigation labels should prioritise immediate comprehension and be refined alongside the interfaces, not dictate domain naming.
+Provide primary navigation access to all five destinations, including the full Glutton Profile. Relevant pages link to the dedicated film page. Choose navigation labels for clarity and preserve domain names in the implementation.
 
-Establish the contextual sidebar and main panel as a general application convention across screens. The sidebar is contextual to the current subject or activity, not a second primary navigation system. Its role varies by layout:
+Authenticated application pages use consistent responsive gutters and a 1120px outer container for the header, content and footer. Individual components can set narrower widths. Page headings and content use consistent insets. A page may use a supporting left sidebar. On desktop, Ratings and Rating History use a 280px sidebar aligned with the top of the main card, which fills the remaining width. The main panel scrolls with the document. A sidebar can have its own scrollable content within the available viewport height.
 
 | Layout | Contextual sidebar | Main panel |
 |---|---|---|
-| Workspace | Tuning: criteria, filters, selection controls and other ways of manipulating the presented information. | Candidate lists, collections or preference exploration. |
-| Focused activity | Feedback: progress and actual effects of actions, including profile developments where relevant. | The individual task, such as rating or considering a film. |
+| Collection view | Tuning through criteria, filters and other controls. | Candidate list, collection or preference exploration. |
+| Focused view | Feedback on progress and the effects of actions, including profile developments where relevant. | The individual task, such as rating or considering a film. |
 | Overview or reference | Orientation and supporting context, including relevant personal information and actions. | Information-led overview or reference content. |
 
-The roles are not mutually exclusive. Workspace sidebars may also surface feedback and focused sidebars may contain controls. Maintain continuity of relevant context when moving between list and focused activities. Overview compositions should remain flexible rather than conform to an equal-sized card grid.
+A sidebar can combine feedback and controls where the page needs both. Preserve relevant context as viewers move between lists and individual activities. Size overview cards to suit their content.
 
-Responsive behaviour must preserve the purpose of the contextual interface rather than its physical desktop position. Tuning should be easy and intuitive, with the effects of changes apparent in the results and selected criteria retained. Feedback must remain visible at the point of action; do not simply hide meaningful profile changes inside a closed drawer. Determine compact, inline, expandable or drawer presentations according to the activity and viewport. Retain existing visual identity and design conventions.
+On narrower screens, the page scrolls as a single document. The Ratings activity drawer sits above the rating card, and the Rating History filter drawer sits above the full-width list. Both expand in the page flow. Tablets use a bordered drawer card, while phones use a flat trigger and bottom divider.
 
 ### 7.12 Public product roadmap
 
@@ -291,7 +297,7 @@ Provide a clear link to the roadmap from relevant public and authenticated pages
 
 ## 8. Experiential activities and games
 
-Experiential games represent an important early development opportunity. They can combine personal enjoyment, reflection, experiential evidence acquisition and shareable expression. Preference-oriented games belong naturally in the Glutton Profile workspace as ways of exploring and refining personal knowledge; this does not require every future activity to live there or a separate Games navigation item.
+Experiential games represent an important early development opportunity. They can combine personal enjoyment, reflection, experiential evidence acquisition and shareable expression. Preference-oriented games belong naturally on the Glutton Profile page as ways of exploring and refining personal knowledge; this does not require every future activity to live there or a separate Games navigation item.
 
 Prioritise activities that serve a genuine personal or knowledge-related purpose and produce meaningful artefacts that invite external interaction. Games should not be introduced solely to increase engagement or generate passive promotional content.
 
@@ -399,7 +405,7 @@ The objective is nuanced experiential understanding rather than consensus about 
 
 ## 11. Progressive information independence
 
-Reducing reliance on TMDB and other providers is a long-term objective that should influence Phase 2 from the initial introduction of independent knowledge management. Glutton should retain its own canonical film reference and progressively increase the proportion of information maintained within the platform, independently of external contributions or editorial decisions.
+Reducing reliance on TMDB and other providers is a long-term objective that should influence Phase 2 from the initial introduction of independent knowledge management. Glutton should retain its own canonical film catalogue and progressively increase the proportion of information maintained within the platform, independently of external contributions or editorial decisions.
 
 ### Information precedence
 
@@ -487,17 +493,17 @@ Phase 2 is active. Begin with Personal Utility Foundations to make the existing 
 
 | Capability | Objective |
 |---|---|
-| Personal dashboard | Window into workspaces, personal relationship with horror, activity, contributions, next opportunities and community/registry state. |
-| Contextual sidebar and main panel | Establish a reusable contextual layout: tuning in workspaces, visible feedback in focused activities and orientation elsewhere. |
-| Ratings workspace | Permanent candidate list, multiple selection and access to skipped films; establish a foundation for later viewing activity. UI label undecided. |
-| Glutton Profile workspace and contextual feedback | Provide a dedicated navigation destination, surface existing profile information and show actual preference developments after saved ratings. |
-| Recommendations workspace | Discovery is the preferred UI label; provide a highest-match list and multiple candidate selection without renaming the domain. |
+| Personal dashboard | Overview of the viewer’s relationship with horror, activity, contributions, next opportunities and the state of the community and Registry. |
+| Contextual sidebar and main panel | Use a shared page layout for filters, activity feedback and supporting context. |
+| Ratings and Rating History | Rate films sequentially, select candidates during onboarding, and privately review ratings and dismissals. |
+| Glutton Profile and contextual feedback | Provide a dedicated navigation destination, surface existing profile information and show actual preference developments after saved ratings. |
+| Recommendations | Discovery is the preferred UI label; provide a highest-match list and multiple candidate selection without renaming the domain. |
 | Focused Rating and Discovery activities | Preserve individual card workflows and improve navigation and reconsideration. |
 | Action history | Make skipped and rejected items accessible in most-recent-action order. |
 | Dedicated film pages | Consolidate existing accessible film and personal information without requiring editing capabilities. |
 | Public product roadmap | Communicate committed work and exploratory plans, and invite direct user feedback. |
 
-This stage should primarily reuse existing information and capabilities. It does not depend on new collective analysis, longitudinal viewing history, experiential games or structured narrative contributions. The agreed product direction is sufficient to begin foundational implementation. Resolve detailed interaction design incrementally for each capability before implementing it; no fixed technical sequence is prescribed.
+Deliver the Ratings and Rating History pages with Glutton Profile feedback visible during the rating session. Dedicated film pages remain part of the foundations stage. This stage should primarily reuse existing information and capabilities. It does not depend on new collective analysis, longitudinal viewing history, experiential games or structured narrative contributions. Resolve detailed interaction design incrementally for each capability before implementing it.
 
 ### 14.2 Early personal expression and growth
 
@@ -556,7 +562,7 @@ Retain the existing core proposition:
 - Glutton becomes useful before, between and after film viewings.
 - Users can organise and explore collections more effectively and make more informed viewing decisions.
 - Users develop a deeper understanding of their preferences and can see how their actions affect the Glutton Profile.
-- Users can access, tune and revisit their activities through coherent workspaces, including on smaller viewports.
+- Users can access, tune and revisit their activities on dedicated pages across viewport sizes.
 - The dashboard communicates personal progress and shared Glutton identity without introducing social obligations.
 - Previous viewing experiences become easier to recall and reflect upon.
 
@@ -601,13 +607,13 @@ Phase 2 is not intended to:
 
 Further product discovery is required before detailed specification of:
 
-- Dashboard component selection and information hierarchy, exact responsive tuning and feedback behaviour, and the presentation of actual profile updates. The dashboard purpose, Profile workspace and contextual layout principles are resolved.
-- Detailed Ratings and Recommendations list interactions, candidate selection, focused session navigation and action history/reconsideration semantics; final UI label for Ratings and final navigation presentation. Domain terminology remains unchanged.
-- The initial experiential game and its interaction model, including how preference-oriented activities are initiated within the Glutton Profile workspace.
+- Dashboard component selection and information hierarchy, exact responsive tuning and feedback behaviour, and the presentation of actual profile updates. The dashboard purpose, Glutton Profile page and contextual layout principles are resolved.
+- Detailed Ratings and Recommendations list interactions, candidate selection, focused session navigation and action history/reconsideration semantics; final navigation presentation. Domain terminology remains unchanged.
+- The initial experiential game and its interaction model, including how preference-oriented activities are initiated on the Glutton Profile page.
 - Viewing selection and progressive elimination.
 - Personal tagging and collection organisation.
 - Viewing records versus film-level observations.
-- Film reference page scope and presentation.
+- Film page scope and presentation.
 - Spoiler management across discovery and reference capabilities.
 - Structured narrative knowledge categories and founder-managed reference requirements.
 - Source licensing and independent asset acquisition.
@@ -621,7 +627,7 @@ The strategic decision to maintain an independent, openly reusable factual and n
 
 ## 19. Next steps
 
-Begin implementation planning and incremental delivery of Personal Utility Foundations now. Use the agreed application structure, contextual layout principles, dashboard purpose and workspace responsibilities as product requirements. Resolve remaining interaction details for each capability as work proceeds. Broader Phase 2 product discovery can continue alongside foundational delivery; it is not a prerequisite for starting that work. Establish any necessary conceptual domain model, information boundaries and architectural decisions in response to the requirements of each capability, rather than as a speculative redesign.
+Begin implementation planning and incremental delivery of Personal Utility Foundations now. Use the agreed application structure, contextual layout principles, dashboard purpose and the purpose of each page as product requirements. Resolve remaining interaction details for each capability as work proceeds. Broader Phase 2 product discovery can continue alongside foundational delivery; it is not a prerequisite for starting that work. Establish any necessary conceptual domain model, information boundaries and architectural decisions in response to the requirements of each capability, rather than as a speculative redesign.
 
 Architecture should follow the product definition rather than determine it. No new persistence models, analytical pipelines, domain boundaries or detailed implementation sequence are established by this brief. The initial delivery stage and Phase 3 boundary establish product priorities, not technical dependencies.
 

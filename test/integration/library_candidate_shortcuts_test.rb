@@ -28,15 +28,15 @@ class LibraryCandidateShortcutsRequestTest < ActionDispatch::IntegrationTest
   end
 
   {
-    add_to_watchlist_from_ratings_path: :new_rating_path,
-    add_to_watched_from_recommendations_path: :recommendation_path
-  }.each do |shortcut, destination|
-    test "#{shortcut} rejects missing, malformed and unavailable film IDs" do
+    add_to_watchlist_library_film_path: [ "ratings", :new_rating_path ],
+    add_to_watched_library_film_path: [ "recommendations", :recommendation_path ]
+  }.each do |shortcut, (return_to, destination)|
+    test "#{shortcut} rejects malformed and unavailable film IDs" do
       get library_path
       token = csrf_from_open_page
-      [ {}, { film_id: "0" }, { film_id: [ @film.id ] }, { film_id: Registry::Film.maximum(:id) + 1 } ].each do |input|
+      [ "0", "invalid", Registry::Film.maximum(:id) + 1 ].each do |film_id|
         assert_no_difference [ "Library::LibraryFilm.count", "DomainEvents::DomainEvent.count" ] do
-          post public_send(shortcut), params: input.merge(authenticity_token: token)
+          post public_send(shortcut, film_id), params: { return_to:, authenticity_token: token }
         end
         assert_response :see_other
         assert_redirected_to public_send(destination)
@@ -48,14 +48,14 @@ class LibraryCandidateShortcutsRequestTest < ActionDispatch::IntegrationTest
 
     test "#{shortcut} requires CSRF and an active identity" do
       assert_no_difference [ "Library::LibraryFilm.count", "DomainEvents::DomainEvent.count", "Identity::User.count" ] do
-        post public_send(shortcut), params: { film_id: @film.id }
+        post public_send(shortcut, @film), params: { return_to: }
         assert_response :unprocessable_entity
         assert_no_success_flash
 
         reset!
         get new_session_path
         token = csrf_from_open_page
-        post public_send(shortcut), params: { film_id: @film.id, authenticity_token: token }
+        post public_send(shortcut, @film), params: { return_to:, authenticity_token: token }
         assert_response :unauthorized
         assert_no_success_flash
       end
@@ -68,7 +68,7 @@ class LibraryCandidateShortcutsRequestTest < ActionDispatch::IntegrationTest
     token = csrf_from_open_page
 
     assert_difference [ "Library::LibraryFilm.count", "DomainEvents::DomainEvent.count" ], 1 do
-      post add_to_watchlist_from_ratings_path, params: { film_id: @film.id, authenticity_token: token }
+      post add_to_watchlist_library_film_path(@film), params: { return_to: "ratings", authenticity_token: token }
     end
 
     assert_redirected_to new_rating_path
@@ -80,13 +80,42 @@ class LibraryCandidateShortcutsRequestTest < ActionDispatch::IntegrationTest
     assert_equal({ "user_id" => @user.id, "film_id" => @film.id }, event.payload)
   end
 
+  test "known-film actions reject return destinations outside the allowlist before changing Library" do
+    get library_path
+    token = csrf_from_open_page
+
+    [ add_to_watchlist_library_film_path(@film), add_to_watched_library_film_path(@film), mark_watched_library_film_path(@film) ].each do |path|
+      [ "https://example.test/", [ "film" ] ].each do |destination|
+        assert_no_difference [ "Library::LibraryFilm.count", "DomainEvents::DomainEvent.count" ] do
+          post path, params: { return_to: destination, authenticity_token: token }
+        end
+        assert_response :bad_request
+        assert_no_success_flash
+      end
+    end
+  end
+
+  test "the Recommendations shortcut leaves a film added to Watchlist in the meantime on Watchlist" do
+    get recommendation_path
+    token = csrf_from_open_page
+    Library::CollectionManagement::AddToWatchlist.call(user_id: @user.id, film_id: @film.id)
+
+    assert_no_difference "DomainEvents::DomainEvent.count" do
+      post add_to_watched_library_film_path(@film), params: { return_to: "recommendations", authenticity_token: token }
+    end
+    assert_redirected_to recommendation_path
+    assert_equal I18n.t("library.detail.watch_unavailable"), flash[:alert]
+    assert_no_success_flash
+    assert Library::LibraryFilm.watchlist.exists?(user: @user, film: @film)
+  end
+
   test "a competing watched action makes a stale Watchlist submission fail without changing Library" do
     get new_rating_path
     token = csrf_from_open_page
     Library::CollectionManagement::AddToWatched.call(user_id: @user.id, film_id: @film.id)
 
     assert_no_difference [ "Library::LibraryFilm.count", "DomainEvents::DomainEvent.count" ] do
-      post add_to_watchlist_from_ratings_path, params: { film_id: @film.id, authenticity_token: token }
+      post add_to_watchlist_library_film_path(@film), params: { return_to: "ratings", authenticity_token: token }
     end
     assert_response :see_other
     assert_redirected_to new_rating_path
@@ -98,13 +127,13 @@ class LibraryCandidateShortcutsRequestTest < ActionDispatch::IntegrationTest
   test "repeated watched submission creates no second event or success flash" do
     get recommendation_path
     token = csrf_from_open_page
-    post add_to_watched_from_recommendations_path, params: { film_id: @film.id, authenticity_token: token }
+    post add_to_watched_library_film_path(@film), params: { return_to: "recommendations", authenticity_token: token }
     assert_redirected_to recommendation_path
     assert_equal @film.id, flash[:recommendations_excluded_film_id]
     follow_redirect!
 
     assert_no_difference [ "Library::LibraryFilm.count", "DomainEvents::DomainEvent.count" ] do
-      post add_to_watched_from_recommendations_path, params: { film_id: @film.id, authenticity_token: token }
+      post add_to_watched_library_film_path(@film), params: { return_to: "recommendations", authenticity_token: token }
     end
     assert_response :see_other
     assert_redirected_to recommendation_path

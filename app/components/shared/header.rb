@@ -6,7 +6,7 @@ module Shared
     end
 
     def heading_in_mobile_navigation?
-      @user.present? && (mobile_navigation_title == @title || @title == t("account.title"))
+      @user.present? && [ mobile_navigation_title, t("account.title"), t("ratings.activity.history_title") ].include?(@title)
     end
 
     def view_template

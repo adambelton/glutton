@@ -5,8 +5,7 @@ module Shared
     end
 
     def view_template
-      element, attributes = @href.present? ? [ :a, { href: @href } ] : [ :button, { type: :button } ]
-      tag(element, **attributes, class: [ "ui-close-control", @class_name ], hidden: @hidden, title: @label,
+      render IconButton.new(href: @href, variant: :plain, class: [ "ui-close-control", @class_name ], hidden: @hidden, tooltip: @label,
         aria: { label: @label }, data: @data) do
         span(aria: { hidden: "true" }) { "×" }
       end

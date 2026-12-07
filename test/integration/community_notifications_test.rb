@@ -105,7 +105,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
 
   test "a curation reply uses the same inbox and removing its content clears its notification" do
     curation = Community::Curations::PublishCuration.call(community_user: @reader.community_user, title: "Quiet houses",
-      description: "Films about unsettling houses.", reference_film_ids: [ @film.id ], reference_comments: { @film.id => "An example." })
+      description: "Films about unsettling houses.", film_ids: [ @film.id ], film_comments: { @film.id => "An example." })
     root = curation.comments.sole
     reply = publish(@author, "A direct reply in a curation.", parent: root, post_record: curation)
     item = Community::Notification.find_by!(source: reply.content, recipient: @reader)
@@ -432,7 +432,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
 
   def publish_curation(film_ids: [ @film.id ])
     Community::Curations::PublishCuration.call(community_user: @author.community_user, title: "Quiet houses",
-      description: "Films about unsettling houses.", reference_film_ids: film_ids, reference_comments: {})
+      description: "Films about unsettling houses.", film_ids: film_ids, film_comments: {})
   end
 
   def curation_follow(user, curation, following:, film: nil)

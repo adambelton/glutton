@@ -301,7 +301,7 @@ Explore what a viewer can learn from their ratings alone. Candidate insights inc
 
 #### Experiential discovery
 
-Explore letting viewers select qualities from one reference film, find qualities shared across several reference films, or build their own combination. Include or exclude particular qualities, start from a preference pattern, explore the Watchlist or Watched library by experiential criteria, or deliberately look beyond an established profile.
+Explore letting viewers select qualities from one film, find qualities shared across several films, or build their own combination. Include or exclude particular qualities, start from a preference pattern, explore the Watchlist or Watched library by experiential criteria, or deliberately look beyond an established profile.
 
 For example, a viewer could choose two or three qualities that capture what they want to experience again from a film they enjoyed. A search for slow-building dread and an isolated setting could return very different films from a search for practical effects and body transformation using the same reference. The viewer's selected qualities define the similarity that matters for that search.
 
@@ -427,7 +427,7 @@ Ratings serves eligible candidates oldest first by creation time and ID. Catalog
 
 ## Mobile-first navigation — 26 October 2026
 
-This section records the October navigation decision. See [Agreed navigation](implementation_plan.md#agreed-navigation) for the current Home and Glutton Profile workspaces, mobile selector and default entry.
+This section records the October navigation decision. See [Agreed navigation](implementation_plan.md#agreed-navigation) for the current Home and Glutton Profile pages, mobile selector and default entry.
 
 Agreed product structure: Ratings, Recommendations and Library are the three primary destinations, in that order. Anonymous visitors see labelled, illustrative previews of Ratings, Recommendations, Library and Glutton Profile using shared application components, real film metadata and fictional sample activity; no identity or personal queue entry exists until meaningful explicit interaction. Product pages require login, completed registration or Continue as guest. A requested resource takes priority after entry; without one, guests go to Ratings and registered users to Library. Login/registration use dedicated pages, and login also offers guest continuation. This supersedes the earlier universal Ratings-root/no-homepage proposal.
 

@@ -26,8 +26,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#pending-evidence-heading", count: 0
     assert_select "form[action=?]", refresh_glutton_profile_path, count: 0
-    assert_select "p", I18n.t("account.quality_rankings.top_empty")
-    assert_select "p", I18n.t("account.quality_rankings.bottom_empty")
+    assert_select "#profile-quality-scores p", I18n.t("account.quality_breakdown.empty")
     assert_no_enqueued_jobs(only: Ratings::RefreshTasteProfilesJob) do
       post refresh_glutton_profile_path
       assert_response :forbidden
@@ -80,7 +79,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
 
     get glutton_profile_path
     assert_select ".profile-narrative", assessed.profile
-    assert_select ".profile-quality-rankings + p.muted", text: I18n.t("account.preference_evidence_explanation")
+    assert_select "#profile-quality-scores + p.muted", text: I18n.t("account.preference_evidence_explanation")
     assert_select ".profile-narrative a, .profile-annotation, .profile-evidence-list", count: 0
     assert_equal [ rating.id, support.id ], assessed.reload.annotations.sole.fetch("citations").pluck("rating_id")
     assert_equal [ rating.id, support.id ], assessed.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
@@ -108,40 +107,125 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     assert_select "li", "My first expression"
   end
 
-  test "quality rankings limit each list and exclude canceled and superseded scores without a written profile" do
+  test "the quality grid limits each direction, can show all, and ignores another viewer's update" do
     user = registered_user
     category = quality_categories(:tone)
-    positives = 11.times.map do |i|
+    positives = 21.times.map do |i|
       category.qualities.create!(name: "Positive #{i}", match_rule: "A definition for quality #{i}.", not_sufficient: "An exclusion.")
     end
-    negatives = 11.times.map { |i| category.qualities.create!(name: "Negative #{i}") }
+    negatives = 21.times.map { |i| category.qualities.create!(name: "Negative #{i}") }
     canceled = category.qualities.create!(name: "Canceled")
     stale = category.qualities.create!(name: "Superseded")
     assess(user, "pretty_good", *positives, canceled)
     assess(user, "not_for_me", *negatives, canceled)
     assess(user, "brilliant", positives.last)
-    assess(user, "garbage", negatives.last)
+    negative_rating = assess(user, "garbage", negatives.last)
     rating = assess(user, "brilliant", stale)
     rating.rating_film.revise_rating!(previous_rating_id: rating.id, value: "garbage")
-    assess(registered_user, "brilliant", stale)
+    foreign_rating = assess(registered_user, "brilliant", stale, positives.last)
+    foreign_eval = Ratings::RatingQuality.where(rating: foreign_rating).pick(:rating_quality_eval_id)
     sign_in(user)
 
-    get glutton_profile_path
+    get glutton_profile_path(assessment: foreign_eval, since: 1.minute.ago.iso8601)
     assert_response :success
     assert_select 'section[aria-labelledby="profile-summary-heading"]' do
       assert_select "h2", text: I18n.t("account.summary")
       assert_select "p", text: I18n.t("account.empty")
     end
-    assert_select ".profile-quality-rankings ol", count: 0
-    assert_select 'section[aria-labelledby="top-qualities-heading"] .profile-quality-score', text: "+3", count: 1
-    assert_select 'section[aria-labelledby="bottom-qualities-heading"] .profile-quality-score', text: "-3", count: 1
-    assert_select ".profile-quality-item p", text: positives.last.match_rule, count: 1
-    assert_select 'section[aria-labelledby="top-qualities-heading"] .profile-quality-name' do |items|
-      assert_equal [ positives.last, *positives.first(4) ].map(&:name), items.map(&:text)
+    assert_select '#profile-quality-scope option[selected][value="5"]'
+    assert_select "#profile-quality-results .scored-quality-breakdown > table th[scope=row]", text: category.name
+    assert_select "#profile-quality-results .scored-quality-breakdown > table td:nth-child(2) .profile-quality-score", text: "+3", count: 1
+    assert_select "#profile-quality-results .scored-quality-breakdown > table td:nth-child(3) .profile-quality-score", text: "-3", count: 1
+    assert_select ".profile-zero-totals", count: 0
+    assert_select ".quality-score-delta", count: 0
+    assert_select ".profile-quality-name", text: stale.name, count: 0
+    assert_select ".scored-quality-breakdown > table .profile-quality-item p", text: positives.last.match_rule, count: 1
+    assert_select "#profile-quality-results .scored-quality-breakdown > table td:nth-child(2) .profile-quality-name" do |items|
+      assert_equal [ positives.last.name, *positives.first(4).map(&:name) ], items.map(&:text)
     end
-    assert_select 'section[aria-labelledby="bottom-qualities-heading"] .profile-quality-name' do |items|
-      assert_equal [ negatives.last, *negatives.first(4) ].map(&:name), items.map(&:text)
+    assert_select "#profile-quality-results .scored-quality-breakdown > table td:nth-child(3) .profile-quality-name" do |items|
+      assert_equal [ negatives.last.name, *negatives.first(4).map(&:name) ], items.map(&:text)
     end
+
+    [ [ "10", 10 ], [ "20", 20 ], [ "all", 21 ] ].each do |scope, limit|
+      get glutton_profile_path(qualities: scope)
+      assert_select "#profile-quality-scope option[selected][value=?]", scope
+      assert_select "#profile-quality-results .scored-quality-breakdown > table td:nth-child(2) .profile-quality-name", count: limit
+      assert_select "#profile-quality-results .scored-quality-breakdown > table td:nth-child(3) .profile-quality-name", count: limit
+    end
+    assert_select ".profile-zero-totals:not([open]) .profile-quality-name", text: canceled.name
+
+    evaluation = Ratings::RatingQuality.where(rating: negative_rating).pick(:rating_quality_eval_id)
+    get glutton_profile_path(assessment: evaluation, since: 1.minute.ago.iso8601)
+    assert_select '#profile-quality-scope option[selected][value="changed"]'
+    assert_select "#profile-quality-results .scored-quality-breakdown > table .profile-quality-name", text: negatives.last.name, count: 1
+    assert_select "#profile-quality-results .scored-quality-breakdown > table .profile-quality-name", count: 1
+    assert_select "#profile-quality-results .scored-quality-breakdown > table td:nth-child(3) .quality-score-delta[data-direction=decrease]",
+      text: I18n.t("ratings.activity.quality_delta.decrease", points: 2), count: 1
+    assert_select ".quality-breakdown-group .quality-score-delta[data-direction=decrease]", count: 1
+  end
+
+  test "history compares a saved revision with the film's preceding scores and distinguishes unchanged and unassessed ratings" do
+    user = registered_user
+    quality = quality_categories(:tone).qualities.create!(name: "Dread")
+    original = assess(user, "brilliant", quality)
+    edited = original.rating_film.revise_rating!(previous_rating_id: original.id, value: "not_for_me")
+    Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: edited.id)
+    unchanged = edited.rating_film.revise_rating!(previous_rating_id: edited.id, value: "not_for_me")
+    Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: unchanged.id)
+    pending_film = Registry::Film.create!(title: "Pending assessment")
+    pending = Ratings::RatingFilm.create!(user:, film: pending_film).submit_rating!(value: "brilliant")
+    foreign = assess(registered_user, "brilliant", quality)
+    sign_in(user)
+
+    get history_rating_path
+    { original => [ 1, 0 ], edited => [ 0, 1 ] }.each do |rating, (increased, decreased)|
+      assert_select ".rating-history-entry a.rating-history-score-changes[href=?]",
+        glutton_profile_path(rating_id: rating.id, anchor: "profile-quality-scores") do
+        assert_select "svg"
+        assert_select "[data-direction=increase]", text: "↑ #{increased}"
+        assert_select "[data-direction=decrease]", text: "↓ #{decreased}"
+      end
+    end
+    assert_select ".rating-history-entry a.rating-history-score-changes[href=?]",
+      glutton_profile_path(rating_id: unchanged.id, anchor: "profile-quality-scores"), text: I18n.t("ratings.activity.change_count.none")
+    assert_select ".rating-history-entry a.rating-history-score-changes[href=?]",
+      glutton_profile_path(rating_id: pending.id, anchor: "profile-quality-scores"), text: "No scores yet"
+    assert_select ".rating-history-entry a[href=?]", glutton_profile_path(rating_id: foreign.id, anchor: "profile-quality-scores"), count: 0
+
+    get glutton_profile_path(rating_id: edited.id)
+    assert_select '#profile-quality-scope option[selected][value="changed"]'
+    assert_select ".profile-quality-score", text: "-1"
+    assert_select ".quality-score-delta[data-direction=decrease]", text: I18n.t("ratings.activity.quality_delta.decrease", points: 3)
+
+    get glutton_profile_path(rating_id: pending.id)
+    assert_select '#profile-quality-scope option[selected][value="changed"]'
+    assert_select "#profile-quality-results p", text: I18n.t("account.quality_breakdown.no_changes")
+
+    get glutton_profile_path(rating_id: foreign.id)
+    assert_select '#profile-quality-scope option[selected][value="5"]'
+    assert_select ".quality-score-delta", count: 0
+  end
+
+  test "a current assessment with no score movement opens the changed qualities view" do
+    user = registered_user
+    quality = quality_categories(:tone).qualities.create!(name: "Dread")
+    first = nil
+    travel_to(2.minutes.ago) { first = assess(user, "brilliant", quality) }
+    since = 1.minute.ago
+    replacement = first.rating_film.revise_rating!(previous_rating_id: first.id, value: "brilliant")
+    Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: replacement.id)
+    evaluation = replacement.rating_quality_evals.sole
+    sign_in(user)
+
+    get feedback_rating_path(flow_started_at: since.iso8601(6))
+    assert_select ".rating-history-score-changes[data-live=true][href=?]",
+      glutton_profile_path(assessment: evaluation.id, since: since.iso8601(6), anchor: "profile-quality-scores"),
+      text: I18n.t("ratings.activity.change_count.none")
+
+    get glutton_profile_path(assessment: evaluation.id, since: since.iso8601(6))
+    assert_select '#profile-quality-scope option[selected][value="changed"]'
+    assert_select "#profile-quality-results p", text: I18n.t("account.quality_breakdown.no_changes")
   end
 
   private

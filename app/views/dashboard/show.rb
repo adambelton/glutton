@@ -16,7 +16,7 @@ module Views
               render ::Library::OverviewCard.new(collection: @overview.library)
               activity_panel
             end
-            div(class: "dashboard-context", data: { dashboard_layout_target: "context" }) { community_panel }
+            div(class: "dashboard-context", tabindex: "0", data: { controller: "viewport-sidebar", dashboard_layout_target: "context" }) { community_panel }
           end
         end
       end

@@ -37,7 +37,7 @@ Delivery is at least once, ordered within a subscriber's stream, with independen
 
 ## Ownership and retention
 
-Guest claim keeps the owner, candidate, rating, expression and event/stream identities. Expired/deleted owners cannot submit. Physical owner cleanup cascades candidates, ratings, rating expressions and the existing Foundation event storage; shared Film rows remain. Film references stay restrictive while a candidate exists. No age-based event purge or new retention schedule is introduced.
+Guest claim keeps the owner, candidate, rating, expression and event/stream identities. Expired/deleted owners cannot submit. Physical owner cleanup cascades candidates, ratings, rating expressions and the existing Foundation event storage; shared Film rows remain. A candidate’s foreign key prevents deletion of its film. No age-based event purge or new retention schedule is introduced.
 
 See [Foundation operations](domain_event_operations.md) for delivery recovery and [domain communication](domain_events.md) for consumer boundaries.
 
