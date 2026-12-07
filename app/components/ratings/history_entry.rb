@@ -92,7 +92,7 @@ module Ratings
       params = { film_id: @entry.film.id, return_to: (@in_sidebar ? "flow" : "history") }
       if @in_sidebar
         params[:flow_started_at] = @flow_started_at if @flow_started_at.present?
-        data = { turbo_frame: Page::MAIN_FRAME_ID, turbo_action: "advance", action: "turbo:submit-start->sidebar-drawer#close" }
+        data = { turbo_frame: ::Views::Ratings::Show::MAIN_FRAME_ID, turbo_action: "advance", action: "turbo:submit-start->sidebar-drawer#close" }
       end
       label = t("ratings.activity.history_buttons.#{action}.label")
       description = t("ratings.activity.history_buttons.#{action}.accessible_label", film: @entry.film.title)

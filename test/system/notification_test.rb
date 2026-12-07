@@ -27,8 +27,9 @@ class NotificationTest < ApplicationSystemTestCase
       assert_equal "fixed", overlay.style("position").fetch("position")
       toast_bounds = element_rectangle(notification)
       if width <= 650
-        assert_in_delta 0, toast_bounds.x, 1
-        assert_in_delta width, toast_bounds.width, 1
+        content_bounds = element_rectangle(content)
+        assert_in_delta content_bounds.x, toast_bounds.x, 1
+        assert_in_delta content_bounds.width, toast_bounds.width, 1
       else
         assert_equal "16px", overlay.style("right").fetch("right")
         assert_operator toast_bounds.x, :>=, 16

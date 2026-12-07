@@ -148,6 +148,7 @@ class FilmPageBrowserTest < ApplicationSystemTestCase
 
     click_button I18n.t("library.browser.rate_film", title: film.title)
     assert_current_path new_rating_path(film_id: film.id, return_to: "film")
+    assert_selector ".page-sidebar .sidebar-drawer-toggle[aria-expanded=false]"
     assert_link I18n.t("ratings.browser.back_to_film"), href: registry_film_path(film)
     choose I18n.t("ratings.values.brilliant"), allow_label_click: true
     find("#journal-tab").click
@@ -160,6 +161,7 @@ class FilmPageBrowserTest < ApplicationSystemTestCase
 
     click_button I18n.t("library.browser.edit_film_rating", title: film.title)
     assert_current_path edit_rating_path(film_id: film.id, return_to: "film")
+    assert_selector ".page-sidebar .sidebar-drawer-toggle[aria-expanded=false]"
     assert_link I18n.t("ratings.browser.back_to_film"), href: registry_film_path(film)
     choose I18n.t("ratings.values.pretty_good"), allow_label_click: true
     click_button I18n.t("ratings.browser.save")
