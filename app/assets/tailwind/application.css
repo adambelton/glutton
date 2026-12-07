@@ -467,9 +467,6 @@
 .dashboard-rating-bar > [data-rating="not_rated"] {
   background: repeating-linear-gradient(135deg, var(--glutton-border) 0 3px, var(--glutton-inset) 3px 6px);
 }
-@media (width > 720px) {
-  .dashboard-context { max-block-size: var(--viewport-sidebar-height, none); overflow-y: auto; }
-}
 @media (max-width: 720px) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
 }
