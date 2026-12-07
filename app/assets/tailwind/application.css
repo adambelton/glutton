@@ -59,8 +59,10 @@
 }
 
 @layer base {
-  * { border-color: var(--glutton-border); }
-  html { color-scheme: var(--glutton-color-scheme); scrollbar-gutter: stable; }
+  * { border-color: var(--glutton-border); scrollbar-width: none; }
+  /* Older WebKit needs the pseudo-element to avoid reserving a gutter. */
+  *::-webkit-scrollbar { display: none; }
+  html { color-scheme: var(--glutton-color-scheme); }
   body { margin: 0; }
 }
 
@@ -221,7 +223,7 @@
 #rating-feedback > .rating-activity-sidebar, .rating-activity-scroll { flex: 1; min-block-size: 0; }
 .rating-activity-details { display: contents; }
 .rating-activity-sidebar .ui-card { padding: 16px; }
-.rating-activity-scroll.ui-card { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+.rating-activity-scroll.ui-card { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior-y: contain; }
 .ui-page .rating-activity-scroll > h2 { flex: none; margin: 0 0 8px; }
 .ui-page .rating-activity-scroll > h2, .ui-page .profile-status-heading > h2 { font-size: 16px; font-weight: 500; line-height: 1.25; }
 .rating-activity-scroll:focus-visible { outline-offset: -2px; }
@@ -495,7 +497,7 @@
 .film-search-dropdown:popover-open { position: fixed; inset: auto; margin: 0; }
 .film-search-dropdown[popover]:not(:popover-open) { display: none; }
 .film-search-dropdown > .film-search-results-heading { flex-shrink: 0; margin: 0 0 4px; font-size: 16px; }
-.film-search-dropdown > .film-search-content { min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.film-search-dropdown > .film-search-content { min-height: 0; overflow-y: auto; }
 :is(.film-search-pagination, .library-pagination, .rating-history-pagination) {
   display: flex;
   flex-shrink: 0;
@@ -958,7 +960,7 @@ body:has(#film-action-confirmation[open]) .film-search-tooltip[data-confirmable]
 .rating-film-details:has(.rating-tabs:not([hidden])) .rating-panels { display: grid; grid-template-columns: minmax(0, 1fr); }
 .rating-film-details:has(.rating-tabs:not([hidden])) :is(.rating-about-panel, .rating-panel:has(.rating-notes)) { position: absolute; inset: 0; }
 .rating-film-details:has(.rating-tabs:not([hidden])) :is(.rating-notes, .rating-notes textarea.ui-input) { min-block-size: 0; }
-.rating-film-details:has(.rating-tabs:not([hidden])) .rating-description { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; }
+.rating-film-details:has(.rating-tabs:not([hidden])) .rating-description { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 .rating-panel { grid-area: 1 / 1; display: flex; flex: 1; flex-direction: column; gap: 16px; }
 .rating-about-panel { gap: 0; }
 .rating-panel[inert] { visibility: hidden; }
@@ -970,7 +972,6 @@ body:has(#film-action-confirmation[open]) .film-search-tooltip[data-confirmable]
 @media (min-width: 651px) {
   .film-synopsis[data-ready] { min-block-size: calc(2lh + 12px * 1.4 + 4px); flex: none; }
   .film-synopsis-content { position: relative; }
-  .film-synopsis[data-ready] .film-synopsis-text { scrollbar-gutter: stable; }
   .film-synopsis[data-ready] .film-synopsis-toggle[aria-expanded="false"] + .film-synopsis-text {
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -1166,12 +1167,12 @@ body:has(#film-action-confirmation[open]) .film-search-tooltip[data-confirmable]
   .recommendation-actions { clear: both; margin-block-start: 16px; margin-inline-start: auto; }
 }
 
-.ui-notifications { position: fixed; z-index: 100; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: min(400px, calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right))); max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; scrollbar-gutter: stable; display: grid; gap: 12px; pointer-events: none; }
+.ui-notifications { position: fixed; z-index: 100; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: min(400px, calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right))); max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; display: grid; gap: 12px; pointer-events: none; }
 .ui-notifications > * { margin: 0; pointer-events: auto; }
 .ui-toast { --notice-accent: var(--glutton-primary); display: flex; align-items: start; gap: 16px; padding: 16px 18px; border-radius: 6px; background: var(--glutton-surface); color: var(--glutton-foreground); box-shadow: 0 8px 30px #0003; font-size: 14px; }
 .ui-toast > p { flex: 1; margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 650px) {
-  .ui-notifications:has(> .ui-toast) { inset-inline: 0; width: auto; scrollbar-gutter: auto; }
+  .ui-notifications:has(> .ui-toast) { inset-inline: 0; width: auto; }
   .ui-notifications:has(> .ui-toast) > :not(.ui-toast) {
     justify-self: end;
     margin-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
@@ -1707,7 +1708,6 @@ body:has(#film-action-confirmation[open]) .film-search-tooltip[data-confirmable]
   gap: 16px;
   padding: 24px 12px;
   overflow: auto;
-  scrollbar-gutter: stable;
   border-inline-end: 1px solid var(--glutton-border);
   background: var(--glutton-surface);
 }

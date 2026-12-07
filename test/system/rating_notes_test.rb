@@ -24,6 +24,7 @@ class RatingNotesTest < ApplicationSystemTestCase
     assert_selector "#about-panel .film-synopsis-label", exact_text: I18n.t("ui.synopsis.label").upcase
     description = find("#about-panel .rating-description", exact_text: overview)
     assert_operator description.evaluate_script("this.scrollHeight"), :>, description.evaluate_script("this.clientHeight")
+    assert_equal description.evaluate_script("this.offsetWidth"), description.evaluate_script("this.clientWidth")
     assert_equal panel, element_rectangle(find("#about-panel"))
     assert_equal actions, element_rectangle(find(".rating-actions"))
     description.send_keys(:end)
