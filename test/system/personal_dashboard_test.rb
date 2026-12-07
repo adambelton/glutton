@@ -52,10 +52,14 @@ class PersonalDashboardBrowserTest < ApplicationSystemTestCase
     end
 
     set_viewport(1400, 550)
-    sidebar_bounds = element_rectangle(find(".dashboard-context"))
-    footer = element_rectangle(find(".ui-footer"))
-    assert_operator sidebar_bounds.y + sidebar_bounds.height, :<=, 550 - footer.height - 71
-    assert_operator footer.y + footer.height, :>, 550
+    context = find(".dashboard-context")
+    assert_equal context.evaluate_script("this.scrollHeight"), context.evaluate_script("this.clientHeight")
+    %w[dashboard-activity dashboard-community].each do |heading_id|
+      heading = context.find("##{heading_id}")
+      heading.execute_script("window.scrollBy(0, this.getBoundingClientRect().top - 16)")
+      assert heading.evaluate_script("this.getBoundingClientRect().top >= 0 && this.getBoundingClientRect().bottom <= window.innerHeight")
+      assert_equal 0, context.evaluate_script("this.scrollTop")
+    end
 
     set_viewport(768, 900)
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
