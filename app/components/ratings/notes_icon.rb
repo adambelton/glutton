@@ -1,4 +1,4 @@
-module Library
+module Ratings
   class NotesIcon < Shared::Base
     def view_template
       svg(viewBox: "0 0 24 24", width: 20, height: 20, fill: "none", stroke: "currentColor",

@@ -15,7 +15,7 @@ module Views
       def view_template
         page(title: @curation.title, class: "community-curation-page", heading: post_heading,
           back_to: community_path, back_label: t("community.curations.back")) do
-          render ::Library::ActionConfirmationDialog.new if @nominated_films.present?
+          render Shared::FilmActionConfirmationDialog.new if @nominated_films.present?
           div(class: "community-post-description community-curation-descriptions") do
             p(class: "community-curation-prompt") { @curation.description }
             display_additional_description if @curation.additional_description.present?

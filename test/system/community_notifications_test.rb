@@ -144,7 +144,7 @@ class CommunityNotificationsBrowserTest < ApplicationSystemTestCase
     assert_no_link "Notifications (unread)"
 
     curation = Community::Curations::PublishCuration.call(community_user: author.community_user, title: "Quiet films",
-      description: "A collection of quiet films.", reference_film_ids: [ film.id ], reference_comments: {})
+      description: "A collection of quiet films.", film_ids: [ film.id ], film_comments: {})
     visit community_post_path(curation)
     curation_button = "#curation-notifications button"
     film_button = "#nomination-#{film.id} header button[name='following']"

@@ -46,6 +46,8 @@ export default class extends Controller {
     this.element.classList.toggle("recommendation-film-expanded", expanded)
     this.toggleTarget.setAttribute("aria-expanded", String(expanded))
     const { expandLabel, collapseLabel } = this.toggleTarget.dataset
-    this.toggleTarget.setAttribute("aria-label", expanded ? collapseLabel : expandLabel)
+    const label = expanded ? collapseLabel : expandLabel
+    this.toggleTarget.setAttribute("aria-label", label)
+    this.toggleTarget.dataset.tooltip = label
   }
 }

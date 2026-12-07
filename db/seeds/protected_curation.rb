@@ -53,8 +53,8 @@ module Seeds
 
       curation = Community::Curations::PublishCuration.call(community_user: user.community_user, title: TITLE,
         description: "Which horror films build dread through atmosphere, setting, and patient pacing?",
-        reference_film_ids: [ first_film.id, second_film.id ],
-        reference_comments: {
+        film_ids: [ first_film.id, second_film.id ],
+        film_comments: {
           first_film.id => "The confined setting makes every small change feel important.",
           second_film.id => "I like the way the atmosphere builds before the film shows much."
         })

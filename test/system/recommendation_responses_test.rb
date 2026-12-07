@@ -49,9 +49,12 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     assert_current_path library_path
   end
 
-  test "the match and source links follow the title and wrap when needed" do
+  test "the match follows the title and wraps when needed" do
     film = Registry::Film.create!(title: "Last Light", tmdb_id: 19_807, wikipedia_context: { page_id: 123 },
       tmdb_metadata: { details: { backdrop_path: "/still.jpg", overview: "A visitor arrives in a town where nobody goes out after dark." } })
+    page.driver.with_playwright_page do |browser_page|
+      browser_page.route("https://image.tmdb.org/t/p/w780/still.jpg", ->(route, _request) { route.fulfill(status: 204) })
+    end
     visit recommendation_path
     click_button I18n.t("identity.entry.try_it_out")
     assert_current_path recommendation_path
@@ -69,6 +72,9 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
 
     visit recommendation_path
     assert_selector "h2", text: film.title
+    assert_link film.title, href: registry_film_path(film)
+    assert_no_link I18n.t("registry.film_presentation.tmdb")
+    assert_no_link I18n.t("registry.film_presentation.wikipedia")
     assert_selector ".film-synopsis[data-ready]"
     assert_no_button I18n.t("ui.synopsis.expand")
     backdrop = find('img.recommendation-backdrop[src="https://image.tmdb.org/t/p/w780/still.jpg"]')
@@ -101,25 +107,17 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
         assert_in_delta title.x, score_rect.x, 1
         assert_operator score_rect.y, :>, title.y + title.height
       end
-      [ "tmdb", "wikipedia" ].each do |source|
-        link = element_rectangle(find_link(I18n.t("registry.film_presentation.#{source}")))
-        if width == 1400
-          assert_in_delta score_rect.y + score_rect.height / 2.0, link.y + link.height / 2.0, 1
-          assert_operator link.x, :>, score_rect.x + score_rect.width
-        else
-          assert_operator link.x, :>=, title.x
-          assert_operator link.y, :>=, score_rect.y
-        end
-      end
       synopsis = element_rectangle(find(".film-synopsis-text"))
+      synopsis_label = element_rectangle(find(".film-synopsis-label", exact_text: I18n.t("ui.synopsis.label").upcase))
+      assert_in_delta 4, synopsis.y - synopsis_label.y - synopsis_label.height, 1
       actions = element_rectangle(find(".recommendation-actions"))
       heading = element_rectangle(find(".recommendation-heading"))
       assert_in_delta 16.0 / 9, element_rectangle(backdrop).width.to_f / element_rectangle(backdrop).height, 0.02
       if width == 1400
         synopsis_area = element_rectangle(find(".film-synopsis"))
-        assert_in_delta 12, actions.y - (heading.y + heading.height), 1
+        assert_in_delta 12, synopsis_area.y - (heading.y + heading.height), 1
         assert_in_delta synopsis_area.y + synopsis_area.height, actions.y + actions.height, 1
-        assert_in_delta synopsis_area.y, synopsis.y, 1
+        assert_in_delta synopsis_area.y, synopsis_label.y, 1
         assert_operator synopsis_area.height, :>, synopsis.height
         assert_operator actions.x, :>, synopsis_area.x + synopsis_area.width
       else
@@ -157,6 +155,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     assert_current_path recommendation_path
     assert page.evaluate_script("window.trailerTestStartedInAccount")
     assert_selector "h2", text: film.title
+    assert_link film.title, href: registry_film_path(film)
     assert_selector ".recommendation-match", exact_text: I18n.t("recommendations.match.limited")
 
     player = find('#recommendation-trailer-player[referrerpolicy="strict-origin-when-cross-origin"]')
@@ -164,6 +163,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     original_width = element_rectangle(player).width
     original_height = element_rectangle(find(".recommendation-film")).height
     expand = find_button(I18n.t("recommendations.expand_trailer"))
+    assert_equal I18n.t("recommendations.expand_trailer"), expand["data-tooltip"]
     assert_in_delta element_rectangle(player).x + original_width + 12, element_rectangle(expand).x + element_rectangle(expand).width, 1
     assert_in_delta element_rectangle(player).y + element_rectangle(player).height + 12, element_rectangle(expand).y + element_rectangle(expand).height, 1
     expand.click
@@ -178,6 +178,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     assert_in_delta [ card.width, card.height * 16.0 / 9 ].min, expanded_player.width, 1
     assert_in_delta original_height, element_rectangle(find(".recommendation-film")).height, 1
     collapse = find_button(I18n.t("recommendations.collapse_trailer"))
+    assert_equal I18n.t("recommendations.collapse_trailer"), collapse["data-tooltip"]
     assert_operator element_rectangle(collapse).x, :<, frame.x + frame.width
     assert_operator element_rectangle(collapse).y, :<, frame.y + frame.height
     assert_operator element_rectangle(collapse).x + element_rectangle(collapse).width, :>, frame.x + frame.width
@@ -207,10 +208,11 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     assert_operator actions.x, :>, synopsis.x + synopsis.width
 
     text = find(".film-synopsis-text")
+    label = find(".film-synopsis-label", exact_text: I18n.t("ui.synopsis.label").upcase)
     heading = element_rectangle(find(".recommendation-heading"))
-    assert_in_delta 12, actions.y - (heading.y + heading.height), 1
+    assert_in_delta 12, synopsis.y - (heading.y + heading.height), 1
     assert_in_delta synopsis.y + synopsis.height, actions.y + actions.height, 1
-    assert_in_delta 2 * text.style("line-height").fetch("line-height").to_f, synopsis.height, 1
+    assert_in_delta 2 * text.style("line-height").fetch("line-height").to_f + element_rectangle(label).height + 4, synopsis.height, 1
     expand_synopsis = find_button I18n.t("ui.synopsis.expand")
     assert_in_delta synopsis.y, element_rectangle(expand_synopsis).y + element_rectangle(expand_synopsis).height, 1
     assert_in_delta synopsis.x + synopsis.width, element_rectangle(expand_synopsis).x + element_rectangle(expand_synopsis).width, 1
@@ -218,7 +220,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     collapse_synopsis = element_rectangle(find_button(I18n.t("ui.synopsis.collapse")))
     assert_operator element_rectangle(text).y, :<, synopsis.y
     assert_in_delta synopsis.y + synopsis.height, element_rectangle(text).y + element_rectangle(text).height, 1
-    assert_in_delta element_rectangle(text).y, collapse_synopsis.y + collapse_synopsis.height, 1
+    assert_in_delta element_rectangle(label).y, collapse_synopsis.y + collapse_synopsis.height, 1
     assert_in_delta synopsis.x + synopsis.width, collapse_synopsis.x + collapse_synopsis.width, 1
     assert_equal actions, element_rectangle(find(".recommendation-actions"))
     text.send_keys(:escape)
@@ -252,7 +254,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     reset_viewport
   end
 
-  test "cards keep proportional posters and right-aligned actions of the same size" do
+  test "cards keep proportional posters and right-aligned actions that fit the available width" do
     film = Registry::Film.create!(title: "Card sizing film")
     visit recommendation_path
     click_button I18n.t("identity.entry.try_it_out")
@@ -277,15 +279,26 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
         assert_proportional_poster(".recommendation-artwork .film-poster")
         assert_actions_align_right(recommendation)
       end
+      recommendation_width = element_rectangle(recommendation).width
       accept = element_rectangle(find_button(I18n.t("recommendations.accept")))
       visit new_rating_path
       rating = find(".rating-interface", text: film.title)
       within(rating) do
         assert_selector '[role="tab"][aria-selected="true"]', text: I18n.t("ratings.browser.panels.rating")
-        assert_proportional_poster(".rating-film-artwork .film-poster")
+        if width > 650
+          poster = element_rectangle(find(".rating-film-artwork .film-poster"))
+          actions = element_rectangle(find(".rating-actions"))
+          assert_in_delta actions.y + actions.height, poster.y + poster.height, 1
+        else
+          assert_proportional_poster(".rating-film-artwork .film-poster")
+        end
         assert_actions_align_right(rating)
         save = element_rectangle(find_button(I18n.t("ratings.browser.save"), disabled: true))
-        assert_in_delta accept.width, save.width, 1
+        if width > 650 || element_rectangle(rating).width < recommendation_width - 1
+          assert_operator save.width, :<=, accept.width
+        else
+          assert_in_delta accept.width, save.width, 1
+        end
         assert_in_delta accept.height, save.height, 1
       end
     end

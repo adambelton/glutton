@@ -45,22 +45,22 @@ module Community
       community_user&.user
     end
 
-    def publish(reference_film_ids:, reference_comments:)
+    def publish(film_ids:, film_comments:)
       valid?
-      unique_reference_ids = reference_film_ids.uniq
-      errors.add(:base, :duplicate_references) if unique_reference_ids != reference_film_ids
-      validate_endorsement_count(unique_reference_ids.size)
-      validate_opening_comment_lengths(reference_comments)
+      unique_film_ids = film_ids.uniq
+      errors.add(:base, :duplicate_films) if unique_film_ids != film_ids
+      validate_endorsement_count(unique_film_ids.size)
+      validate_opening_comment_lengths(film_comments)
       return self if errors.any?
 
-      reference_films = yield reference_film_ids
-      if reference_films.size != reference_film_ids.size
-        errors.add(:base, :unavailable_reference)
+      selected_films = yield film_ids
+      if selected_films.size != film_ids.size
+        errors.add(:base, :unavailable_selected_film)
         return self
       end
 
       save!
-      add_endorsements(community_user:, films: reference_films, comments: reference_comments)
+      add_endorsements(community_user:, films: selected_films, comments: film_comments)
       self
     end
 

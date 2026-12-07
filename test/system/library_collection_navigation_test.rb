@@ -19,10 +19,12 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
       assert_selector ".library-pagination", text: "Page 1 of 2"
     end
     assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth")
-    first(".library-films .library-card-actions").all("button", count: 2).each do |button|
+    action_row = first(".library-films .library-card-actions")
+    assert_in_delta 44, element_rectangle(action_row).height, 1
+    action_row.all("button", count: 2).each do |button|
       bounds = element_rectangle(button)
       assert_operator bounds.width, :>=, 44
-      assert_operator bounds.height, :>=, 44
+      assert_in_delta 44, bounds.height, 1
     end
 
     set_viewport(1400, 900)
@@ -51,7 +53,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     click_button I18n.t("identity.entry.try_it_out")
     assert_current_path library_path
     visit library_path(view: "watched")
-    click_button I18n.t("ui.search.tmdb")
+    click_button I18n.t("library.search.all_films")
     fill_in I18n.t("library.search.label"), with: "Alien"
 
     within ".library-film-search-dropdown" do
@@ -62,22 +64,22 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     enable_touch
     result = find(".library-film-search-dropdown li", text: "Alien 6")
     action = result.find_button(I18n.t("library.detail.add_to_watched"))
-    tap_library_action(action)
-    assert_selector "#library-action-confirmation[open]"
+    tap_control(action)
+    assert_selector "#film-action-confirmation[open]"
     assert_no_selector ".film-search-tooltip"
-    within "#library-action-confirmation[open]" do
+    within "#film-action-confirmation[open]" do
       assert_selector "h2", text: I18n.t("library.detail.add_to_watched")
       assert_selector "p", text: "Alien 6"
-      assert_selector "button:focus", text: I18n.t("library.confirmation.cancel")
-      click_button I18n.t("library.confirmation.cancel")
+      assert_selector "button:focus", text: I18n.t("ui.film_confirmation.cancel")
+      click_button I18n.t("ui.film_confirmation.cancel")
     end
-    assert_no_selector "#library-action-confirmation[open]"
+    assert_no_selector "#film-action-confirmation[open]"
     assert_selector ".library-film-search-dropdown li", text: "Alien 6"
     assert_not Library::LibraryFilm.watched.exists?(user:, film:)
 
-    tap_library_action(action)
-    within "#library-action-confirmation[open]" do
-      click_button I18n.t("library.confirmation.confirm")
+    tap_control(action)
+    within "#film-action-confirmation[open]" do
+      click_button I18n.t("ui.film_confirmation.confirm")
     end
 
     assert_selector ".ui-toast", text: I18n.t("library.detail.watched")
@@ -87,7 +89,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
       assert_selector "li", text: /Alien 6.*#{I18n.t("library.search.in_watched")}/m
       assert_selector "li", text: "Alien 7"
     end
-    assert_selector '.library-film h3 a[href="https://www.themoviedb.org/movie/605"][target="_blank"]', text: "Alien 6"
+    within(".library-film h3") { assert_link "Alien 6", href: registry_film_path(film) }
     assert_current_path library_path(view: "watched")
     assert Library::LibraryFilm.watched.exists?(user:, film:)
     click_button I18n.t("ui.search.clear")
@@ -111,14 +113,14 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     visit library_path
     remove = find_button(I18n.t("library.detail.remove_film", title: film.title))
     assert_equal "none", page.evaluate_script("getComputedStyle(arguments[0], '::after').content", remove)
-    tap_library_action(remove)
+    tap_control(remove)
 
-    within "#library-action-confirmation[open]" do
+    within "#film-action-confirmation[open]" do
       assert_selector "h2", text: I18n.t("library.detail.remove_from_watchlist")
       assert_selector "p", text: film.title
       assert Library::LibraryFilm.exists?(user:, film:)
-      cancel = find_button(I18n.t("library.confirmation.cancel"))
-      confirm = find_button(I18n.t("library.confirmation.confirm"))
+      cancel = find_button(I18n.t("ui.film_confirmation.cancel"))
+      confirm = find_button(I18n.t("ui.film_confirmation.confirm"))
       actions = element_rectangle(find(".ui-actions"))
       cancel_rectangle = element_rectangle(cancel)
       confirm_rectangle = element_rectangle(confirm)
@@ -126,7 +128,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
       assert_in_delta actions.x + actions.width, confirm_rectangle.x + confirm_rectangle.width, 1
       assert_in_delta cancel_rectangle.y, confirm_rectangle.y, 1
       assert_in_delta cancel_rectangle.width, confirm_rectangle.width, 1
-      tap_library_action(confirm)
+      tap_control(confirm)
     end
     assert_no_selector ".library-film h3", text: film.title
     assert_selector ".ui-toast", text: I18n.t("library.detail.removed")
@@ -153,15 +155,15 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
 
     visit library_path
     click_button I18n.t("identity.entry.try_it_out")
-    click_button I18n.t("ui.search.tmdb")
+    click_button "All Films"
     assert_selector ".ui-page-heading h1", text: I18n.t("library.browser.title")
     search_field = element_rectangle(find("#library-film-query"))
     modes = element_rectangle(find(".search-bar-modes"))
     search_bar = element_rectangle(find(".search-bar"))
     assert_in_delta search_bar.x + search_bar.width, search_field.x + search_field.width, 1
     assert_operator modes.x + modes.width, :<, search_field.x
-    library_mode, tmdb_mode = all(".search-bar-modes button", count: 2).map { |element| element_rectangle(element) }
-    assert_in_delta library_mode.width, tmdb_mode.width, 1
+    library_mode, all_films_mode = all(".search-bar-modes button", count: 2).map { |element| element_rectangle(element) }
+    assert_in_delta library_mode.width, all_films_mode.width, 1
     assert_in_delta search_bar.y + search_bar.height / 2, search_field.y + search_field.height / 2, 1
     within ".ui-page-heading" do
       fill_in I18n.t("library.search.label"), with: "Alien"
@@ -171,8 +173,8 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     assert_selector ".collection-search-spinner"
     pending_search.close
     assert_selector ".library-film-search-dropdown h2", text: "Search results"
-    assert_selector '.library-film-search-dropdown h3 a[href="https://www.themoviedb.org/movie/348"][target="_blank"][rel~="noopener"]',
-      text: "Alien (1979)"
+    assert_selector ".library-film-search-dropdown h3", text: "Alien (1979)"
+    assert_no_selector ".library-film-search-dropdown h3 a"
     assert_no_selector ".collection-search-spinner"
     assert_selector ".library-film-search-dropdown img[src$='/alien.jpg']"
     assert_selector ".library-film-search-dropdown .film-search-overview", count: 5,
@@ -259,7 +261,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     assert_no_selector ".library-film h3", text: "The Thing"
     assert_current_path %r{\A/library\?(?:view=watchlist&q=alien|q=alien&view=watchlist)\z}
 
-    click_button I18n.t("ui.search.tmdb")
+    click_button I18n.t("library.search.all_films")
     assert_no_field label
     assert_field I18n.t("library.search.label")
     assert_no_selector ".library-film h3", text: "The Thing"
@@ -276,7 +278,7 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     set_viewport(320, 900)
     assert_stacked_library_search("library-collection-query")
     watchlist_tabs = element_rectangle(find(".library-tabs"))
-    click_button I18n.t("ui.search.tmdb")
+    click_button I18n.t("library.search.all_films")
     assert_selector "#library-film-query:focus"
     assert_stacked_library_search("library-film-query")
     click_link I18n.t("library.browser.views.watched")
@@ -389,12 +391,12 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
         assert_equal hover_background, rating.style("background-color")
       end
       enable_touch
-      tap_library_action(rating)
+      tap_control(rating)
     end
-    within "#library-action-confirmation[open]" do
+    within "#film-action-confirmation[open]" do
       assert_selector "h2", text: "Add rating"
       assert_selector "p", text: film.title
-      click_button I18n.t("library.confirmation.confirm")
+      click_button I18n.t("ui.film_confirmation.confirm")
     end
     assert_current_path new_rating_path(film_id: film.id)
     assert_selector "h2", text: film.title
@@ -412,16 +414,16 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
     assert_current_path library_path(view: "watched")
     assert_selector ".ui-toast", text: toast
 
-    tap_library_action(find_button(I18n.t("library.browser.edit_film_rating", title: film.title)))
-    within "#library-action-confirmation[open]" do
+    tap_control(find_button(I18n.t("library.browser.edit_film_rating", title: film.title)))
+    within "#film-action-confirmation[open]" do
       assert_selector "h2", text: "Edit rating"
       assert_selector "p", text: film.title
-      click_button I18n.t("library.confirmation.confirm")
+      click_button I18n.t("ui.film_confirmation.confirm")
     end
     assert_current_path edit_rating_path(film_id: film.id)
     reset_touch
     assert_selector "#journal-tab .rating-tab-notes"
-    assert_link I18n.t("library.browser.return"), href: library_path(view: "watched")
+    within(".sidebar-page-main .ui-secondary-links") { assert_link I18n.t("library.browser.return"), href: library_path(view: "watched") }
     assert_button save, disabled: true
 
     find('label[for="rating-pretty_good"]').click
@@ -457,18 +459,6 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
 
   private
 
-  def tap_library_action(button)
-    x, y = page.evaluate_script(<<~JS, button)
-      ((button) => {
-        button.scrollIntoView({ block: "nearest" })
-        const rect = button.getBoundingClientRect()
-        return [Math.round(rect.x + rect.width / 2), Math.round(rect.y + rect.height / 2)]
-      })(arguments[0])
-    JS
-    chromium_command("Input.dispatchTouchEvent", type: "touchStart", touchPoints: [ { x:, y: } ])
-    chromium_command("Input.dispatchTouchEvent", type: "touchEnd", touchPoints: [])
-  end
-
   def assert_stacked_library_search(input_id)
     modes = element_rectangle(find(".search-bar-modes"))
     field = element_rectangle(find("##{input_id}"))
@@ -486,9 +476,13 @@ class LibraryCollectionNavigationTest < ApplicationSystemTestCase
 
   def assert_poster_action_row
     poster = element_rectangle(find(".film-poster"))
+    row = element_rectangle(find(".library-card-actions"))
     first_button, second_button = all(".library-card-actions .ui-action-button", count: 2).map { |element| element_rectangle(element) }
-    assert_in_delta 4, first_button.y - (poster.y + poster.height), 1
+    assert_in_delta 4, row.y - (poster.y + poster.height), 1
     assert_in_delta first_button.width, second_button.width, 1
+    [ first_button, second_button ].each do |bounds|
+      assert_in_delta 44, bounds.height, 1
+    end
     assert_in_delta poster.x, first_button.x, 1
     assert_in_delta poster.x + poster.width, second_button.x + second_button.width, 1
   end

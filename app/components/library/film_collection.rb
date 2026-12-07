@@ -81,7 +81,7 @@ module Library
         input(type: "hidden", name: "view", value: @view)
         input(type: "hidden", name: "q", value: @query) if @query.present?
         render Shared::IconButton.new(type: :submit, variant: :plain, class: "library-clear-filters",
-          disabled: !enabled, aria: { label: }, data: { tooltip: (label if enabled) }) { render Shared::CloseIcon.new }
+          disabled: !enabled, aria: { label: }, tooltip: (label if enabled)) { render Shared::CloseIcon.new }
       end
     end
   end

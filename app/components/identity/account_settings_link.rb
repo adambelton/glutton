@@ -1,7 +1,8 @@
 module Identity
   class AccountSettingsLink < Shared::Base
     def view_template
-      a(href: account_settings_path, class: "ui-header-account", aria: { label: t("account.title") }) do
+      label = t("account.title")
+      render Shared::IconButton.new(href: account_settings_path, variant: :plain, class: "ui-header-account", tooltip: label, aria: { label: }) do
         svg(viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", stroke_width: "1.75",
           stroke_linecap: "round", stroke_linejoin: "round", aria: { hidden: true }) do |icon|
           icon.circle(cx: "12", cy: "8", r: "3.5")

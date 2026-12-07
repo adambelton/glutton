@@ -12,10 +12,23 @@ en:
       Direct evidence from the film’s rating journal carries the most weight.
     quality_rankings:
       definition_unavailable: No definition is available for this quality.
-      top: Top %{count} qualities
-      bottom: Bottom %{count} qualities
+      top:
+        one: Top quality
+        other: "Top %{count} qualities"
+      bottom:
+        one: Bottom quality
+        other: "Bottom %{count} qualities"
       top_empty: No qualities have a positive score yet.
       bottom_empty: No qualities have a negative score yet.
+    quality_breakdown:
+      title: Your quality scores
+      neutral: Qualities with zero total
+      filter: Filter by
+      changed: Changed qualities
+      all: Show all
+      limit: "Top and bottom %{count}"
+      empty: Your quality scores will appear here as you rate films.
+      no_changes: This rating has no recorded quality score changes yet.
     pending: Pending evidence
     no_pending_evidence: No changes to your rating journals since the last profile update.
     unknown_film: Unknown film

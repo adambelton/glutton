@@ -4,9 +4,10 @@ en:
     short_wordmark: g.
     film_search_results: Search results
     open_film_on_tmdb: View on TMDB (opens in a new tab)
-    find_film_on_tmdb: Find on TMDB (opens in a new tab)
     page_title: "%{brand} | %{title}"
     dismiss_notification: Dismiss notification
+    close: Close
+    apply: Apply
     log_out: Log out
     log_in: Log in
     register: Register
@@ -14,10 +15,16 @@ en:
     skip: Skip to content
     navigation: Main navigation
     home: Home
+    quality_breakdown:
+      category: Quality category
+      positive: Positive scores
+      negative: Negative scores
+      qualities: Qualities
     footer:
       navigation: Site information
       copyright: "Copyright © %{year} Adam Belton. All rights reserved."
     synopsis:
+      label: Synopsis
       expand: Expand synopsis
       collapse: Collapse synopsis
     search:
@@ -26,6 +33,9 @@ en:
       clear: Clear search
       pagination:
         label: Search results pages
+    film_confirmation:
+      cancel: Cancel
+      confirm: Confirm
     pagination:
       page: "Page %{number} of %{total}"
       current_page: "Page %{number}"

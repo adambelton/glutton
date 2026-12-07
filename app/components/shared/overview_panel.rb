@@ -10,7 +10,7 @@ module Shared
         data: { dashboard_layout_target: @layout_target }) do
         h2(id: @id, class: "dashboard-panel-heading") do
           if @path.present?
-            a(href: @path, class: "dashboard-workspace-link", aria: { description: @link_description }, title: @link_description) do
+            a(href: @path, class: "dashboard-section-link", aria: { description: @link_description }, title: @link_description) do
               span { @title }
               svg(viewBox: "0 0 24 24", width: 20, height: 20, fill: "none", stroke: "currentColor",
                 stroke_width: "1.75", stroke_linecap: "round", stroke_linejoin: "round", aria: { hidden: "true" }) do |icon|

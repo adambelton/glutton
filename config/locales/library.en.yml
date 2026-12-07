@@ -8,9 +8,6 @@ en:
         film: Film
         film_id: Film
   library:
-    confirmation:
-      cancel: Cancel
-      confirm: Confirm
     browser:
       search:
         watchlist: Search your watchlist
@@ -38,6 +35,7 @@ en:
       invalid: This library view or page is not available.
       return: Return to Library
     search:
+      all_films: All Films
       label: Search films
       placeholder: Add films to library
       loading: Fetching film results
@@ -47,7 +45,7 @@ en:
       invalid: Enter a valid film title and try again.
       unavailable: Film search is temporarily unavailable. Try again later.
       limited: Too many film search or Library requests. Try again later.
-      import_failed: "The film could not be imported. %{reason}"
+      import_failed: This film could not be added. Try again later.
       action_unavailable: This action is no longer available for the film.
     detail:
       add_to_watchlist: Add to Watchlist

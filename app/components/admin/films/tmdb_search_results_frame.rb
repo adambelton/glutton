@@ -27,7 +27,9 @@ module Admin
       def film_result(candidate)
         tmdb_id = candidate.fetch(:tmdb_id)
         film_id = @result.fetch(:registry_ids)[tmdb_id]
-        render Shared::TmdbFilmSearchResultRow.new(candidate:) do
+        link = { href: "https://www.themoviedb.org/movie/#{tmdb_id}", class: "film-search-title-link",
+          target: "_blank", rel: "noopener noreferrer", title: t("ui.open_film_on_tmdb") }
+        render Shared::TmdbFilmSearchResultRow.new(candidate:, link:) do
           if film_id.present?
             render RubyUI::Link.new(href: admin_film_path(film_id), variant: :ghost, size: :sm,
               aria: { label: t("admin.tmdb.record", title: candidate.fetch(:title)) }, data: { turbo_frame: "_top" }) do

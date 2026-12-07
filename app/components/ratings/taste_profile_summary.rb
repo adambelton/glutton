@@ -2,14 +2,15 @@ module Ratings
   class TasteProfileSummary < Shared::Base
     QUALITY_DISPLAY_LIMIT = 5
 
-    def initialize(profile:, heading: :h3)
+    def initialize(profile:, heading: :h3, show_rankings: true)
       @profile = profile
       @heading = heading
+      @show_rankings = show_rankings
     end
 
     def view_template
       profile_content
-      quality_rankings
+      quality_rankings if @show_rankings
     end
 
     private

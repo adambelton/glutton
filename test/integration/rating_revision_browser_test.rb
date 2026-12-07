@@ -37,9 +37,10 @@ class RatingRevisionBrowserTest < ActionDispatch::IntegrationTest
     assert_no_difference [ "Ratings::RatingFilm.count", "Ratings::Rating.count", "DomainEvents::DomainEvent.count" ] do
       get edit_rating_path(film_id: @film.id)
       assert_response :success
-      assert_select "main > h1 + .ui-page-body.ui-card", count: 1
-      assert_select "main h1", text: I18n.t("ratings.browser.title"), count: 1
-      assert_select "main > .ui-page-body.ui-card + .ui-secondary-links a[href=?]", library_path(view: "watched"),
+      assert_select ".sidebar-page-main .ui-card .rating-interface", count: 1
+      assert_select ".sidebar-page-heading h1", text: I18n.t("ratings.browser.title"), count: 1
+      assert_select ".page-sidebar .rating-history-preview"
+      assert_select ".sidebar-page-main .ui-card + .ui-secondary-links a[href=?]", library_path(view: "watched"),
         text: I18n.t("library.browser.return")
       assert_select 'input[name="_method"][value="patch"]'
       assert_select 'input[name="previous_rating_id"][value=?]', latest.id.to_s
@@ -80,6 +81,30 @@ class RatingRevisionBrowserTest < ActionDispatch::IntegrationTest
     assert_select ".ui-toast [role=status]", text: I18n.t("ratings.browser.saved")
   end
 
+  test "the film return destination stays with the edit form" do
+    get edit_rating_path(film_id: @film.id, return_to: "film")
+
+    assert_response :success
+    assert_select ".sidebar-page-main .ui-secondary-links a[href=?]", registry_film_path(@film)
+    assert_select 'form#rating-form input[name="return_to"]', count: 1 do |inputs|
+      assert_equal "film", inputs.sole["value"]
+    end
+  end
+
+  test "unsupported return destinations fall back to Watched" do
+    destination = "https://example.test/leave"
+    [ destination, [ "history" ], { page: "film" } ].each do |return_to|
+      get edit_rating_path(film_id: @film.id, return_to:)
+
+      assert_response :success
+      assert_select 'form#rating-form input[name="return_to"]', count: 0
+      assert_select ".ui-secondary-links a[href=?]", library_path(view: "watched")
+    end
+
+    revise(token: csrf_token, return_to: destination)
+    assert_redirected_to library_path(view: "watched")
+  end
+
   test "validation retains original expected id and cannot retarget an intervening revision" do
     get edit_rating_path(film_id: @film.id)
     token = csrf_token
@@ -88,13 +113,14 @@ class RatingRevisionBrowserTest < ActionDispatch::IntegrationTest
     assert_no_difference [ "Ratings::Rating.count", "DomainEvents::DomainEvent.count" ] do
       revise(token:, notes: { bad: "shape" })
       assert_response :unprocessable_entity
-      assert_select "main > h1", text: I18n.t("ratings.browser.title")
+      assert_select ".sidebar-page-main .rating-interface"
+      assert_select ".page-sidebar .rating-history-preview"
       assert_select 'input[name="previous_rating_id"][value=?]', @original.id.to_s
       revise(token:)
       assert_response :conflict
-      assert_select "main > h1 + .ui-page-body.ui-card", count: 1
-      assert_select "main h1", text: I18n.t("ratings.browser.title"), count: 1
-      assert_select "main > .ui-page-body.ui-card + .ui-secondary-links a[href=?]", library_path(view: "watched"),
+      assert_select ".sidebar-page-heading h1", text: I18n.t("ratings.browser.title"), count: 1
+      assert_select ".page-sidebar .rating-history-preview"
+      assert_select ".sidebar-page-main .ui-card + .ui-secondary-links a[href=?]", library_path(view: "watched"),
         text: I18n.t("library.browser.return")
       assert_select '[role="alert"]', I18n.t("ratings.errors.stale_rating")
       assert_select "a[href=?]", edit_rating_path(film_id: @film.id)

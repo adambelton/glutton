@@ -94,7 +94,7 @@ def validate(db, database):
     if db.execute("SELECT count(DISTINCT film_id) FROM links").fetchone()[0] != manifest["classified"]:
         raise ValueError("Classified-film count mismatch")
     if db.execute("PRAGMA foreign_key_check").fetchone():
-        raise ValueError("Orphaned or cross-film reference")
+        raise ValueError("Invalid film or evaluation link")
     if db.execute("""
         SELECT 1 FROM links l JOIN evaluations e ON e.id=l.evaluation_id
         WHERE NOT EXISTS (SELECT 1 FROM json_each(e.selected_ids) WHERE value=l.quality_id)
