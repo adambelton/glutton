@@ -28,7 +28,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     assert_equal "1", assessment.output.dig("question_policy", "version")
     assert_equal client.requests.first.dig(:state, "evidence_policy"), assessment.output.dig("question_policy", "evidence_policy")
     assert_equal film, assessment.film
-    assert_equal [ assessment.id ], film.film_qualities.distinct.pluck(:film_quality_eval_id)
+    assert_equal [ assessment.id ], film.film_qualities.distinct.pluck(:film_quality_assessment_id)
     assert_equal client.requests.map { |request| request.fetch(:questions).deep_stringify_keys }, assessment.input.map { |call| call.dig("request", "questions") }
     assert_equal 1, assessment.output.fetch("call_count")
     assert_equal client.requests.map { |request| request.fetch(:state).deep_stringify_keys }, assessment.input.map { |call| call.dig("request", "state") }

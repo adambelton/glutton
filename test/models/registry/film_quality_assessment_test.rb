@@ -48,8 +48,8 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
   test "storage prevents dangling and cross-film assessment links and incomplete assessment records" do
     assessment = record_assessment
     other_film = imported_assignment_film(tmdb_id: 800002)
-    [ { film_id: other_film.id, film_quality_eval_id: assessment.id },
-      { film_id: @film.id, film_quality_eval_id: -1 } ].each do |identities|
+    [ { film_id: other_film.id, film_quality_assessment_id: assessment.id },
+      { film_id: @film.id, film_quality_assessment_id: -1 } ].each do |identities|
       assert_raises(ActiveRecord::InvalidForeignKey) do
         Registry::FilmQuality.transaction(requires_new: true) do
           # Deliberate bypass verifies the same-film provenance storage contract.

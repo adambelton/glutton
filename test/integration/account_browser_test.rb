@@ -123,7 +123,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     rating = assess(user, "brilliant", stale)
     rating.rating_film.revise_rating!(previous_rating_id: rating.id, value: "garbage")
     foreign_rating = assess(registered_user, "brilliant", stale, positives.last)
-    foreign_eval = Ratings::RatingQuality.where(rating: foreign_rating).pick(:rating_quality_eval_id)
+    foreign_eval = Ratings::RatingQuality.where(rating: foreign_rating).pick(:rating_quality_assessment_id)
     sign_in(user)
 
     get glutton_profile_path(assessment: foreign_eval, since: 1.minute.ago.iso8601)
@@ -155,7 +155,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     end
     assert_select ".profile-zero-totals:not([open]) .profile-quality-name", text: canceled.name
 
-    assessment = Ratings::RatingQuality.where(rating: negative_rating).pick(:rating_quality_eval_id)
+    assessment = Ratings::RatingQuality.where(rating: negative_rating).pick(:rating_quality_assessment_id)
     get glutton_profile_path(assessment: assessment, since: 1.minute.ago.iso8601)
     assert_select '#profile-quality-scope option[selected][value="changed"]'
     assert_select "#profile-quality-results .scored-quality-breakdown > table .profile-quality-name", text: negatives.last.name, count: 1

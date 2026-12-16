@@ -1,6 +1,6 @@
 # AI architecture standardisation
 
-Status **Increment 1A implemented locally. Increment 1B and later work remain planned.**  
+Status **Increment 1A deployed. Increment 1B prepared for review and a separately authorised cutover.**  
 Supporting owner **Foundation**. Registry and Ratings own changes to their application workflows and records.
 
 The [maintainer reference](ai_maintainer_reference.md) describes the running application. The [AI model services design](ai_model_services_design.md) explains current domain patterns and their migration boundary. The [reference index](ai_and_film_analysis_references.md) identifies the evidence behind these decisions. This plan establishes the prerequisites for the [Film Analysis domain and workflow](film_analysis_proposal.md).
@@ -41,10 +41,10 @@ A domain operation can use zero, one or multiple executions, including results f
 
 Retain `AssignInitialFilmQualities`, `ScoreRatingQualities`, `GenerateTasteProfile` and `RefreshTasteProfile`. Their verbs describe different roles. Use `Rating#apply_quality_assessment!(assessment:)`, `Film#apply_initial_qualities!(assessment:)` and `TasteProfile#publish_revision!(synthesis:)`. These actions retain their owning domain and existing acceptance rules. Relabel new application-facing uses of the legacy eval names, including associations, operator labels and test helpers, while preserving compatibility at the stored and deployment boundaries.
 
-Increment 1A explicitly maps the three renamed Rails models and their associations to `film_quality_evals` / `film_quality_eval_id`, `rating_quality_evals` / `rating_quality_eval_id`, and `taste_profile_revision_evals` / `taste_profile_revision_eval_id`. Old and new web and worker releases use the same PostgreSQL schema. Job classes, serialized IDs, queues, concurrency keys, schedule, event contracts and post-deploy interfaces remain stable. The assessment services and their in-process callers can change together. [Production schema changes](development.md#production-schema-changes)
+The deployed Increment 1A explicitly maps the three renamed Rails models and their associations to `film_quality_evals` / `film_quality_eval_id`, `rating_quality_evals` / `rating_quality_eval_id`, and `taste_profile_revision_evals` / `taste_profile_revision_eval_id`. Pre-1A and 1A web and worker releases share that PostgreSQL schema. Job classes, serialized IDs, queues, concurrency keys, schedule, event contracts and post-deploy interfaces remain stable. The assessment services and their in-process callers can change together. [Production schema changes](development.md#production-schema-changes)
 
 - Preserve row identities, ownership, nullability, uniqueness, checks and composite provenance. Registry's association uses the same-film composite link. Ratings scores use the same-rating composite link. Profile revisions use a unique synthesis link and a same-profile composite foreign key. Preserve existing delete behavior and indexes. [Registry schema](../db/migrate/20261029130000_create_film_quality_catalogue.rb) · [Rating assessment schema](../db/migrate/20261107120000_create_rating_quality_evals.rb) · [Profile schema](../db/migrate/20261108110000_create_taste_profiles.rb) · [Empty profile constraints](../db/migrate/20261204100000_allow_insufficient_taste_profile_evidence.rb)
-- Inventory direct SQL, views, grants and downstream consumers. The score-source fallback trigger looks up `rating_quality_evals` by `NEW.rating_quality_eval_id` for older writers. Ratings history uses direct SQL. The production-derived catalogue extractor reads `film_quality_evals` and `film_quality_eval_id` and emits its existing SQLite snapshot contract. Validate those paths before retiring legacy names. [Score-source trigger](../db/migrate/20261204123000_add_score_source_to_rating_qualities.rb) · [History query](../app/services/ratings/quality_scoring/rating_quality_changes.rb) · [Catalogue extraction](../script/film_knowledge/extract.sql)
+- The deployed 1A score-source trigger and SQL consumers still use the legacy physical identifiers. The 1B migration replaces the trigger function, and the target Ratings history SQL and catalogue extractor use the corresponding new identifiers. The extractor keeps its existing SQLite snapshot contract. [Score-source trigger](../db/migrate/20261204123000_add_score_source_to_rating_qualities.rb) · [History query](../app/services/ratings/quality_scoring/rating_quality_changes.rb) · [Catalogue extraction](../script/film_knowledge/extract.sql)
 - Keep historical JSON, telemetry and event contracts readable. Inherited evidence keys refer to original row IDs. Historic trace attribute names and snapshot format can keep their existing spelling. Keep the versioned Registry question policy asset name for the existing experiment reader, and keep the emitted `:unrecorded_evaluation` failure reason for operational diagnostics. A change to these interfaces needs a separately justified compatibility contract. The rename itself preserves acceptance, ranking, scoring and failure behavior.
 
 ## Foundation AI and RubyLLM
@@ -85,7 +85,7 @@ Keep approved, reproducible evaluation inputs and criteria, expected outcomes wh
 
 ## Implementation sequence and verification gates
 
-Increment 1A implements the application terminology on the legacy schema. The next implementation is **1B. Coordinated physical storage rename**, after approval and release of 1A. Use the assessment and storage crosswalk above to scope the owning work. Increments sequence the work. Registry and Ratings still own changes to their respective records and acceptance rules.
+Increment 1A established the application terminology on the legacy schema. Increment 1B prepares the physical names and awaits an approved production cutover. Use the assessment and storage crosswalk above to scope the owning work. Increments sequence the work. Registry and Ratings still own changes to their respective records and acceptance rules.
 
 | Increment | Independently verifiable completion |
 | --- | --- |
@@ -101,6 +101,8 @@ Increment 1A implements the application terminology on the legacy schema. The ne
 Before each increment, create the appropriate [working record](task_template.md), name the owning domain or supporting area, record the nearest existing entry point and intentional differences, and set acceptance criteria and rollback boundaries. As each increment completes, update the [AI maintainer reference](ai_maintainer_reference.md) to reflect implemented behavior and the [implementation plan](implementation_plan.md#ai-standardisation-and-film-analysis) to show the next step.
 
 ## Increment 1B production cutover
+
+The [operator runbook and rollback sequence](operations/ai_storage_cutover.md) govern the prepared release. The migration uses one PostgreSQL transaction, in-place table and column renames, and a transactional trigger-function replacement. The target code uses conventional Rails mappings. The catalogue extractor switches physical identifiers with the release and retains its SQLite format.
 
 The feasibility assessment recommends a separate maintenance window after 1A has run successfully on both services. Both web and worker can currently invoke `db:prepare` on independent deploys. Render's public maintenance gate leaves private consumers and the worker active unless they are separately held.
 

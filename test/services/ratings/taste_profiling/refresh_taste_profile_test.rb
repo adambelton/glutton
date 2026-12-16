@@ -332,7 +332,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     another_rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
 
     assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileSynthesis.count" ] do
-      assert_no_queries_match(/"taste_profile_revision_evals"/) do
+      assert_no_queries_match(/"taste_profile_syntheses"/) do
         current = refresh { flunk "Unchanged evidence must skip synthesis" }
         assert_equal revision, current
         assert current.insufficient_evidence?
@@ -658,7 +658,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
     assert_not Ratings::TasteProfile.exists?(revision.taste_profile_id)
     assert_not Ratings::TasteProfileRevision.exists?(revision.id)
-    assert_not Ratings::TasteProfileSynthesis.exists?(revision.taste_profile_revision_eval_id)
+    assert_not Ratings::TasteProfileSynthesis.exists?(revision.taste_profile_synthesis_id)
   end
 
   test "a rating revised during synthesis invalidates the result" do
@@ -734,7 +734,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     generation = spans.fetch("synthesize-taste-profile")
     assert_equal revision.taste_profile_id, root.attributes.fetch("taste_profile_id")
     assert_equal revision.id, root.attributes.fetch("taste_profile_revision_id")
-    assert_equal revision.taste_profile_revision_eval_id, root.attributes.fetch("taste_profile_revision_eval_id")
+    assert_equal revision.taste_profile_synthesis_id, root.attributes.fetch("taste_profile_revision_eval_id")
     assert_equal root.trace_id.unpack1("H*"), revision.taste_profile_synthesis.output.fetch("trace_id")
     assert_equal root.span_id, generation.parent_span_id
     assert_equal({ "input" => 12, "output" => 4 }, JSON.parse(generation.attributes.fetch("langfuse.observation.usage_details")))

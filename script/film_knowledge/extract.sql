@@ -7,7 +7,7 @@ SELECT 'manifest' AS kind, jsonb_build_object(
   'films', (SELECT count(*) FROM public.films),
   'classified', (SELECT count(DISTINCT film_id) FROM public.film_qualities),
   'links', (SELECT count(*) FROM public.film_qualities),
-  'evaluations', (SELECT count(DISTINCT film_quality_eval_id) FROM public.film_qualities),
+  'evaluations', (SELECT count(DISTINCT film_quality_assessment_id) FROM public.film_qualities),
   'qualities', (SELECT count(*) FROM public.qualities),
   'categories', (SELECT count(*) FROM public.quality_categories)
 )::text AS payload
@@ -26,7 +26,7 @@ SELECT 'film', jsonb_build_array(f.id, f.title, f.release_date, f.tmdb_id, f.wik
 FROM public.films f
 CROSS JOIN LATERAL (SELECT f.tmdb_metadata->'details' AS details) metadata
 LEFT JOIN (
-  SELECT film_id, jsonb_agg(jsonb_build_array(id, quality_id, film_quality_eval_id) ORDER BY quality_id) accepted
+  SELECT film_id, jsonb_agg(jsonb_build_array(id, quality_id, film_quality_assessment_id) ORDER BY quality_id) accepted
   FROM public.film_qualities GROUP BY film_id
 ) links ON links.film_id = f.id
 UNION ALL
@@ -43,9 +43,9 @@ SELECT 'evaluation', jsonb_build_array(e.id, e.film_id, assessment.assessed_at, 
   CASE WHEN (assessment.question_policy->'state_fields') ? 'tmdb_overview'
        THEN assessment.source #>> '{tmdb_metadata,details,overview}' END
 )::text
-FROM public.film_quality_evals e
+FROM public.film_quality_assessments e
 CROSS JOIN LATERAL jsonb_to_record(e.output) AS assessment(
   assessed_at text, model text, question_policy jsonb, minimum_support numeric, evidence jsonb,
   support jsonb, selected_quality_ids jsonb, categories jsonb, definitions jsonb, source jsonb, status text)
 JOIN public.films f ON f.id = e.film_id
-WHERE EXISTS (SELECT 1 FROM public.film_qualities fq WHERE fq.film_quality_eval_id = e.id);
+WHERE EXISTS (SELECT 1 FROM public.film_qualities fq WHERE fq.film_quality_assessment_id = e.id);

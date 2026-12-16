@@ -110,7 +110,7 @@ Viewers with no RatingFilm records can select films from a catalogue grid or sta
 
 ## AI standardisation and Film Analysis
 
-Increment 1A standardises application terminology. It uses the existing database schema and serialized job contracts for overlapping releases. Increment 1B is the next implementation after 1A approval and release. Rehearse the coordinated physical rename, worker isolation and rollback before approving a maintenance window. The remaining sequence is Foundation AI and technical execution persistence, RubyLLM consolidation, domain assessment and acceptance, accepted-state versioning and provenance, conventional AI evaluations, then Film Analysis.
+Increment 1A standardises application terminology. It uses the existing database schema and serialized job contracts for overlapping releases. Increment 1A is deployed. Increment 1B prepares the physical rename and reversal. Production remains on the legacy physical identifiers pending the separately authorised [coordinated cutover](operations/ai_storage_cutover.md). The remaining sequence is Foundation AI and technical execution persistence, RubyLLM consolidation, domain assessment and acceptance, accepted-state versioning and provenance, conventional AI evaluations, then Film Analysis.
 
 The [AI standardisation plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) owns the delivery checks. Update the [maintainer reference](ai_maintainer_reference.md) at every completed increment. The [Film Analysis proposal](film_analysis_proposal.md#validation-and-rollout) owns the hybrid workflow and pilot gates. Use the [reference index](ai_and_film_analysis_references.md) to distinguish current contracts, agreed direction and superseded experiments.
 

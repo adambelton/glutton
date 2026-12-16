@@ -1,10 +1,10 @@
 module Ratings
   class TasteProfileRevision < ApplicationRecord
     belongs_to :taste_profile
-    belongs_to :taste_profile_synthesis, foreign_key: :taste_profile_revision_eval_id
+    belongs_to :taste_profile_synthesis
 
     def summary
-      TasteProfileSynthesis.where(id: taste_profile_revision_eval_id).pick(Arel.sql("output->>'summary'"))
+      TasteProfileSynthesis.where(id: taste_profile_synthesis_id).pick(Arel.sql("output->>'summary'"))
     end
 
     def insufficient_evidence?

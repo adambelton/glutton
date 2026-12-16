@@ -17,7 +17,7 @@ module Ratings
     end
 
     belongs_to :rating
-    belongs_to :rating_quality_assessment, foreign_key: :rating_quality_eval_id, inverse_of: :rating_qualities
+    belongs_to :rating_quality_assessment
     belongs_to :quality, class_name: "Registry::Quality"
 
     validates :classification, inclusion: { in: Classifications::ALL }
@@ -28,7 +28,7 @@ module Ratings
     def self.current_rating_qualities_for_user(user_id:)
       ratings = Rating.current_for_user(user_id)
       scores = where(rating_id: ratings.select(:id))
-      scores.where(rating_quality_eval_id: scores.group(:rating_id).select("MAX(rating_quality_eval_id)"))
+      scores.where(rating_quality_assessment_id: scores.group(:rating_id).select("MAX(rating_quality_assessment_id)"))
     end
   end
 end

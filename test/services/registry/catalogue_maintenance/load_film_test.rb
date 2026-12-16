@@ -37,7 +37,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     film, assessment = result.values_at(:film, :film_quality_assessment)
     assert film.has_source_context?
     assert_equal [ @quality ], film.qualities.to_a
-    assert_equal [ assessment.id ], result.fetch(:film_qualities).map(&:film_quality_eval_id)
+    assert_equal [ assessment.id ], result.fetch(:film_qualities).map(&:film_quality_assessment_id)
     assert_equal film.id, assessment.film_id
     assert_equal 1, assessment.output.fetch("call_count")
     assert_empty result.fetch(:warnings)

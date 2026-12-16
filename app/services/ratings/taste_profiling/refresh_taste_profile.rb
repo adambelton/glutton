@@ -40,7 +40,7 @@ module Ratings
           revision = ActivityMonitoring.within_operation_context { record_and_apply(current_profile_revision:, generation:) }
           span.set_attribute("taste_profile_id", revision.taste_profile_id)
           span.set_attribute("taste_profile_revision_id", revision.id)
-          span.set_attribute("taste_profile_revision_eval_id", revision.taste_profile_revision_eval_id)
+          span.set_attribute("taste_profile_revision_eval_id", revision.taste_profile_synthesis_id)
           revision
         end
       end
