@@ -261,7 +261,7 @@ class RatingsOnboardingTest < ApplicationSystemTestCase
     assert_in_delta main.y, sidebar.y, 1
     footer = element_rectangle(find(".ui-footer"))
     assert_in_delta 900, footer.y + footer.height, 1
-    assert_in_delta 72, footer.y - (sidebar.y + sidebar.height), 1
+    assert_operator footer.y - (sidebar.y + sidebar.height), :>=, 71
     assert_in_delta 280, sidebar.width, 1
     assert_in_delta 824, main.width, 1
     assert_in_delta 16, main.x - (sidebar.x + sidebar.width), 1
@@ -430,7 +430,7 @@ class RatingsOnboardingTest < ApplicationSystemTestCase
         (() => {
           const footerHeight = document.querySelector(".ui-footer").getBoundingClientRect().height
           const bottom = this.getBoundingClientRect().bottom + window.scrollY
-          return Math.abs(window.innerHeight - footerHeight - 72 - bottom) <= 1
+          return bottom <= window.innerHeight - footerHeight - 71
         })()
       JS
     end

@@ -2,7 +2,17 @@
 
 AI workflows turn versioned domain evidence into a validated assessment, an immutable evaluation and a durable product result. The owning domain defines the rules for applying that result.
 
-Ratings has two workflows that support policy-driven reruns. A **Glutton Profile assessment** produces a profile revision. A **rating quality assessment** produces scores for one saved rating. Its **journal evidence check** and **profile evidence check** each have their own question policy. A job runs the workflow, a model request calls the provider, and an evaluation records the result. [Assessment terminology and reruns](assessment_reruns.md)
+## Service names
+
+Name each AI workflow for the domain outcome it produces. “Glutton Profile” is the viewer-facing name for a personal taste profile.
+
+| Service | Owner | Input and outcome | Status |
+| --- | --- | --- | --- |
+| **Film quality attribution** | Registry | Assesses film evidence against the quality vocabulary and selection rules to determine which qualities apply to the film. | Initial assignment implemented using existing source context. |
+| **Rating quality scoring** | Ratings | Scores a film’s accepted qualities for one viewer’s saved rating, using its journal, the viewer’s published Glutton Profile and the rating fallback. | Implemented. |
+| **Taste profile synthesis** | Ratings | Synthesises recurring preferences across the viewer’s film journals into a Glutton Profile revision. | Implemented. |
+
+The **assessment** is the executable AI domain service. Each assessment run executes that service against captured evidence. A **model request** is one provider call within it. An **evaluation** is the retained record of an assessment run. The journal and profile evidence checks belong to rating quality scoring and each has its own question policy. [Assessment terminology and reruns](assessment_reruns.md)
 
 Before implementing or changing an AI pipeline, map its entry point, assessment, provider adapter, evaluation and result models to the roles below in the working task. Compare the mapping with the nearest existing workflow. Record intentional differences in input, evidence, application, failure retention, retry policy and traces. Resolve unclear ownership before writing code.
 
@@ -36,10 +46,10 @@ Prompt assets follow the Terms of Service convention. Keep numbered files beside
 
 | Prompt family | Versioned assets | Recorded version |
 | --- | --- | --- |
-| Glutton Profile assessment | [v1 instructions](../app/services/ratings/taste_profiling/taste_profile_prompt_v1.txt), [v1 schema](../app/services/ratings/taste_profiling/taste_profile_schema_v1.json), [v2 instructions](../app/services/ratings/taste_profiling/taste_profile_prompt_v2.txt), [v2 schema](../app/services/ratings/taste_profiling/taste_profile_schema_v2.json) | `TasteProfileRevisionEval.output.synthesis.prompt.version` |
-| Rating quality assessment · journal evidence check | [v1 policy](../app/services/ratings/quality_scoring/check_journal_evidence_v1.json), [v2 policy](../app/services/ratings/quality_scoring/check_journal_evidence_v2.json) | `RatingQualityEval.output.question_policy.version` |
-| Rating quality assessment · profile evidence check | [Question policy](../app/services/ratings/quality_scoring/check_profile_evidence_v1.json) | `RatingQualityEval.output.implicit_assessment.question_policy.version` |
-| Initial film quality assignment | [Question policy](../app/services/registry/quality_management/evaluate_initial_film_qualities_v1.json) | `FilmQualityEval.output.question_policy.version` |
+| Taste profile synthesis | [v1 instructions](../app/services/ratings/taste_profiling/taste_profile_prompt_v1.txt), [v1 schema](../app/services/ratings/taste_profiling/taste_profile_schema_v1.json), [v2 instructions](../app/services/ratings/taste_profiling/taste_profile_prompt_v2.txt), [v2 schema](../app/services/ratings/taste_profiling/taste_profile_schema_v2.json) | `TasteProfileRevisionEval.output.synthesis.prompt.version` |
+| Rating quality scoring · journal evidence check | [v1 policy](../app/services/ratings/quality_scoring/check_journal_evidence_v1.json), [v2 policy](../app/services/ratings/quality_scoring/check_journal_evidence_v2.json) | `RatingQualityEval.output.question_policy.version` |
+| Rating quality scoring · profile evidence check | [Question policy](../app/services/ratings/quality_scoring/check_profile_evidence_v1.json) | `RatingQualityEval.output.implicit_assessment.question_policy.version` |
+| Film quality attribution · initial assignment | [Question policy](../app/services/registry/quality_management/evaluate_initial_film_qualities_v1.json) | `FilmQualityEval.output.question_policy.version` |
 | AI connection check | [Instructions and input](../lib/ai_connection_check_v1.json) | Version on the diagnostic trace and generation |
 
 After public release, create the next numbered asset when changing instructions, templates, criteria or a versioned response schema. Keep released assets intact, register the new version in the owning operation and verify its request and recorded provenance in the same PR. Deploying the code selects the active version. A rollback selects the earlier asset while keeping both versions available.
@@ -58,17 +68,17 @@ Use stubbed provider responses to verify input and output boundaries, result lin
 
 ## Reference implementations
 
-- **Rating quality assessment.** [ScoreRatingQualities](../app/services/ratings/quality_scoring/score_rating_qualities.rb) delegates to [EvaluateRatingQualities](../app/services/ratings/quality_scoring/evaluate_rating_qualities.rb), which combines the journal and profile evidence judgments. [RatingQualityEval](../app/models/ratings/rating_quality_eval.rb) records the assessment and [Rating](../app/models/ratings/rating.rb) applies the scores in the same transaction. Duplicate or older candidates leave no new evaluation or scores.
-- **Registry initial assignment.** [AssignInitialFilmQualities](../app/services/registry/quality_management/assign_initial_film_qualities.rb) delegates to [EvaluateInitialFilmQualities](../app/services/registry/quality_management/evaluate_initial_film_qualities.rb). [FilmQualityEval](../app/models/registry/film_quality_eval.rb) retains failed assessments. Film applies the completed assessment to create authoritative [FilmQuality](../app/models/registry/film_quality.rb) associations.
-- **Glutton Profile assessment.** [RefreshTasteProfile](../app/services/ratings/taste_profiling/refresh_taste_profile.rb) delegates to [GenerateTasteProfile](../app/services/ratings/taste_profiling/generate_taste_profile.rb), which calls the OpenAI client configured by the [AI initializer](../config/initializers/ai.rb). [TasteProfileRevisionEval](../app/models/ratings/taste_profile_revision_eval.rb) records the completed assessment. The [TasteProfile](../app/models/ratings/taste_profile.rb) parent publishes the revision. Each immutable [TasteProfileRevision](../app/models/ratings/taste_profile_revision.rb) owns the applied profile text and retains its evaluation link. The refresh service compares saved notes per film.
+- **Rating quality scoring.** [ScoreRatingQualities](../app/services/ratings/quality_scoring/score_rating_qualities.rb) delegates to [EvaluateRatingQualities](../app/services/ratings/quality_scoring/evaluate_rating_qualities.rb), which combines the journal and profile evidence judgments. [RatingQualityEval](../app/models/ratings/rating_quality_eval.rb) records the assessment and [Rating](../app/models/ratings/rating.rb) applies the scores in the same transaction. Duplicate or older candidates leave no new evaluation or scores.
+- **Film quality attribution.** [AssignInitialFilmQualities](../app/services/registry/quality_management/assign_initial_film_qualities.rb) delegates to [EvaluateInitialFilmQualities](../app/services/registry/quality_management/evaluate_initial_film_qualities.rb). [FilmQualityEval](../app/models/registry/film_quality_eval.rb) retains failed assessments. Film applies the completed assessment to create authoritative [FilmQuality](../app/models/registry/film_quality.rb) associations.
+- **Taste profile synthesis.** [RefreshTasteProfile](../app/services/ratings/taste_profiling/refresh_taste_profile.rb) delegates to [GenerateTasteProfile](../app/services/ratings/taste_profiling/generate_taste_profile.rb), which calls the OpenAI client configured by the [AI initializer](../config/initializers/ai.rb). [TasteProfileRevisionEval](../app/models/ratings/taste_profile_revision_eval.rb) records the completed assessment. The [TasteProfile](../app/models/ratings/taste_profile.rb) parent publishes the revision. Each immutable [TasteProfileRevision](../app/models/ratings/taste_profile_revision.rb) owns the applied profile text and retains its evaluation link. The refresh service compares saved notes per film.
 
-The three workflows intentionally differ:
+The three implemented workflows have distinct persistence rules.
 
 | Capability | Composition and persistence |
 | --- | --- |
-| Registry initial assignment | AssignInitialFilmQualities captures stored source/vocabulary; EvaluateInitialFilmQualities executes judgments and deterministic selection. FilmQualityEval commits before the separately locked Film application, retaining failed or unapplied assessment evidence. |
-| Rating quality assessment | `ScoreRatingQualities` captures current and reusable evidence. `EvaluateRatingQualities` combines the journal evidence check (`CheckJournalEvidence`) and the profile evidence check (`CheckProfileEvidence`). The evaluation and the complete score set commit atomically. Failed or obsolete work leaves the last applied set intact. |
-| Glutton Profile assessment | `ProcessProfileRefreshes` handles requests. `RefreshTasteProfile` captures and rechecks evidence. `GenerateTasteProfile` uses `NoteComparison` and validates generated citations. The evaluation, profile revision and rating quality reassessment request commit atomically. A failure preserves the last good revision. |
+| Film quality attribution | AssignInitialFilmQualities captures stored source/vocabulary; EvaluateInitialFilmQualities executes judgments and deterministic selection. FilmQualityEval commits before the separately locked Film application, retaining failed or unapplied assessment evidence. |
+| Rating quality scoring | `ScoreRatingQualities` captures current and reusable evidence. `EvaluateRatingQualities` combines the journal evidence check (`CheckJournalEvidence`) and the profile evidence check (`CheckProfileEvidence`). The evaluation and the complete score set commit atomically. Failed or obsolete work leaves the last applied set intact. |
+| Taste profile synthesis | `ProcessProfileRefreshes` handles requests. `RefreshTasteProfile` captures and rechecks evidence. `GenerateTasteProfile` uses `NoteComparison` and validates generated citations. The evaluation, profile revision and rating quality reassessment request commit atomically. A failure preserves the last good revision. |
 
 Both rating evidence checks return themselves with `result` and `provider_calls` readers so `EvaluateRatingQualities` can capture evidence consistently. Evaluation records accept the named `assessment:` collaborator. Code uses `TasteProfile` for the Glutton Profile and `implicit_assessment` for the saved profile evidence results within a rating quality evaluation.
 

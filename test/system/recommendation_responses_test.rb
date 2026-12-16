@@ -79,7 +79,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     assert_no_button I18n.t("ui.synopsis.expand")
     backdrop = find('img.recommendation-backdrop[src="https://image.tmdb.org/t/p/w780/still.jpg"]')
     assert_no_selector ".recommendation-trailer, .recommendation-placeholder"
-    score = find(".recommendation-match", text: I18n.t("recommendations.match.percentage", percentage: 65))
+    score = find(".recommendation-match", text: I18n.t("recommendations.match.percentage", percentage: 83))
     mark = score.find('.recommendation-match-mark[aria-hidden="true"]')
     assert_includes mark.style("mask-image").fetch("mask-image"), "/glutton-mark.svg"
     assert_equal score.style("color").fetch("color"), mark.style("background-color").fetch("background-color")
@@ -156,7 +156,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     assert page.evaluate_script("window.trailerTestStartedInAccount")
     assert_selector "h2", text: film.title
     assert_link film.title, href: registry_film_path(film)
-    assert_selector ".recommendation-match", exact_text: I18n.t("recommendations.match.limited")
+    assert_selector ".recommendation-match-value", exact_text: "50%"
 
     player = find('#recommendation-trailer-player[referrerpolicy="strict-origin-when-cross-origin"]')
     assert_no_selector ".recommendation-backdrop, .recommendation-placeholder"

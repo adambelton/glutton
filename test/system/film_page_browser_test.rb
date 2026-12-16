@@ -158,6 +158,10 @@ class FilmPageBrowserTest < ApplicationSystemTestCase
     assert_selector ".film-page-rating", text: I18n.t("ratings.values.brilliant")
     assert_selector ".film-page-details .library-rating-icon .rating-notes-badge"
     assert_centered_signals
+    set_viewport(1400, 1000)
+    assert_in_delta element_rectangle(find(".film-page-overview")).width, element_rectangle(find(".film-page-journal")).width, 1
+    assert_in_delta element_rectangle(find(".film-page-description")).width, element_rectangle(find(".film-page-synopsis")).width, 1
+    set_viewport(390, 850)
 
     click_button I18n.t("library.browser.edit_film_rating", title: film.title)
     assert_current_path edit_rating_path(film_id: film.id, return_to: "film")

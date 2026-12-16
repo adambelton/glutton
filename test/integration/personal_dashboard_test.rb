@@ -44,8 +44,7 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
       assert_select ".film-poster-title", count: 2 do |titles|
         assert_equal [ first_match.title, second_match.title ], titles.map(&:text)
       end
-      assert_select ".recommendation-match-value", text: "#{expected_score}%", count: 1
-      assert_select ".recommendation-match-limited", count: 1
+      assert_select ".recommendation-match-value", text: "#{expected_score}%", count: 2
       assert_select "form", count: 0
     end
     assert_select ".dashboard-timeline", count: 0

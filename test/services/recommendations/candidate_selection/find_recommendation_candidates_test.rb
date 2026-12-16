@@ -34,7 +34,7 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     })
   end
 
-  test "ranking uses signed current scores and filters the one-time exclusion before choosing" do
+  test "ranking uses current quality averages and filters the one-time exclusion before choosing" do
     3.times { assess(quality: @positive, value: "brilliant") }
     2.times { assess(quality: @negative, value: "garbage") }
     better = film("Positive match", @positive)
@@ -54,7 +54,18 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     assert_operator result.candidate.score, :<, 0
   end
 
-  test "exact signed totals combine all classifications from the newest applied set" do
+  test "unknown qualities lower a positive match without changing the unlock rule" do
+    unknown = quality_categories(:tone).qualities.create!(name: "Long takes")
+    mixed = film("Known and unknown", @positive, unknown)
+    known = film("Known only", @positive)
+    5.times { assess(quality: @positive, value: "pretty_good") }
+
+    preview = Recommendations::CandidateSelection::FindRecommendationCandidates.preview(user: @user, limit: 2)
+    assert_equal [ known, mixed ], preview.matches.map(&:film)
+    assert_equal [ 67, 58 ], preview.matches.map(&:match_percentage)
+  end
+
+  test "current quality averages combine all classifications from the newest applied set" do
     implicit_quality = quality_categories(:tone).qualities.create!(name: "Quiet scenes")
     evidence = film("Mixed evidence", @positive, implicit_quality, @negative)
     rating_film = Ratings::RatingFilm.create!(user: @user, film: evidence)
@@ -71,6 +82,11 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     end
     first = Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil)
     assert_equal 3, first.rating_qualities.size
+    4.times { assess(quality: @negative, value: "garbage") }
+    expected = film("All qualities", *qualities)
+    before_publication = next_candidate
+    assert_equal expected, before_publication.film
+    assert_equal 82, before_publication.match_percentage
 
     profile = Ratings::TasteProfile.create!(user: @user)
     profile_evaluation = Ratings::TasteProfileRevisionEval.create!(taste_profile: profile, input: [], output: {
@@ -84,13 +100,11 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     assert_equal revision.id, newest.profile_revision_id
     Ratings::RatingQualityEval.create!(rating:, input: [], output: first.output)
 
-    4.times { assess(quality: @negative, value: "garbage") }
-    expected = film("All qualities", *qualities)
     result = next_candidate
     assert_equal expected, result.film
     assert_equal 5, result.assessed_film_count
-    assert_equal({ @positive.id => 5, implicit_quality.id => 3, @negative.id => -6 }, result.candidate.contributions)
-    assert_equal 2, result.candidate.score
+    assert_equal({ @positive.id => 5, implicit_quality.id => 3, @negative.id => Rational(-6, 5) }, result.candidate.contributions)
+    assert_equal 88, result.match_percentage
   end
 
   test "a pending revision drops the old scores from the threshold and unapplied evaluations do not unlock" do

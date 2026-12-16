@@ -34,4 +34,4 @@ The [collective film knowledge direction](../glutton-product-identity.md#film-kn
 
 ## Implementation notes
 
-Not implemented. The architecture brief requires explanations to reflect the evidence used in ranking and distinguish direct expression from inference. The ranking result already carries signed totals by quality. It does not yet carry the contributing evidence by classification.
+Not implemented. The architecture brief requires explanations to reflect the evidence used in ranking and distinguish direct expression from inference. The ranking result already carries average scores by quality. It does not yet carry the contributing evidence by classification.

@@ -72,7 +72,7 @@ class TasteProfileTest < ApplicationSystemTestCase
     end
     assert_selector ".page-sidebar [role=status]", count: 1
     assert_equal idle_status, element_rectangle(find(".profile-calculation-status[data-state=processing]"))
-    assert_equal idle_history, element_rectangle(find(".rating-activity-scroll"))
+    assert_operator element_rectangle(find(".rating-activity-scroll")).height, :>, idle_history.height
 
     pending = find(".rating-history-entry", text: film.title)
     assert_selector ".rating-history-change-status", text: I18n.t("ratings.activity.change_count.processing")
@@ -178,6 +178,14 @@ class TasteProfileTest < ApplicationSystemTestCase
     assert_in_delta 17, card_bounds.y + card_bounds.height - rows.last.y - rows.last.height, 1
     assert_in_delta rows.first.height, rows.last.height, 1
     assert_in_delta rows.first.height, rows.second.height, 1
+    set_viewport(1400, 1100)
+    fitted_height = element_rectangle(history_card).height
+    set_viewport(1400, 1500)
+    assert_in_delta fitted_height, element_rectangle(history_card).height, 1
+    assert_equal 0, history_card.evaluate_script("this.scrollHeight - this.clientHeight")
+    last_row = element_rectangle(history_card.all(".rating-history-entry", count: 3).last)
+    fitted_card = element_rectangle(history_card)
+    assert_in_delta 17, fitted_card.y + fitted_card.height - last_row.y - last_row.height, 1
     set_viewport(1400, 560)
     assert history_card.evaluate_script("this.scrollHeight > this.clientHeight")
     reset_viewport

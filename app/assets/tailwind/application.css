@@ -142,9 +142,9 @@
 .film-page-description { grid-area: description; }
 .film-page-details { grid-area: details; }
 .film-page-mobile-title { display: none; }
-.film-page-details > .library-card-actions { inline-size: min(100%, 300px); margin-block-start: 0; gap: var(--glutton-action-gap); }
+.film-page-details > .library-card-actions { inline-size: 100%; margin-block-start: 0; gap: var(--glutton-action-gap); }
 .film-page-details > .library-card-actions .ui-action-button { block-size: var(--glutton-film-action-height); }
-.film-page-synopsis, .film-page-journal { max-inline-size: 70ch; }
+.film-page-synopsis { inline-size: 100%; overflow-wrap: anywhere; }
 .film-page-trailer > .ui-action-button { min-block-size: var(--glutton-film-action-height); padding: 12px 24px; font-size: 16px; }
 .ui-card.film-page-trailer-dialog { inline-size: min(960px, calc(100% - 32px)); max-block-size: calc(100dvh - 32px); margin: auto; padding: 0; }
 .film-page-trailer-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-inline: 16px 8px; }
@@ -189,7 +189,7 @@
   .film-page > .ui-page-body.ui-card { padding: 0; border: 0; background: transparent; }
   .film-page-mobile-title { display: flow-root; }
   .film-page-description { display: block; }
-  .film-page-synopsis { max-inline-size: none; margin-block-start: 8px; font-size: 14px; }
+  .film-page-synopsis { margin-block-start: 8px; font-size: 14px; }
   .film-page-trailer, .film-page-details { clear: both; margin-block-start: 16px; }
   .film-page-trailer > .ui-action-button, .film-page-details > .library-card-actions { inline-size: 100%; }
   .film-page-signals > div { justify-items: center; text-align: center; }
@@ -330,7 +330,6 @@
     overflow-y: auto;
   }
   .page-sidebar:has(.rating-activity-sidebar) {
-    block-size: var(--viewport-sidebar-height, auto);
     overflow-y: auto;
   }
   .rating-activity-scroll.ui-card { min-block-size: 64px; }
@@ -1102,11 +1101,6 @@ body:has(#film-action-confirmation[open]) .film-search-tooltip[data-confirmable]
 .recommendation-match:focus-visible { outline: 2px solid var(--glutton-foreground); outline-offset: 2px; }
 .recommendation-match [role="tooltip"] { inset-inline: 0 auto; bottom: calc(100% + 4px); }
 .recommendation-match:is(:hover, :focus) [role="tooltip"] { visibility: visible; }
-.recommendation-match-limited {
-  display: block;
-  color: var(--glutton-muted-foreground);
-  font-size: 14px;
-}
 .recommendation-response { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); align-items: end; gap: 20px; }
 .recommendation-actions .ui-action-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .recommendation-actions svg { flex: none; }

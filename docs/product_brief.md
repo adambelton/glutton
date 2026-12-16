@@ -233,6 +233,8 @@ Reassessment supersedes the previous score set and retains the evidence and poli
 
 Personalized recommendations unlock after five distinct films have current ratings with applied quality scores. Ratings without notes count. Before that threshold, the navigation shows a lock and explains the requirement. Direct visits show assessment progress. There is no popularity fallback.
 
+A match score describes how closely a film's assigned qualities fit the viewer's established preferences across other films. Each quality contributes equally, and unfamiliar qualities count as neutral. The film page and Recommendations use the same score. See the [matching calculation](architecture_brief.md#8-recommendation-construction).
+
 Viewers with no RatingFilm records can choose at least five films they have seen from the catalogue or let Glutton pick one with **Surprise me**. Confirmed selections enter the regular Ratings queue. Cancelling the picker starts the regular queue and discards the selection.
 
 Using the current inferred preference profile and the film–quality associations, begin with a straightforward recommender that:

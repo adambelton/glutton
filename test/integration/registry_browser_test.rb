@@ -29,6 +29,19 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
     assert_select "h2", "Raw metadata"
   end
 
+  test "the admin film record links to a film page outside the superuser's library" do
+    assert_not Library::LibraryFilm.exists?(user_id: @user.id, film_id: @film.id)
+
+    get admin_film_path(@film)
+    assert_response :success
+    links = assert_select "a[href=?]", registry_film_path(@film), text: I18n.t("registry.view_film_page"), count: 1
+
+    get links.first["href"]
+    assert_response :success
+    assert_select "h1", text: /#{Regexp.escape(@film.title)}/
+    assert_not Library::LibraryFilm.exists?(user_id: @user.id, film_id: @film.id)
+  end
+
   test "every list and detail requires a current superuser before looking for records" do
     cookies.delete("session_id")
     paths.each do |path|

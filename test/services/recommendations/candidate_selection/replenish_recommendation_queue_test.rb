@@ -33,7 +33,7 @@ class Recommendations::ReplenishRecommendationQueueTest < ActiveSupport::TestCas
     end
   end
 
-  test "match follows current signed points while an admitted film stays in the queue" do
+  test "match follows current quality averages while an admitted film stays in the queue" do
     user = Identity::UserGuest.create!
     category = quality_categories(:tone)
     qualities = 5.times.map { |index| category.qualities.create!(name: "Match quality #{index}") }
@@ -50,12 +50,17 @@ class Recommendations::ReplenishRecommendationQueueTest < ActiveSupport::TestCas
 
     result = Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: user.id)
     assert_equal candidate, result.recommendation_film.film
-    assert_equal 65, result.match_percentage
+    assert_equal 83, result.match_percentage
+
+    unknown = category.qualities.create!(name: "Unscored quality")
+    expanded = Registry::FilmQuality.create!(film: candidate, quality: unknown)
+    assert_equal 78, Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: user.id).match_percentage
+    expanded.destroy!
 
     ratings.first(5).each_with_index do |rating, index|
       revised = rating.rating_film.revise_rating!(previous_rating_id: rating.id, value: "garbage")
       Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: revised.id)
-      expected_match = [ 63, 59, 55, 50, 45 ].fetch(index)
+      expected_match = [ 75, 67, 58, 50, 42 ].fetch(index)
       queued = Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: user.id)
       assert_equal result.recommendation_film, queued.recommendation_film
       assert_equal expected_match, queued.match_percentage

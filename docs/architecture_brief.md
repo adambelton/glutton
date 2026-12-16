@@ -23,7 +23,7 @@ Expressions are optional. Users who only rate films must receive useful recommen
 
 ### Process recommendations
 
-Recommendations show spoiler-safe film information, a match score when available and a trailer when Registry has one. Per-film explanations and external ratings remain separate designs. A viewer can mark a film watched, accept it, or reject it. Acceptance adds it to their Watchlist through a Library subscriber.
+Recommendations show spoiler-safe film information, a match score and a trailer when Registry has one. Per-film explanations and external ratings remain separate designs. A viewer can mark a film watched, accept it, or reject it. Acceptance adds it to their Watchlist through a Library subscriber.
 
 Recommendations uses its own response and suppression state for eligibility. Watchlist and Watched activity suppresses a film through Library events. Recommendation acceptance and rejection supply no enjoyment scores.
 
@@ -221,13 +221,13 @@ A verified production release can also request work for saved results created un
 
 ## 8. Recommendation construction
 
-Before Recommendations integration, review whether the existing Ratings models/scopes adequately expose the latest applied scores for each current rating. Shared reads are allowed; do not introduce a provider abstraction solely because the records belong to Ratings. If a Ratings-owned scope/query is needed, agree its viewer handling and result shape and implement it in a separate Ratings-owned task. Verify viewer isolation, superseded ratings/sets, recorded-but-unapplied evaluations and unassessed current revisions. Recommendations retains ranking and eligibility ownership.
+Recommendations reads the latest applied score set for each current rating through the Ratings model. A newer unapplied evaluation does not supersede an applied set. While a new rating revision awaits a score set, omit the previous revision's scores and exclude that film from the assessed-film count. Ranking and eligibility belong to Recommendations.
 
-Recommendations first excludes all films classified in the viewer's library. It then ranks eligible films using current completed preference evidence and film–quality associations, accounting for both positive and negative signals.
+For each distinct quality assigned to the candidate, average the viewer's current scores across other films. Use zero where there is no evidence. Average the resulting quality scores with equal weight, using zero for a film with no assigned qualities. Convert the average with `((average + 3) / 6) × 100`, clamp the resulting percentage to 0–100, and round only for display. The input scores already reflect journal and Glutton Profile evidence where available. The match is computed on read using current film assignments and applied ratings, including after profile reassessment. Ranking uses the same clamped percentage before rounding, with film ID breaking ties.
 
-Owner decision, 11 November 2026: implement Recommendations logic before its display. Aggregate actual applied Ratings scores by quality, including unexpressed, implicitly expressed and explicitly expressed classifications, then sum the matching quality totals for each eligible film. Do not reweight classifications or apply diminishing returns. Admitting a recommendation requires five distinct films with current assessed ratings. Notes are optional and there is no popularity fallback. Neither quality overlap nor the resulting score establishes predicted enjoyment. Present the oldest eligible queued RecommendationFilm. When the queue has no eligible entry, admit the highest-scoring eligible film with no positive-score cutoff. Only scored current rating revisions contribute; while a revision awaits scoring, omit its superseded scores and exclude that film from the assessed-film count. Queue admission records the selected film. Subsequent ratings can change ranking for future admissions without replacing an already queued eligible film. Selection alone does not record a response.
+Admitting a recommendation requires five distinct films with current assessed ratings. Notes are optional, and eligible candidates have no positive-score cutoff. Present the oldest eligible queued recommendation first. If the queue has no eligible entry, admit the highest-scoring eligible film and record the selection. Later ratings can change the displayed score and future rankings while preserving queue order. Selection alone does not record a response.
 
-When implementing recommendation scoring, explicitly evaluate the effect of different numbers of assigned qualities per film. Raw sums can favour films with more positive matching qualities or penalise those with more negative matches; dividing by total quality count can instead dilute useful matches or favour sparse descriptions. Counts reflect source coverage, actual film characteristics and category ceilings, and an unassigned quality is not proof of absence. Category caps alone do not resolve this bias. Monitor neutral-quality additions, overlapping/correlated qualities, sparse coverage and negative-preference influence. Distinguish matching scores from coverage/uncertainty. Raw sum is selected; no normalization or equal-quality-count requirement is chosen. Require evidence of relevant films being overlooked before introducing a correction. This is a deferred consideration for Recommendations implementation, not additional Registry assignment work.
+Monitor how uncertain assignments, sparse coverage, neutral-quality additions and overlapping qualities affect ranking. A match describes how the assigned qualities fit established preferences. Coverage and confidence are separate evaluation concerns.
 
 Recommendation explanations must be supported by the evidence actually used and remain spoiler-safe. An explanation must distinguish an explicitly expressed preference from an inferred pattern. Prefer reusable spoiler-safe film material and inexpensive explanation construction where sufficient; per-card generative calls are not assumed.
 
@@ -382,7 +382,6 @@ Workflow tests cover retry and idempotency, concurrent profile updates, stale re
 
 - Select production deployment and the job approach when deferred processing is introduced. Rails, PostgreSQL and server-rendered Hotwire are the implemented framework choices.
 - Define Ratings JEV assessment inputs and outputs, and validate required provider capabilities.
-- Define implicit/explicit aggregation and the initial recommendation ranking formula.
 - Define taste profile structure, synthesis inputs and revision semantics.
 - Choose refresh cadence, material-change criteria and user-visible processing states.
 - Specify re-rating, expression editing/deletion and library-transition behaviour.

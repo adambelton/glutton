@@ -13,7 +13,7 @@ class FilmPageTest < ActionDispatch::IntegrationTest
     assert_select "main .poster-placeholder"
     assert_select "main p", text: I18n.t("registry.film_page.no_synopsis")
     assert_select ".film-page-signals .film-page-label", text: "Match score"
-    assert_select "main .recommendation-match-limited", text: I18n.t("recommendations.match.limited")
+    assert_select "main .recommendation-match-value", text: "50%"
     assert_select "main .film-page-rating", text: "N/A"
     assert_select "main .film-page-sources", count: 0
     assert_select "main #quality-scores", count: 0
@@ -153,14 +153,14 @@ class FilmPageTest < ActionDispatch::IntegrationTest
     bind_user(viewer)
 
     get registry_film_path(film)
-    assert_select ".film-page-signals .recommendation-match-value", text: "65%"
+    assert_select ".film-page-signals .recommendation-match-value", text: "83%"
     assert_select ".film-page-signals .film-page-rating", text: "N/A"
     assert_select "#quality-scores", count: 0
     assert_select ".film-page-details .library-card-actions button.library-rating-icon[aria-disabled=true]"
 
     watched = Library::LibraryFilm.new(user: viewer, film:).add_to_watched!
     get registry_film_path(film)
-    assert_select ".film-page-signals .recommendation-match-value", text: "65%"
+    assert_select ".film-page-signals .recommendation-match-value", text: "83%"
     assert_select ".film-page-signals .film-page-rating", text: "N/A"
     assert_select "#quality-scores h2", text: I18n.t("registry.film_page.qualities")
     assert_select "#quality-scores table thead th[scope=col]", count: 2
@@ -169,19 +169,19 @@ class FilmPageTest < ActionDispatch::IntegrationTest
     assert_select "#quality-scores .profile-quality-score", count: 0
     assert_select "form[action=?] input[name=return_to][value='film']", new_rating_path
 
-    rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant")
-    add_score_set(rating, qualities.index_with { 2 })
+    rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "garbage")
+    add_score_set(rating, qualities.index_with { -2 })
     get registry_film_path(film)
-    assert_select ".film-page-signals .recommendation-match-value", text: "67%"
-    assert_select ".film-page-signals .film-page-rating", text: I18n.t("ratings.values.brilliant")
+    assert_select ".film-page-signals .recommendation-match-value", text: "83%"
+    assert_select ".film-page-signals .film-page-rating", text: I18n.t("ratings.values.garbage")
     assert_select "form[action=?] input[name=return_to][value='film']", edit_rating_path
-    assert_select "#quality-scores .scored-quality-breakdown > table .profile-quality-score", text: "+2", count: 5
-    assert_select "#quality-scores .quality-breakdown-group .profile-quality-score", text: "+2", count: 5
+    assert_select "#quality-scores .scored-quality-breakdown > table .profile-quality-score", text: "-2", count: 5
+    assert_select "#quality-scores .quality-breakdown-group .profile-quality-score", text: "-2", count: 5
 
     watched.move_to_watchlist!
     get registry_film_path(film)
-    assert_select ".film-page-signals .recommendation-match-value", text: "67%"
-    assert_select ".film-page-signals .film-page-rating", text: I18n.t("ratings.values.brilliant")
+    assert_select ".film-page-signals .recommendation-match-value", text: "83%"
+    assert_select ".film-page-signals .film-page-rating", text: I18n.t("ratings.values.garbage")
     assert_select "#quality-scores", count: 0
   end
 
@@ -206,7 +206,38 @@ class FilmPageTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("library.detail.watch_unavailable"), flash[:alert]
   end
 
+  test "superusers can see assigned qualities before watching without seeing personal scores" do
+    viewer = registered_viewer("catalogue-quality-owner", superuser: true)
+    film = Registry::Film.create!(title: "Assigned catalogue qualities")
+    quality = quality_categories(:tone).qualities.create!(name: "Atmospheric")
+    Registry::FilmQuality.create!(film:, quality:)
+    bind_user(viewer)
+
+    get registry_film_path(film)
+    assert_response :success
+    assert_select "#quality-scores h2", text: I18n.t("registry.film_page.qualities")
+    assert_select "#quality-scores .profile-quality-name", text: quality.name
+    assert_select "#quality-scores .profile-quality-score", count: 0
+
+    watched = Library::LibraryFilm.new(user: viewer, film:).add_to_watched!
+    rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant")
+    add_score_set(rating, { quality => 2 })
+
+    get registry_film_path(film)
+    assert_select "#quality-scores .scored-quality-breakdown .profile-quality-score", text: "+2"
+
+    watched.move_to_watchlist!
+    get registry_film_path(film)
+    assert_select "#quality-scores .profile-quality-name", text: quality.name
+    assert_select "#quality-scores .profile-quality-score", count: 0
+  end
+
   private
+
+  def registered_viewer(name, **attributes)
+    Identity::UserRegistered.create!(email_address: "#{name}@example.test", password: "a test password phrase",
+      password_confirmation: "a test password phrase", email_confirmed_at: Time.current, **attributes)
+  end
 
   def bind_user(user)
     authentication = Identity::Session.create!(user:)

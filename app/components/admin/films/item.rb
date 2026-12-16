@@ -8,7 +8,10 @@ module Admin
       def view_template
         p(class: "admin-detail-description") { t(:film_description) }
         section(class: "admin-detail-section", aria: { labelledby: "film-details-heading" }) do
-          h2(id: "film-details-heading") { t(:film_details) }
+          div(class: "admin-section-title") do
+            h2(id: "film-details-heading") { t(:film_details) }
+            record_link(t(:view_film_page), registry_film_path(@film))
+          end
           dl(class: "admin-facts") do
             field(:release_date, @film.release_date && I18n.l(@film.release_date, format: :long))
             field(:tmdb_id, @film.tmdb_id&.to_s)

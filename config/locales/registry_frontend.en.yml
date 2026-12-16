@@ -16,6 +16,7 @@ en:
     categories_description: The groupings, selection limits and weights that organise the vocabulary.
     qualities_description: Explore the definitions that describe what a film has to offer.
     film_description: Canonical film record · Source material and quality evidence may contain spoilers.
+    view_film_page: View film page
     category_description: Category settings and the qualities they govern.
     quality_description: Matching criteria and films with this accepted quality.
     associated_films: Associated films

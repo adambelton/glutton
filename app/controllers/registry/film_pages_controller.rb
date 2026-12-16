@@ -6,7 +6,7 @@ module Registry
       id = params[:id]
       return render_unavailable unless id.is_a?(String) && id.match?(/\A[1-9]\d{0,18}\z/)
 
-      film_page = CatalogueQueries::ViewFilmPage.call(film_id: id, user_id: current_user.id)
+      film_page = CatalogueQueries::ViewFilmPage.call(film_id: id, user: current_user)
       back_to = back_path(id)
       destination = t(return_destination_titles.fetch(URI.parse(back_to).path))
       back_label = t("registry.film_page.back_to", destination:)
