@@ -1155,6 +1155,13 @@ body:has(#film-action-confirmation[open]) .film-search-tooltip[data-confirmable]
   .recommendation-media { margin-block-end: 16px; }
   .recommendation-details { display: contents; }
   .recommendation-heading { display: grid; }
+  .recommendation-heading .recommendation-match { inline-size: 100%; }
+  .recommendation-heading .recommendation-match [role="tooltip"] {
+    inline-size: max-content;
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .recommendation-response { display: block; margin-block-start: 8px; }
   .recommendation-actions { clear: both; margin-block-start: 16px; margin-inline-start: auto; }
 }

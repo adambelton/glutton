@@ -274,6 +274,11 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
           assert_in_delta placeholder.y, poster.y, 1
         else
           assert_operator poster.y, :>, placeholder.y + placeholder.height
+          score = find(".recommendation-match", text: "50%")
+          score.send_keys(:shift)
+          tooltip = element_rectangle(find('[role="tooltip"]', text: I18n.t("recommendations.match.label")))
+          heading = element_rectangle(find(".recommendation-heading"))
+          assert_operator tooltip.x + tooltip.width, :<=, heading.x + heading.width
         end
         assert_button I18n.t("library.detail.add_to_watched")
         assert_proportional_poster(".recommendation-artwork .film-poster")
