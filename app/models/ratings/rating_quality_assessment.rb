@@ -1,9 +1,7 @@
 module Ratings
   class RatingQualityAssessment < ApplicationRecord
-    self.table_name = "rating_quality_evals"
-
     belongs_to :rating
-    has_many :rating_qualities, foreign_key: :rating_quality_eval_id, inverse_of: :rating_quality_assessment
+    has_many :rating_qualities
     attr_readonly :rating_id, :input, :output
 
     validate :assessment_output

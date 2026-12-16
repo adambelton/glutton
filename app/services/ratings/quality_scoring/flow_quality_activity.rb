@@ -18,8 +18,8 @@ module Ratings
         return if @since.blank? || assessment_id.blank?
 
         scores = RatingQuality.joins(:rating_quality_assessment, rating: :rating_film)
-          .where(rating_quality_eval_id: assessment_id, rating_films: { user_id: @user_id },
-            rating_quality_evals: { created_at: @since.. })
+          .where(rating_quality_assessment_id: assessment_id, rating_films: { user_id: @user_id },
+            rating_quality_assessments: { created_at: @since.. })
           .includes(:quality, :rating).to_a
         return if scores.empty?
 
@@ -33,9 +33,9 @@ module Ratings
         return [] if @since.blank? || rating_ids.empty?
 
         recent = RatingQuality.current_rating_qualities_for_user(user_id: @user_id)
-          .where(rating_id: rating_ids, rating_quality_eval_id: RatingQualityAssessment.where(created_at: @since..).select(:id))
+          .where(rating_id: rating_ids, rating_quality_assessment_id: RatingQualityAssessment.where(created_at: @since..).select(:id))
           .includes(:quality, :rating)
-          .order(rating_quality_eval_id: :desc)
+          .order(rating_quality_assessment_id: :desc)
         scores_by_rating = recent.group_by(&:rating)
         return [] if scores_by_rating.empty?
 
@@ -43,16 +43,16 @@ module Ratings
         scores_by_rating.map do |rating, scores|
           changes = RatingQualityChanges.between(previous.fetch(rating.rating_film_id, []), scores)
 
-          { rating_id: rating.id, assessment_id: scores.first.rating_quality_eval_id, changes: }
+          { rating_id: rating.id, assessment_id: scores.first.rating_quality_assessment_id, changes: }
         end
       end
 
       def previous_scores_by_film(film_ids)
         previous_assessments = RatingQuality.joins(:rating, :rating_quality_assessment)
-          .where(ratings: { rating_film_id: film_ids }, rating_quality_evals: { created_at: ...@since })
-          .select("DISTINCT ON (ratings.rating_film_id) rating_qualities.rating_quality_eval_id")
-          .order("ratings.rating_film_id, ratings.id DESC, rating_qualities.rating_quality_eval_id DESC")
-        RatingQuality.where(rating_quality_eval_id: previous_assessments).includes(:rating, :quality)
+          .where(ratings: { rating_film_id: film_ids }, rating_quality_assessments: { created_at: ...@since })
+          .select("DISTINCT ON (ratings.rating_film_id) rating_qualities.rating_quality_assessment_id")
+          .order("ratings.rating_film_id, ratings.id DESC, rating_qualities.rating_quality_assessment_id DESC")
+        RatingQuality.where(rating_quality_assessment_id: previous_assessments).includes(:rating, :quality)
           .group_by { |score| score.rating.rating_film_id }
       end
     end

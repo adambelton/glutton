@@ -64,7 +64,7 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
     failure = results.filter_map { |outcome| outcome[:error] }.sole
     assert_equal :already_assigned, failure.reason
     assert_equal 2, assigned.film_quality_assessments.count
-    assert_equal [ successful.fetch(:film_quality_assessment).id ], assigned.film_qualities.pluck(:film_quality_eval_id).uniq
+    assert_equal [ successful.fetch(:film_quality_assessment).id ], assigned.film_qualities.pluck(:film_quality_assessment_id).uniq
     assert_equal [ @quality.id ], assigned.quality_ids
     assert_equal [ @quality.id ], successful.fetch(:film_quality_assessment).output.fetch("selected_quality_ids")
   end

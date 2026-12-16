@@ -161,7 +161,7 @@ flowchart LR
 
 ### Storage and compatibility
 
-The renamed models and associations use the existing PostgreSQL tables and foreign keys through explicit Rails mappings. The [standardisation plan](ai_architecture_standardisation.md#naming-standardisation-and-storage-compatibility) lists the mappings and retained contracts. Historical evidence keeps its original JSON keys and IDs, including inherited assessment links. Existing Langfuse attributes and catalogue snapshot consumers keep their published names.
+Production Increment 1A uses the existing PostgreSQL tables and foreign keys through explicit Rails mappings. The prepared Increment 1B code uses conventional Rails mappings on the renamed storage. Use the extractor and application build matching the deployed schema. [Coordinated cutover](operations/ai_storage_cutover.md) The [standardisation plan](ai_architecture_standardisation.md#naming-standardisation-and-storage-compatibility) lists the mappings and retained contracts. Historical evidence keeps its original JSON keys and IDs, including inherited assessment links. Existing Langfuse attributes and catalogue snapshot consumers keep their published names.
 
 ## 6. Operations and troubleshooting
 

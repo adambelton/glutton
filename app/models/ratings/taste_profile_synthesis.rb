@@ -1,7 +1,5 @@
 module Ratings
   class TasteProfileSynthesis < ApplicationRecord
-    self.table_name = "taste_profile_revision_evals"
-
     belongs_to :taste_profile
     attr_readonly :taste_profile_id, :input, :output
 
