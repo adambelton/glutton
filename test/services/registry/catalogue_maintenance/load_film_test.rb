@@ -20,7 +20,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     # Delete only disposable workflow fixtures; do not simulate model mutations.
     film_ids = Registry::Film.where(tmdb_id: TMDB_IDS).ids
     Registry::FilmQuality.where(film_id: film_ids).delete_all
-    Registry::FilmQualityEval.where(film_id: film_ids).delete_all
+    Registry::FilmQualityAssessment.where(film_id: film_ids).delete_all
     Registry::Film.where(id: film_ids).delete_all
     Registry::Quality.where(id: @quality.id).delete_all
   end
@@ -29,17 +29,17 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     sources.call(tmdb_id:, maximum_requests:, maximum_cost_usd:)
   end
 
-  test "one load persists complete sources an evaluation and its accepted qualities independently" do
+  test "one load persists complete sources an assessment and its accepted qualities independently" do
     result = nil
     assert_no_difference [ "Library::LibraryFilm.count", "Ratings::Rating.count", "DomainEvents::DomainEvent.count" ] do
       result = load_film
     end
-    film, evaluation = result.values_at(:film, :film_quality_eval)
+    film, assessment = result.values_at(:film, :film_quality_assessment)
     assert film.has_source_context?
     assert_equal [ @quality ], film.qualities.to_a
-    assert_equal [ evaluation.id ], result.fetch(:film_qualities).map(&:film_quality_eval_id)
-    assert_equal film.id, evaluation.film_id
-    assert_equal 1, evaluation.output.fetch("call_count")
+    assert_equal [ assessment.id ], result.fetch(:film_qualities).map(&:film_quality_eval_id)
+    assert_equal film.id, assessment.film_id
+    assert_equal 1, assessment.output.fetch("call_count")
     assert_empty result.fetch(:warnings)
     assert_equal [ :tmdb, :external_ids, :wikidata, :wikipedia ], @sources.source_requests.map { |request| request.fetch(:phase) }
     assert_equal 1, @sources.assessment_requests.size
@@ -52,31 +52,31 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     assert_equal film, result.fetch(:film)
     assert_empty film.wikipedia_context
     assert_empty result.fetch(:film_qualities)
-    assert_nil result.fetch(:film_quality_eval)
+    assert_nil result.fetch(:film_quality_assessment)
     assert_equal :unready_film, result.fetch(:warnings).sole.fetch(:reason)
     assert_empty sources.assessment_requests
   end
 
-  test "assessment failure preserves imported context and a failed evaluation without qualities" do
+  test "assessment failure preserves imported context and a failed assessment without qualities" do
     sources = loading_sources(assessment_failure_ids: [ TMDB_IDS.first ])
     error = assert_raises(Registry::Errors::AssignmentFailed) { load_film(sources:) }
     assert_equal :timeout, error.reason
     film = Registry::Film.find_by!(tmdb_id: TMDB_IDS.first)
     assert film.has_source_context?
     assert_not film.has_film_qualities?
-    evaluation = film.film_quality_evals.sole
-    assert_equal "failed", evaluation.output.fetch("status")
+    assessment = film.film_quality_assessments.sole
+    assert_equal "failed", assessment.output.fetch("status")
     assert_equal 1, sources.assessment_requests.size
   end
 
-  test "application failure rolls back qualities while retaining the sources and evaluation" do
+  test "application failure rolls back qualities while retaining the sources and assessment" do
     @quality_callback = -> { raise ActiveRecord::StatementInvalid, "injected persistence failure" }
     Registry::FilmQuality.set_callback(:create, :after, @quality_callback)
     assert_raises(ActiveRecord::StatementInvalid) { load_film }
     film = Registry::Film.find_by!(tmdb_id: TMDB_IDS.first)
     assert film.has_source_context?
     assert_not film.has_film_qualities?
-    assert_equal "completed", film.film_quality_evals.sole.output.fetch("status")
+    assert_equal "completed", film.film_quality_assessments.sole.output.fetch("status")
   end
 
   test "zero supported qualities are warned rather than reported as complete coverage" do
@@ -85,8 +85,8 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     warning = result.fetch(:warnings).sole
     assert_equal :no_qualities, warning.fetch(:reason)
     assert_equal result.fetch(:film).id, warning.fetch(:film_id)
-    assert_equal "completed", result.fetch(:film_quality_eval).output.fetch("status")
-    assert_equal 1, result.fetch(:film_quality_eval).output.fetch("call_count")
+    assert_equal "completed", result.fetch(:film_quality_assessment).output.fetch("status")
+    assert_equal 1, result.fetch(:film_quality_assessment).output.fetch("call_count")
     assert_includes Registry::Film.without_qualities, result.fetch(:film)
   end
 
@@ -97,7 +97,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     assert_equal :existing_film, error.reason
     assert_empty sources.source_requests
     assert_empty sources.assessment_requests
-    assert_equal original.fetch(:film_quality_eval).id, original.fetch(:film).film_quality_evals.sole.id
+    assert_equal original.fetch(:film_quality_assessment).id, original.fetch(:film).film_quality_assessments.sole.id
     assert_equal 1, original.fetch(:film).film_qualities.count
   end
 
@@ -105,7 +105,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     result = load_film(maximum_requests: 1)
     assert_equal 1, result.fetch(:film_qualities).size
     assert_equal 1, @sources.assessment_requests.size
-    assert_equal [ "completed" ], result.fetch(:film_quality_eval).output.fetch("calls").map { |call| call.fetch("status") }
+    assert_equal [ "completed" ], result.fetch(:film_quality_assessment).output.fetch("calls").map { |call| call.fetch("status") }
     sources = loading_sources
     error = assert_raises(Registry::Errors::AssignmentFailed) do
       load_film(tmdb_id: TMDB_IDS.first + 1, maximum_cost_usd: 0.00000001, sources:)
@@ -150,7 +150,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     2.times { release << true }
     results = Timeout.timeout(5) { @threads.map(&:value) }
     film = Registry::Film.find_by!(tmdb_id: TMDB_IDS.first)
-    assert_equal 1, film.film_quality_evals.count
+    assert_equal 1, film.film_quality_assessments.count
     assert_equal 1, film.film_qualities.count
     assert_equal film, results.filter_map { |outcome| outcome[:result] }.sole.fetch(:film)
     assert_equal :existing_film, results.filter_map { |outcome| outcome[:error] }.sole.reason
@@ -174,7 +174,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     2.times { release << true }
     results = Timeout.timeout(5) { @threads.map(&:value) }
     assert_equal TMDB_IDS.first(2), results.map { |result| result.fetch(:film).tmdb_id }.sort
-    assert_equal [ 1, 1 ], results.map { |result| result.fetch(:film_quality_eval).output.fetch("call_count") }
+    assert_equal [ 1, 1 ], results.map { |result| result.fetch(:film_quality_assessment).output.fetch("call_count") }
     assert_equal 2, @sources.assessment_requests.size
   end
 
@@ -186,7 +186,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     root = exporter.finished_spans.find { |span| span.name == "assign-initial-film-qualities" }
     generations = exporter.finished_spans.reject { |span| span == root }
     assert_equal 1, generations.size
-    assert_equal root.trace_id.unpack1("H*"), result.fetch(:film_quality_eval).output.fetch("trace_id")
+    assert_equal root.trace_id.unpack1("H*"), result.fetch(:film_quality_assessment).output.fetch("trace_id")
     generations.each do |span|
       assert_equal root.trace_id, span.trace_id
       assert_equal root.span_id, span.parent_span_id

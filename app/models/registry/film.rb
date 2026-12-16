@@ -1,7 +1,7 @@
 module Registry
   class Film < ApplicationRecord
     has_many :film_qualities, dependent: :restrict_with_exception
-    has_many :film_quality_evals, dependent: :restrict_with_exception
+    has_many :film_quality_assessments, dependent: :restrict_with_exception
     has_many :qualities, through: :film_qualities
 
     scope :without_qualities, -> { where.missing(:film_qualities) }
@@ -20,15 +20,15 @@ module Registry
       film_qualities.exists?
     end
 
-    def apply_initial_qualities!(evaluation:)
+    def apply_initial_qualities!(assessment:)
       with_lock(requires_new: true) do
         raise Errors::AssignmentFailed.new(reason: :unready_film) unless has_source_context?
         raise Errors::AssignmentFailed.new(reason: :already_assigned) if has_film_qualities?
-        selected_ids = evaluation.selected_quality_ids_for(film: self)
+        selected_ids = assessment.selected_quality_ids_for(film: self)
         qualities = Quality.where(id: selected_ids).index_by(&:id)
         selected_ids.each do |quality_id|
           quality = qualities.fetch(quality_id) { raise Errors::AssignmentFailed.new(reason: :stale_inputs) }
-          film_qualities.create!(quality:, film_quality_eval: evaluation)
+          film_qualities.create!(quality:, film_quality_assessment: assessment)
         end
       end
     end

@@ -8,7 +8,7 @@ class GluttonProfilesController < ApplicationController
     rating = params[:rating_id]
     rating_id = Integer(rating, exception: false) if rating.is_a?(String)
     profile = Ratings::TasteProfiling::ViewTasteProfile.call(user_id: current_user.id,
-      evaluation_id: assessment_id, since: activity_started_at, rating_id:, requested_scope: params[:qualities])
+      assessment_id:, since: activity_started_at, rating_id:, requested_scope: params[:qualities])
     render Views::GluttonProfiles::Show.new(profile:,
       can_refresh_taste_profile: current_user.superuser?)
   end

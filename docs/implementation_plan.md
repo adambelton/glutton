@@ -108,6 +108,12 @@ The [launch manifest](research/horror_launch_manifest.md) contains 5,020 eligibl
 
 Viewers with no RatingFilm records can select films from a catalogue grid or start the normal queue with **Surprise me**. Recommendations navigation shows a lock until five films have current assessed ratings or a queued recommendation is available. Selected Watched filters use a solid fill.
 
+## AI standardisation and Film Analysis
+
+Increment 1A standardises application terminology. It uses the existing database schema and serialized job contracts for overlapping releases. Increment 1B is the next implementation after 1A approval and release. Rehearse the coordinated physical rename, worker isolation and rollback before approving a maintenance window. The remaining sequence is Foundation AI and technical execution persistence, RubyLLM consolidation, domain assessment and acceptance, accepted-state versioning and provenance, conventional AI evaluations, then Film Analysis.
+
+The [AI standardisation plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) owns the delivery checks. Update the [maintainer reference](ai_maintainer_reference.md) at every completed increment. The [Film Analysis proposal](film_analysis_proposal.md#validation-and-rollout) owns the hybrid workflow and pilot gates. Use the [reference index](ai_and_film_analysis_references.md) to distinguish current contracts, agreed direction and superseded experiments.
+
 ## Delivery order
 
 **Phase 2 begins with the Ratings page and dedicated film pages.** Rate films presents the rating card and live Glutton Profile feedback. History lets viewers filter and revisit their own ratings and dismissals. Onboarding retains multi-film selection. Ratings and Rating History share a page layout with an optional sidebar. The film page gives viewers a place to inspect their rating and scores alongside the film’s details. [Ratings page](glutton-phase-2-product-brief.md#710-ratings-rating-history-and-recommendations) · [Contextual layout](glutton-phase-2-product-brief.md#711-application-structure-and-contextual-layout) · [Preference intelligence](glutton-phase-2-product-brief.md#76-preference-intelligence)
@@ -120,7 +126,7 @@ Seed loading, catalogue inspection and the core personal discovery workflows are
 2. **View canonical content:** admin-only film, quality-category and quality lists/detail pages, including source context, associations and navigation between related records. Admin authorisation must protect these screens. Viewing comes before editing.
 3. **Manual editing:** add admin operations/forms for quality definitions (names immutable), category settings and film-quality additions/removals. Reuse the accepted-record operations later; no change-evaluation workflow is a prerequisite for an explicit manual edit.
 4. **Manual source refresh:** refresh TMDB/Wikipedia data from the canonical film screen and show outcomes/provenance. Source refresh alone changes no accepted film qualities.
-5. **Evaluate potential changes:** wire JEV quality checks into the manual-refresh flow, show suggested differences and allow explicit application using the manual-editing operations. Retain immutable FilmQualityEval evidence; proposed differences need no separate suggestion queue/history model.
+5. **Evaluate potential changes:** wire JEV quality checks into the manual-refresh flow, show suggested differences and allow explicit application using the manual-editing operations. Retain immutable FilmQualityAssessment evidence; proposed differences need no separate suggestion queue/history model.
 
 Bulk seed and ordinary missing-film imports share canonical enrichment and initial-assignment behaviour. Scheduled sync is later work, not a prerequisite. Private expression interpretation and scoring continue within Ratings. Collective analysis of private observations is an agreed product objective with implementation and privacy decisions open.
 
@@ -180,13 +186,14 @@ Routine progress needs no task or PR citation. Only cite a PR when a specific pi
 
 | Owner | Responsibilities | Boundary |
 | --- | --- | --- |
-| Registry | Film identity, TMDB search/import, metadata/media references, source context, editable quality categories/vocabulary and accepted film associations | Shared film knowledge independent of viewers |
+| Registry | Film identity, TMDB search/import, metadata/media references, source context, editable quality categories/vocabulary and accepted film associations | Owns attribution. Will read published briefs through the Film Analysis interface. |
+| Film Analysis (planned) | Evidence, analytical contributions, review, accepted knowledge revisions and brief publication | Uses Registry film identity. Owns the editorial lifecycle. [Domain proposal](film_analysis_proposal.md) |
 | Library | Canonical user–film relationship: Watchlist and Watched; library management and views | Does not own rating/recommendation presentation histories, ratings, expressions or inferred taste |
 | Ratings | Rating presentations and responses, ratings, original expressions, scoring, profiles and reassessment | Owns next-film selection and publishes `RatingSubmitted` for Library to consume. |
 | Recommendations | Candidate selection, ranking, explanations, recommendation presentations and responses | Owns recommendation eligibility and publishes `RecommendationAccepted`. |
 | Community (retained, disabled) | Public profiles, usernames and avatars, posts, discussions, endorsements, moderation, member blocking and suspension of Community access | Applies participation and visibility rules. Identity owns the account, sessions, conduct receipt, closure and restore replay. |
 | Identity (supporting) | Guest and registered accounts, credentials, sessions, registration, expiry, conduct receipts, closure and restore replay | Supplies authoritative account and session state. |
-| Foundation (supporting) | Rails and database boot, durable events, delivery receipts and recovery | Implements transport and delivery for contracts owned by the product domains. |
+| Foundation (supporting) | Rails and database boot, durable events, delivery receipts and recovery. Shared AI execution and workflow mechanics are planned. | Implements shared mechanics for contracts owned by product domains. [AI standardisation plan](ai_architecture_standardisation.md) |
 
 A domain is not a table or screen. Rating/recommendation records describe their purpose-specific activity; Library records canonical state. They need not share persistence. Capability boundaries keep tasks small inside Ratings without inventing a separate Taste domain. Do not generate empty engines, namespaces or speculative interfaces.
 

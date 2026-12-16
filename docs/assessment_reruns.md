@@ -1,18 +1,20 @@
 # Model assessment reruns
 
+This guide describes implemented rerun behavior. Legacy physical names and provenance fields still refer to the same stored domain proposals. The [AI standardisation plan](ai_architecture_standardisation.md#agreed-terminology) reserves evaluation for performance measurement and specifies the compatibility migration.
+
 ## The two Ratings assessments
 
 | AI service | What it reads | What it produces |
 | --- | --- | --- |
 | **Taste profile synthesis** | The viewer’s rating journals across films | A new Glutton Profile revision, including the full narrative and Home preview. OpenAI synthesizes recurring preferences. |
-| **Rating quality scoring** | One saved rating, its film’s accepted qualities, its journal when present, and the latest published Glutton Profile when available | One evaluation and one set of quality scores for that rating. |
+| **Rating quality scoring** | One saved rating, its film’s accepted qualities, its journal when present, and the latest published Glutton Profile when available | One assessment and one set of quality scores for that rating. |
 
 A rating quality assessment has two evidence checks, each with its own Jev question policy:
 
 1. The **journal evidence check** asks what the viewer wrote about this film’s qualities.
 2. The **profile evidence check** uses the published Glutton Profile to judge the qualities the journal leaves unresolved.
 
-A **background job** runs the work in GoodJob. A job can run several assessments, such as a scheduled job that refreshes profiles for multiple viewers. A **model request** is a call to OpenAI or Jev. An evidence check can reuse saved answers and skip a model request. A **question** is an individual judgment within a Jev request. An **evaluation** is the saved record of an assessment and its evidence.
+A **background job** runs the work in GoodJob. A job can run several assessments, such as a scheduled job that refreshes profiles for multiple viewers. An **AI execution** is one logical model invocation. An evidence check can reuse saved answers and skip an invocation. A **question** is an individual typed judgment within a Jev request. Domain assessment and synthesis models retain proposals and evidence under their own lifecycles.
 
 The overall rating supplies the baseline for qualities neither check resolves. It needs no model request. Publishing a Glutton Profile revision can trigger rating quality reassessments, which use the published profile as an input. [Rating quality assessment](ratings_scoring_design.md#rating-quality-assessment) · [TypeSafe System One API](https://docs.typesafe.ai/api/system-one.md)
 
@@ -51,7 +53,7 @@ sequenceDiagram
     participant Worker as Ratings worker
 
     Release->>Release: Verify deployed commit and migration state
-    Release->>DB: Compare saved evaluations with the deployed policies
+    Release->>DB: Compare saved assessments with the deployed policies
     Release->>DB: Record a pending refresh for each eligible outdated profile
     Release->>DB: Insert one AssessRatingQualitiesJob per eligible rating with stale evidence
     Release->>DB: Record checked_at and both work counts for the release
@@ -59,7 +61,7 @@ sequenceDiagram
     DB->>Worker: Deliver committed jobs
     Worker->>Worker: Recheck eligibility and score the rating if needed
     alt Assessment succeeds
-        Worker->>DB: Save evaluation and apply scores
+        Worker->>DB: Save assessment and apply scores
     else Rating no longer needs assessment
         Worker->>DB: Finish job without changing scores
     else Provider fails
@@ -67,15 +69,15 @@ sequenceDiagram
     end
 ```
 
-Ratings checks active viewers’ saved results. It compares the effective policy contents, so changing the version label alone leaves an evaluation current.
+Ratings checks active viewers’ saved results. It compares the effective policy contents, so changing the version label alone leaves an assessment current.
 
 ### Glutton Profile assessment
 
-A changed synthesis prompt or response schema requests a refresh of a saved profile whose last evaluation synthesized notes from at least two films. This also covers profiles whose evaluation found no recurring preference. The scheduled worker rebuilds from current journals without carrying forward prior conclusions. It publishes an empty revision without a model request if the current evidence is now below the two-film minimum. Publication triggers rating quality reassessment through the usual path.
+A changed synthesis prompt or response schema requests a refresh of a saved profile whose last synthesis combined notes from at least two films. This also covers profiles whose synthesis found no recurring preference. The scheduled worker rebuilds from current journals without carrying forward prior conclusions. It publishes an empty revision without a model request if the current evidence is now below the two-film minimum. Publication triggers rating quality reassessment through the usual path.
 
 ### Rating quality assessment
 
-The release check considers current ratings with an applied score set. A journal policy change applies to ratings with notes. A profile evidence policy change applies to ratings whose evaluation used the profile evidence questions. Missing or failed initial assessments can be recovered through their individual rating job.
+The release check considers current ratings with an applied score set. A journal policy change applies to ratings with notes. A profile evidence policy change applies to ratings whose assessment used the profile evidence questions. Missing or failed initial assessments can be recovered through their individual rating job.
 
 | Policy change | What the rating quality reassessment does |
 | --- | --- |
@@ -83,11 +85,11 @@ The release check considers current ratings with an applied score set. A journal
 | **Profile evidence policy only** | Select ratings that used the old profile evidence questions. Reuse journal judgments when their policy and inputs match, then run the new profile evidence questions for the unresolved qualities. |
 | **Both evidence policies** | Run the journal evidence check with the new questions, then run the profile evidence check with the new questions for whatever remains unresolved. |
 
-Each check uses one effective policy. Its answers can come from different requests when the inputs still match. The new rating quality evaluation records its own requests and links any reused answers to their original evaluations.
+Each check uses one effective policy. Its answers can come from different requests when the inputs still match. The new rating quality assessment records its own requests and links any reused answers to their original assessments.
 
 A future optimization could compare individual questions across policy versions. For each quality, it would rerun changed questions only where a different answer could affect the result, while retaining the provenance of any reused answers. Today's invalidation works at the policy level.
 
-Check `post_deploy_runs.checked_at` to confirm the release check completed. The receipt stores `rating_assessment_jobs_queued` and `glutton_profile_refreshes_requested`, including zeroes. GoodJob tracks individual rating jobs, and the scheduled profile worker consumes pending profile requests. Applied scores link back to their `RatingQualityEval`. [Ratings enqueuer](../app/services/ratings/quality_scoring/enqueue_rating_quality_reassessments.rb) · [Profile refresher](../app/services/ratings/taste_profiling/request_policy_refreshes.rb)
+Check `post_deploy_runs.checked_at` to confirm the release check completed. The receipt stores `rating_assessment_jobs_queued` and `glutton_profile_refreshes_requested`, including zeroes. GoodJob tracks individual rating jobs, and the scheduled profile worker consumes pending profile requests. Applied scores link back to their `RatingQualityAssessment`. [Ratings enqueuer](../app/services/ratings/quality_scoring/enqueue_rating_quality_reassessments.rb) · [Profile refresher](../app/services/ratings/taste_profiling/request_policy_refreshes.rb)
 
 ## Initial film quality assignment
 
@@ -100,8 +102,8 @@ flowchart TD
     Manual["Seed load or operator request"] --> Check
     Check -->|No| Ineligible["Assignment is ineligible"]
     Check -->|Yes| Assess["Ask Jev which qualities the sources support"]
-    Assess -->|Supported qualities| Apply["Record evaluation and apply initial qualities"]
-    Assess -->|Zero supported qualities or assessment failure| Review["Keep evaluation for review<br/>An operator can try again"]
+    Assess -->|Supported qualities| Apply["Record assessment and apply initial qualities"]
+    Assess -->|Zero supported qualities or assessment failure| Review["Keep assessment for review<br/>An operator can try again"]
 ```
 
 Seed loads and operators can call initial assignment directly. See the [initial assignment guide](development.md#assign-initial-film-qualities) for application failures, warnings and retained evidence.
@@ -115,7 +117,7 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 | A failed rating quality assessment | `Ratings::AssessRatingQualitiesJob.enqueue!(rating_id)` | Check the failure and request budget before enqueueing. The worker skips deleted and superseded rating IDs, and skips work when applied scores already cover the current profile revision and applicable evidence policies. A failed provider call leaves the last applied scores intact. |
 | Pending Glutton Profile assessments, or one active viewer | `Ratings::TasteProfiling::ProcessProfileRefreshes.call` for pending requests, or `Ratings::TasteProfiling::ProcessProfileRefreshes.call(user_id: user_id)` for one viewer | Inspect the returned `revisions` and `failures`. When the journals and synthesis policy still match, refresh returns the existing revision. A failed refresh keeps the previous revision and any pending request for a later scheduled pass. |
 | Failed rating quality reassessments after profile publication | `Ratings::ReassessRatingQualitiesJob.enqueue!(user_id: user_id, profile_revision_id: revision_id)` | Use the current pending revision. Ratings skips individual ratings already assessed for that revision. |
-| An initial film assessment that failed or found zero supported qualities | `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` for one film, or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: film_ids)` for a selected batch | Use films with usable source context and no accepted qualities. Registry keeps failed evaluations and warnings for review. See [initial assignment](development.md#assign-initial-film-qualities). |
+| An initial film assessment that failed or found zero supported qualities | `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` for one film, or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: film_ids)` for a selected batch | Use films with usable source context and no accepted qualities. Registry keeps failed assessments and warnings for review. See [initial assignment](development.md#assign-initial-film-qualities). |
 | A failed post-deploy enqueue | Rerun the production workflow or use the [release task](development.md#post-deploy-data-jobs) after verifying the live commit | A failed enqueue transaction can be retried for the same commit. After successful delivery, recover any failed individual assessment in GoodJob. |
 
 ## Reruns Glutton does not support
@@ -125,6 +127,6 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 
 ## Evidence and prompt checks
 
-Use `RatingQualityEval`, `TasteProfileRevisionEval` and `FilmQualityEval` to see what was assessed. Saved evaluations retain their original evidence and prompt provenance. GoodJob shows job delivery and failures. Langfuse provides diagnostic traces when configured. [AI model services design](ai_model_services_design.md)
+Use `RatingQualityAssessment`, `TasteProfileSynthesis` and `FilmQualityAssessment` to see what was assessed. Saved assessments and syntheses retain their original evidence and prompt provenance. GoodJob shows job delivery and failures. Langfuse provides diagnostic traces when configured. [AI model services design](ai_model_services_design.md)
 
 The [synthetic rating-quality benchmark](development.md#rating-quality-prompt-benchmark) exercises candidate questions using synthetic notes. It checks expected scores and evidence sources without updating saved rating scores. `bin/rails ai:check` checks OpenAI connectivity and trace export with a diagnostic request. Recommendation ranking uses saved quality scores and runs without a model call. [AI configuration](ai_configuration.md) · [Recommendation scoring](ratings_scoring_design.md#recommendation-scoring)

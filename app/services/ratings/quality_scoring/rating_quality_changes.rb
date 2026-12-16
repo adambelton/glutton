@@ -10,9 +10,9 @@ module Ratings
       def self.for_ratings(user_id:, rating_ids:)
         return {} if rating_ids.empty?
 
-        snapshots = evaluation_snapshots(user_id:, rating_ids:)
-        evaluation_ids = snapshots.flat_map { |_, initial, previous| [ initial, previous ] }.compact.uniq
-        scores = RatingQuality.where(rating_quality_eval_id: evaluation_ids).includes(:quality).group_by(&:rating_quality_eval_id)
+        snapshots = assessment_snapshots(user_id:, rating_ids:)
+        assessment_ids = snapshots.flat_map { |_, initial, previous| [ initial, previous ] }.compact.uniq
+        scores = RatingQuality.where(rating_quality_eval_id: assessment_ids).includes(:quality).group_by(&:rating_quality_eval_id)
 
         snapshots.to_h do |rating_id, initial, previous|
           changes = initial.present? ? between(scores.fetch(previous, []), scores.fetch(initial, [])) : []
@@ -35,16 +35,16 @@ module Ratings
         end
       end
 
-      def self.evaluation_snapshots(user_id:, rating_ids:)
+      def self.assessment_snapshots(user_id:, rating_ids:)
         Rating.joins(:rating_film).where(id: rating_ids, rating_films: { user_id: })
           .joins(<<~SQL)
             LEFT JOIN LATERAL (
-              SELECT MIN(rating_quality_eval_id) AS evaluation_id
+              SELECT MIN(rating_quality_eval_id) AS assessment_id
               FROM rating_qualities
               WHERE rating_id = ratings.id
             ) AS initial ON TRUE
             LEFT JOIN LATERAL (
-              SELECT earlier_scores.rating_quality_eval_id AS evaluation_id
+              SELECT earlier_scores.rating_quality_eval_id AS assessment_id
               FROM ratings AS earlier
               JOIN rating_qualities AS earlier_scores ON earlier_scores.rating_id = earlier.id
               JOIN rating_quality_evals AS assessment ON assessment.id = earlier_scores.rating_quality_eval_id
@@ -53,11 +53,11 @@ module Ratings
                 AND assessment.created_at <= ratings.created_at
               ORDER BY earlier.id DESC, earlier_scores.rating_quality_eval_id DESC
               LIMIT 1
-            ) AS previous ON initial.evaluation_id IS NOT NULL
+            ) AS previous ON initial.assessment_id IS NOT NULL
           SQL
-          .pluck("ratings.id", "initial.evaluation_id", "previous.evaluation_id")
+          .pluck("ratings.id", "initial.assessment_id", "previous.assessment_id")
       end
-      private_class_method :evaluation_snapshots
+      private_class_method :assessment_snapshots
     end
   end
 end

@@ -1,12 +1,14 @@
 module Ratings
-  class TasteProfileRevisionEval < ApplicationRecord
+  class TasteProfileSynthesis < ApplicationRecord
+    self.table_name = "taste_profile_revision_evals"
+
     belongs_to :taste_profile
     attr_readonly :taste_profile_id, :input, :output
 
-    validate :evaluation_output
+    validate :synthesis_output
 
-    def self.record!(taste_profile:, assessment:)
-      create!(taste_profile:, input: assessment.input, output: assessment.result)
+    def self.record!(taste_profile:, generation:)
+      create!(taste_profile:, input: generation.input, output: generation.result)
     end
 
     def readonly?
@@ -23,7 +25,7 @@ module Ratings
 
     private
 
-    def evaluation_output
+    def synthesis_output
       errors.add(:output, :invalid) unless valid_output?
     end
 

@@ -1,6 +1,6 @@
 require "test_helper"
 
-class Ratings::RatingQualityEvalTest < ActiveSupport::TestCase
+class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
   setup do
     film = Registry::Film.create!(title: "Assessed film")
     category = quality_categories(:tone)
@@ -13,16 +13,16 @@ class Ratings::RatingQualityEvalTest < ActiveSupport::TestCase
 
   test "recording preserves evidence and Rating applies a complete score set" do
     snapshot = assessment_output
-    evaluation = record(snapshot)
+    assessment = record(snapshot)
 
-    assert_equal snapshot.deep_stringify_keys, evaluation.reload.output.slice(*snapshot.keys.map(&:to_s))
-    assert_empty scores(evaluation)
-    assert @rating.apply_quality_evaluation!(evaluation:)
-    assert_equal({ @quality.id => 5, @other_quality.id => 2 }, scores(evaluation))
+    assert_equal snapshot.deep_stringify_keys, assessment.reload.output.slice(*snapshot.keys.map(&:to_s))
+    assert_empty scores(assessment)
+    assert @rating.apply_quality_assessment!(assessment:)
+    assert_equal({ @quality.id => 5, @other_quality.id => 2 }, scores(assessment))
     assert_equal [ [ "rating_journal", "explicitly_expressed", 5 ], [ "rating", "unexpressed", 2 ] ],
-      evaluation.rating_qualities.order(:quality_id).pluck(:score_source, :classification, :score)
+      assessment.rating_qualities.order(:quality_id).pluck(:score_source, :classification, :score)
     assert_equal "The dread builds slowly.", @rating.notes
-    assert_raises(ActiveRecord::ReadOnlyRecord) { evaluation.save! }
+    assert_raises(ActiveRecord::ReadOnlyRecord) { assessment.save! }
   end
 
   test "rejects supporting expressions from another rating and references to uncaptured qualities or results" do
@@ -36,7 +36,7 @@ class Ratings::RatingQualityEvalTest < ActiveSupport::TestCase
       assessment_output(result_id: "missing")
     ]
 
-    assert_no_difference "Ratings::RatingQualityEval.count" do
+    assert_no_difference "Ratings::RatingQualityAssessment.count" do
       invalid_evidence.each do |snapshot|
         assert_raises(ActiveRecord::RecordInvalid) do
           record(snapshot)
@@ -46,31 +46,31 @@ class Ratings::RatingQualityEvalTest < ActiveSupport::TestCase
   end
 
   test "Rating skips the same profile and rejects a superseded rating" do
-    evaluation = record(assessment_output)
-    assert @rating.apply_quality_evaluation!(evaluation:)
+    assessment = record(assessment_output)
+    assert @rating.apply_quality_assessment!(assessment:)
     assert_no_difference "Ratings::RatingQuality.count" do
-      assert_nil @rating.apply_quality_evaluation!(evaluation:)
+      assert_nil @rating.apply_quality_assessment!(assessment:)
     end
 
     revision = @rating_film.revise_rating!(previous_rating_id: @rating.id, value: Ratings::Rating::Values::PRETTY_GOOD)
-    error = assert_raises(Ratings::Errors::QualityAssessmentFailed) { @rating.apply_quality_evaluation!(evaluation:) }
+    error = assert_raises(Ratings::Errors::QualityAssessmentFailed) { @rating.apply_quality_assessment!(assessment:) }
     assert_equal :stale_rating, error.reason
-    assert_empty revision.rating_quality_evals
+    assert_empty revision.rating_quality_assessments
   end
 
   test "malformed question and result pairs fail at recording and direct creation" do
     snapshot = assessment_output.merge(calls: [ [ { id: "q1", question: "Does the expression address dread?" } ] ])
 
-    assert_no_difference "Ratings::RatingQualityEval.count" do
+    assert_no_difference "Ratings::RatingQualityAssessment.count" do
       assert_raises(ActiveRecord::RecordInvalid) { record(snapshot) }
-      assert_raises(ActiveRecord::RecordInvalid) { Ratings::RatingQualityEval.create!(rating: @rating, output: snapshot) }
+      assert_raises(ActiveRecord::RecordInvalid) { Ratings::RatingQualityAssessment.create!(rating: @rating, output: snapshot) }
     end
   end
 
   test "database rejects output without the required snapshot fields" do
     assert_raises(ActiveRecord::StatementInvalid) do
-      Ratings::RatingQualityEval.transaction(requires_new: true) do
-        Ratings::RatingQualityEval.insert_all!([ { rating_id: @rating.id, output: {} } ])
+      Ratings::RatingQualityAssessment.transaction(requires_new: true) do
+        Ratings::RatingQualityAssessment.insert_all!([ { rating_id: @rating.id, output: {} } ])
       end
     end
   end
@@ -78,31 +78,31 @@ class Ratings::RatingQualityEvalTest < ActiveSupport::TestCase
   test "conflicting decisions cannot create scores" do
     snapshot = assessment_output
     snapshot[:decisions] << snapshot[:decisions].first.dup
-    evaluation = record(snapshot)
+    assessment = record(snapshot)
 
     assert_no_difference "Ratings::RatingQuality.count" do
-      assert_raises(Ratings::Errors::QualityApplicationUnavailable) { @rating.apply_quality_evaluation!(evaluation:) }
+      assert_raises(Ratings::Errors::QualityApplicationUnavailable) { @rating.apply_quality_assessment!(assessment:) }
     end
   end
 
   test "Rating scores the captured qualities after Registry accepts another quality" do
-    evaluation = record(assessment_output)
+    assessment = record(assessment_output)
     quality = quality_categories(:tone).qualities.create!(name: "Unease")
     Registry::FilmQuality.create!(film: @rating_film.film, quality:)
 
-    assert @rating.apply_quality_evaluation!(evaluation:)
-    assert_equal({ @quality.id => 5, @other_quality.id => 2 }, scores(evaluation))
+    assert @rating.apply_quality_assessment!(assessment:)
+    assert_equal({ @quality.id => 5, @other_quality.id => 2 }, scores(assessment))
   end
 
   private
 
-  def scores(evaluation)
-    evaluation.rating_qualities.pluck(:quality_id, :score).to_h
+  def scores(assessment)
+    assessment.rating_qualities.pluck(:quality_id, :score).to_h
   end
 
   def record(snapshot)
     assessment = Struct.new(:result, :input).new(snapshot, [])
-    Ratings::RatingQualityEval.record!(rating: @rating, assessment:)
+    Ratings::RatingQualityAssessment.record!(rating: @rating, assessment:)
   end
 
   def assessment_output(rating_id: @rating.id, quality_id: @quality.id, result_id: nil)

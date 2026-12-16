@@ -1,13 +1,13 @@
 en:
   activerecord:
     models:
-      registry/film_quality_eval: Film quality evaluation
+      registry/film_quality_assessment: Film quality assessment
     attributes:
-      registry/film_quality_eval:
-        output: Evaluation output
+      registry/film_quality_assessment:
+        output: Assessment output
         application: Application outcome
       registry/film_quality:
-        film_quality_eval: Film quality evaluation
+        film_quality_assessment: Film quality assessment
   registry:
     assignment:
       errors:

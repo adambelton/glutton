@@ -27,7 +27,7 @@ module Registry
         result = nil
         ActivityMonitoring.trace_ai_workflow(TRACE_NAME, scope: ActivityMonitoring::Scopes::REGISTRY, provider: @tracer_provider, tags: TRACE_TAGS,
           input: { source:, definitions:, categories: }) do |root|
-          assessment = EvaluateInitialFilmQualities.new(source:, definitions:, categories:,
+          assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:,
             trace_id: root.trace_id)
           assessment_error = nil
           begin
@@ -35,10 +35,10 @@ module Registry
           rescue StandardError => error
             assessment_error = error
           end
-          film_quality_eval = Film.transaction do
-            FilmQualityEval.record!(film: Film.lock.find(@film_id), assessment:)
+          film_quality_assessment = Film.transaction do
+            FilmQualityAssessment.record!(film: Film.lock.find(@film_id), assessment:)
           end
-          root.set_attribute("film_quality_eval_id", film_quality_eval.id)
+          root.set_attribute("film_quality_eval_id", film_quality_assessment.id)
           raise assessment_error if assessment_error
 
           assigned_film = Film.transaction do
@@ -48,12 +48,12 @@ module Registry
             unless capture_vocabulary == [ definitions, categories ]
               raise Errors::AssignmentFailed.new(reason: :stale_inputs)
             end
-            film.apply_initial_qualities!(evaluation: film_quality_eval)
+            film.apply_initial_qualities!(assessment: film_quality_assessment)
             film
           end
-          evaluation_output = film_quality_eval.output
-          root.set_output(evaluation_output.except("source", "definitions", "categories", "calls").merge("film_id" => assigned_film.id, "film_quality_eval_id" => film_quality_eval.id))
-          result = { film: assigned_film, film_qualities: assigned_film.film_qualities.to_a, film_quality_eval: }
+          assessment_output = film_quality_assessment.output
+          root.set_output(assessment_output.except("source", "definitions", "categories", "calls").merge("film_id" => assigned_film.id, "film_quality_eval_id" => film_quality_assessment.id))
+          result = { film: assigned_film, film_qualities: assigned_film.film_qualities.to_a, film_quality_assessment: }
         end
         result
       rescue ActiveRecord::RecordNotFound

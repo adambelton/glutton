@@ -249,9 +249,9 @@ class FilmPageTest < ActionDispatch::IntegrationTest
   def add_score_set(rating, values)
     qualities = values.keys.to_h { |quality| [ quality.id.to_s, { name: quality.name, match_rule: nil, not_sufficient: nil } ] }
     decisions = values.keys.map { |quality| { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } }
-    evaluation = Ratings::RatingQualityEval.create!(rating:, input: [], output: { notes: {}, calls: [], qualities:, decisions: })
+    assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: { notes: {}, calls: [], qualities:, decisions: })
     values.each do |quality, score|
-      Ratings::RatingQuality.create!(rating:, rating_quality_eval: evaluation, quality:, score:, score_source: "rating", classification: "unexpressed")
+      Ratings::RatingQuality.create!(rating:, rating_quality_assessment: assessment, quality:, score:, score_source: "rating", classification: "unexpressed")
     end
   end
 end

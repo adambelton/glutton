@@ -51,7 +51,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
     end
   end
 
-  test "overlapping delivery waits and then reuses the completed evaluation" do
+  test "overlapping delivery waits and then reuses the completed assessment" do
     rating = submit(expressions: [ "Dread builds slowly." ])
     duplicate = Job.enqueue!(rating.id)
     queued = Ratings::QualityScoring::FlowQualityActivity.call(user_id: @user.id, since: 15.minutes.ago, rating_ids: [ rating.id ])
@@ -74,8 +74,8 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
       assert_empty jobs.unfinished
     end
     assert_equal 1, requests
-    evaluation = rating.rating_quality_evals.sole
-    assert_equal [ [ @quality.id, 5 ] ], evaluation.rating_qualities.pluck(:quality_id, :score)
+    assessment = rating.rating_quality_assessments.sole
+    assert_equal [ [ @quality.id, 5 ] ], assessment.rating_qualities.pluck(:quality_id, :score)
     feedback = Ratings::QualityScoring::FlowQualityActivity.call(user_id: @user.id, since: 15.minutes.ago, rating_ids: [ rating.id ])
     assert_equal :complete, feedback.fetch(:quality_state)
     assert_equal [ { quality_id: @quality.id, name: @quality.name, delta: 5, source: "rating_journal" } ], feedback.fetch(:quality_change_groups).sole.fetch(:changes)
@@ -90,10 +90,10 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
 
     assert_empty jobs.unfinished
     assert jobs.all?(&:succeeded?)
-    assert_empty first.rating_quality_evals
-    evaluation = replacement.rating_quality_evals.sole
-    assert_empty evaluation.output.fetch("calls")
-    assert_equal [ [ @quality.id, 2 ] ], evaluation.rating_qualities.pluck(:quality_id, :score)
+    assert_empty first.rating_quality_assessments
+    assessment = replacement.rating_quality_assessments.sole
+    assert_empty assessment.output.fetch("calls")
+    assert_equal [ [ @quality.id, 2 ] ], assessment.rating_qualities.pluck(:quality_id, :score)
   end
 
   test "a provider timeout leaves a failed job and no partial scores or pending retry" do
@@ -104,7 +104,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
 
     assert_empty jobs.unfinished
     assert_includes jobs.sole.error, "(timeout)"
-    assert_empty rating.rating_quality_evals
+    assert_empty rating.rating_quality_assessments
     assert_empty rating.rating_qualities
   end
 
@@ -126,7 +126,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
         Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
       end
     end
-    previous = rating.rating_quality_evals.sole
+    previous = rating.rating_quality_assessments.sole
     assert_equal [ -1 ], previous.rating_qualities.pluck(:score)
 
     @rating_film = Ratings::RatingFilm.create!(user: @user, film: handled_film)
@@ -171,7 +171,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
     2.times { assert_nil perform_next.unhandled_error }
 
     assert_empty jobs.unfinished
-    ratings.each { |rating| assert_equal 2, rating.rating_quality_evals.count }
+    ratings.each { |rating| assert_equal 2, rating.rating_quality_assessments.count }
   end
 
   private

@@ -34,7 +34,7 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
     Registry::FilmQuality.skip_callback(:create, :before, @callback, raise: false) if @callback
     # Remove only these disposable concurrency fixtures; no domain mutation is simulated here.
     Registry::FilmQuality.where(film_id: @film.id).delete_all
-    Registry::FilmQualityEval.where(film_id: @film.id).delete_all
+    Registry::FilmQualityAssessment.where(film_id: @film.id).delete_all
     Registry::Film.where(id: @film.id).delete_all
     Registry::Quality.where(id: [ @quality.id, @added_quality&.id ]).delete_all
   end
@@ -63,10 +63,10 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
     assert_equal assigned, successful.fetch(:film)
     failure = results.filter_map { |outcome| outcome[:error] }.sole
     assert_equal :already_assigned, failure.reason
-    assert_equal 2, assigned.film_quality_evals.count
-    assert_equal [ successful.fetch(:film_quality_eval).id ], assigned.film_qualities.pluck(:film_quality_eval_id).uniq
+    assert_equal 2, assigned.film_quality_assessments.count
+    assert_equal [ successful.fetch(:film_quality_assessment).id ], assigned.film_qualities.pluck(:film_quality_eval_id).uniq
     assert_equal [ @quality.id ], assigned.quality_ids
-    assert_equal [ @quality.id ], successful.fetch(:film_quality_eval).output.fetch("selected_quality_ids")
+    assert_equal [ @quality.id ], successful.fetch(:film_quality_assessment).output.fetch("selected_quality_ids")
   end
 
   test "vocabulary membership cannot change while a completed assessment is being applied" do
@@ -96,6 +96,6 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
     returned = Timeout.timeout(5) { worker.value }.fetch(:result)
     assert_equal @film.id, returned.fetch(:film).id
     @added_quality = assessment_quality(name: "Later vocabulary insert")
-    assert_not_includes returned.fetch(:film_quality_eval).output.fetch("definitions").map { |definition| definition.fetch("id") }, @added_quality.id
+    assert_not_includes returned.fetch(:film_quality_assessment).output.fetch("definitions").map { |definition| definition.fetch("id") }, @added_quality.id
   end
 end

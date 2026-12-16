@@ -49,9 +49,9 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
     assert_equal [ newest.profile, newest.profile ], requests
     assert_empty Request.all
     [ @target, @other_target ].each do |rating|
-      evaluation = rating.rating_quality_evals.sole
-      assert_equal newest.id, evaluation.profile_revision_id
-      assert_equal [ 3 ], evaluation.rating_qualities.pluck(:score)
+      assessment = rating.rating_quality_assessments.sole
+      assert_equal newest.id, assessment.profile_revision_id
+      assert_equal [ 3 ], assessment.rating_qualities.pluck(:score)
     end
   end
 
@@ -70,11 +70,11 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
 
     assert_nil perform_revision(first).unhandled_error
     assert_equal newest.id, Request.sole.taste_profile_revision_id
-    assert_equal 1, [ @target, @other_target ].sum { |rating| rating.rating_quality_evals.count }
+    assert_equal 1, [ @target, @other_target ].sum { |rating| rating.rating_quality_assessments.count }
     assert_nil perform_revision(newest).unhandled_error
     assert_empty Request.all
     [ @target, @other_target ].each do |rating|
-      assert_equal newest.id, rating.rating_quality_evals.order(:id).last.profile_revision_id
+      assert_equal newest.id, rating.rating_quality_assessments.order(:id).last.profile_revision_id
     end
   end
 
@@ -108,7 +108,7 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
 
     assert_instance_of Ratings::Errors::QualityAssessmentFailed, perform_revision(revision).unhandled_error
     assert_equal revision.id, Request.sole.taste_profile_revision_id
-    assert_equal 1, [ @target, @other_target ].sum { |rating| rating.rating_quality_evals.count }
+    assert_equal 1, [ @target, @other_target ].sum { |rating| rating.rating_quality_assessments.count }
 
     Job.enqueue!(user_id: @user.id, profile_revision_id: revision.id)
     assert_nil perform_revision(revision).unhandled_error

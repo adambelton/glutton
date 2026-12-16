@@ -34,10 +34,10 @@ module Ratings
       def generate_and_apply(current_profile_revision:, evidence:, previous_profile_basis:)
         ActivityMonitoring.trace_ai_workflow(TRACE_NAME, scope: ActivityMonitoring::Scopes::RATINGS, provider: @tracer_provider, tags: TRACE_TAGS,
           input: { notes_count: evidence.size }) do |span, tracer|
-          assessment = GenerateTasteProfile.new(evidence:, previous_profile_basis:,
+          generation = GenerateTasteProfile.new(evidence:, previous_profile_basis:,
             trace_id: span.trace_id, tracer:, trace_tags: TRACE_TAGS)
-          assessment.call(client: @client)
-          revision = ActivityMonitoring.within_operation_context { record_and_apply(current_profile_revision:, assessment:) }
+          generation.call(client: @client)
+          revision = ActivityMonitoring.within_operation_context { record_and_apply(current_profile_revision:, generation:) }
           span.set_attribute("taste_profile_id", revision.taste_profile_id)
           span.set_attribute("taste_profile_revision_id", revision.id)
           span.set_attribute("taste_profile_revision_eval_id", revision.taste_profile_revision_eval_id)
@@ -76,17 +76,17 @@ module Ratings
         end
       end
 
-      def record_and_apply(current_profile_revision:, assessment:)
+      def record_and_apply(current_profile_revision:, generation:)
         with_owner_lock do |user|
           taste_profile = TasteProfile.find_by(user:)
           unless taste_profile&.current_revision&.id == current_profile_revision&.id &&
-              synthesis_evidence(capture_evidence) == synthesis_evidence(assessment.result.fetch("evidence"))
+              synthesis_evidence(capture_evidence) == synthesis_evidence(generation.result.fetch("evidence"))
             raise Errors::TasteProfileRefreshFailed.new(reason: :stale_inputs)
           end
 
           taste_profile ||= TasteProfile.create!(user:)
-          evaluation = TasteProfileRevisionEval.record!(taste_profile:, assessment:)
-          revision = taste_profile.publish_revision!(evaluation:)
+          synthesis = TasteProfileSynthesis.record!(taste_profile:, generation:)
+          revision = taste_profile.publish_revision!(synthesis:)
           RatingQualityReassessmentRequest.mark_pending!(user:, revision:)
           ReassessRatingQualitiesJob.enqueue!(user_id: user.id, profile_revision_id: revision.id)
           revision

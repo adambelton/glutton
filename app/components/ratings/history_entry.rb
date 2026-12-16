@@ -75,7 +75,7 @@ module Ratings
 
     def profile_changes_path
       if @profile_update.present?
-        glutton_profile_path(assessment: @profile_update.fetch(:evaluation_id), since: @flow_started_at, anchor: "profile-quality-scores")
+        glutton_profile_path(assessment: @profile_update.fetch(:assessment_id), since: @flow_started_at, anchor: "profile-quality-scores")
       else
         glutton_profile_path(rating_id: @entry.rating_id, anchor: "profile-quality-scores")
       end

@@ -16,7 +16,7 @@ class Registry::RefreshTmdbFilmTest < ActiveSupport::TestCase
     association = Registry::FilmQuality.create!(film: @film, quality:)
     payload = { "id" => 348, "title" => "Alien", "release_date" => "1979-05-25", "vote_count" => 1000,
       "popularity" => 12.5, "future" => { "values" => [ false, nil, "" ] } }
-    assert_no_difference [ "Registry::Film.count", "Registry::FilmQuality.count", "Registry::FilmQualityEval.count", "DomainEvents::DomainEvent.count" ] do
+    assert_no_difference [ "Registry::Film.count", "Registry::FilmQuality.count", "Registry::FilmQualityAssessment.count", "DomainEvents::DomainEvent.count" ] do
       refreshed = Registry::CatalogueMaintenance::RefreshTmdbFilm.call(film_id: @film.id, tmdb_client: tmdb_source(payload:))
       assert_equal @film.id, refreshed.id
     end

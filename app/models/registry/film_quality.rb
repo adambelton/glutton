@@ -2,15 +2,15 @@ module Registry
   class FilmQuality < ApplicationRecord
     belongs_to :film
     belongs_to :quality
-    belongs_to :film_quality_eval, optional: true
+    belongs_to :film_quality_assessment, foreign_key: :film_quality_eval_id, inverse_of: :film_qualities, optional: true
 
-    validate :evaluation_provenance
+    validate :assessment_provenance
 
     private
 
-    def evaluation_provenance
-      if film_quality_eval && !film_quality_eval.supports_association?(film_id:, quality_id:)
-        errors.add(:film_quality_eval, :invalid)
+    def assessment_provenance
+      if film_quality_assessment.present? && !film_quality_assessment.supports_association?(film_id:, quality_id:)
+        errors.add(:film_quality_assessment, :invalid)
       end
     end
   end

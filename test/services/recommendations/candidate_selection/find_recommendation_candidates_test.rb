@@ -22,13 +22,13 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     evidence = film("Evidence for #{quality.name}", quality)
     rating_film = Ratings::RatingFilm.create!(user:, film: evidence)
     rating = rating_film.submit_rating!(value:)
-    rating.apply_quality_evaluation!(evaluation: record_evaluation(rating:, quality:))
+    rating.apply_quality_assessment!(assessment: record_assessment(rating:, quality:))
     Recommendations::RecommendationFilm.new(user:, film: evidence).suppress!
     rating
   end
 
-  def record_evaluation(rating:, quality:)
-    Ratings::RatingQualityEval.create!(rating:, input: [], output: {
+  def record_assessment(rating:, quality:)
+    Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
       notes: {}, qualities: { quality.id.to_s => { name: quality.name, match_rule: nil, not_sufficient: nil } },
       calls: [], decisions: [ { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } ]
     })
@@ -89,16 +89,16 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     assert_equal 82, before_publication.match_percentage
 
     profile = Ratings::TasteProfile.create!(user: @user)
-    profile_evaluation = Ratings::TasteProfileRevisionEval.create!(taste_profile: profile, input: [], output: {
+    profile_assessment = Ratings::TasteProfileSynthesis.create!(taste_profile: profile, input: [], output: {
       evidence: [ { rating_id: rating.id, film_id: evidence.id, film_title: evidence.title, film_release_date: nil, text: rating.notes } ],
       profile: "Enjoys quiet scenes.",
       synthesis: { provider: "fixture", model: "fixture", usage: { input: 0, output: 0 } },
       trace_id: nil
     })
-    revision = profile.publish_revision!(evaluation: profile_evaluation)
+    revision = profile.publish_revision!(synthesis: profile_assessment)
     newest = Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil)
     assert_equal revision.id, newest.profile_revision_id
-    Ratings::RatingQualityEval.create!(rating:, input: [], output: first.output)
+    Ratings::RatingQualityAssessment.create!(rating:, input: [], output: first.output)
 
     result = next_candidate
     assert_equal expected, result.film
@@ -112,7 +112,7 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     assert next_candidate.unlocked?
     current = ratings.first
     revised = current.rating_film.revise_rating!(previous_rating_id: current.id, value: "garbage")
-    record_evaluation(rating: revised, quality: @positive)
+    record_assessment(rating: revised, quality: @positive)
     assess(quality: @positive, value: "brilliant", user: Identity::UserGuest.create!)
     result = next_candidate
     assert_equal 4, result.assessed_film_count
@@ -143,9 +143,9 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     end
   end
 
-  test "a recorded but unapplied newer evaluation cannot hide applied evidence" do
+  test "a recorded but unapplied newer assessment cannot hide applied evidence" do
     ratings = 5.times.map { assess(quality: @positive, value: "brilliant") }
-    record_evaluation(rating: ratings.first, quality: @positive)
+    record_assessment(rating: ratings.first, quality: @positive)
     best = film("Best match", @positive)
     response = Recommendations::RecordFilmResponse.call(user_id: @user.id, film_id: best.id, response: "rejected")
     neutral = film("Neutral match")
