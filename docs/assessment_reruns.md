@@ -2,10 +2,10 @@
 
 ## The two Ratings assessments
 
-| Assessment | What it reads | What it produces |
+| AI service | What it reads | What it produces |
 | --- | --- | --- |
-| **Glutton Profile assessment** | The viewer’s rating journals across films | A new Glutton Profile revision, including the full narrative and Home preview. OpenAI synthesizes recurring preferences. |
-| **Rating quality assessment** | One saved rating, its film’s accepted qualities, its journal when present, and the latest published Glutton Profile when available | One evaluation and one set of quality scores for that rating. |
+| **Taste profile synthesis** | The viewer’s rating journals across films | A new Glutton Profile revision, including the full narrative and Home preview. OpenAI synthesizes recurring preferences. |
+| **Rating quality scoring** | One saved rating, its film’s accepted qualities, its journal when present, and the latest published Glutton Profile when available | One evaluation and one set of quality scores for that rating. |
 
 A rating quality assessment has two evidence checks, each with its own Jev question policy:
 

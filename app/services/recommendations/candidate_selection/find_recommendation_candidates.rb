@@ -25,47 +25,47 @@ module Recommendations
       end
 
       def self.ranked(user:, limit:, include_queued: false, excluding_film_id: nil)
-        scores = ::Ratings::RatingQuality.current_rating_qualities_for_user(user_id: user.id).pluck(:rating_id, :quality_id, :score)
-        assessed_film_count = scores.map(&:first).uniq.size
+        match_calculation = CalculateRecommendationMatch.for_user(user_id: user.id)
+        assessed_film_count = match_calculation.assessed_film_count
         recommendations = RecommendationFilm.where(user:)
-        scores_by_quality = scores.each_with_object(Hash.new(0)) do |(_, quality_id, score), totals|
-          totals[quality_id] += score
-        end
 
-        selected_ids = include_queued ? recommendations.eligible.in_queue_order.limit(limit).pluck(:film_id) : []
-        remaining = limit - selected_ids.size
+        queued_ids = include_queued ? recommendations.eligible.in_queue_order.limit(limit).pluck(:film_id) : []
+        candidates = score_queued(queued_ids, match_calculation:)
+        remaining = limit - candidates.size
         if remaining.positive? && Eligibility.enough_assessed_films?(count: assessed_film_count)
           eligible_films = Registry::Film.excluding_ids(recommendations.select(:film_id))
           eligible_films = eligible_films.excluding_ids(excluding_film_id) if excluding_film_id.present?
-          selected_ids += rank_eligible(eligible_films, scores_by_quality:, limit: remaining)
+          candidates += rank_eligible(eligible_films, match_calculation:, limit: remaining)
         end
-        matches = build_matches(selected_ids, scores:, scores_by_quality:)
+        matches = build_matches(candidates)
         Ranking.new(assessed_film_count:, minimum_assessed_films: Eligibility::MINIMUM_ASSESSED_FILMS, matches:)
       end
 
-      def self.rank_eligible(eligible_films, scores_by_quality:, limit:)
+      def self.score_queued(film_ids, match_calculation:)
+        return [] if film_ids.empty?
+
+        qualities = Registry::CatalogueQueries::FilmQualityMembership.ids_by_film(film_ids:)
+        film_ids.map { |film_id| match_calculation.candidate(film_id:, quality_ids: qualities.fetch(film_id, [])) }
+      end
+
+      def self.rank_eligible(eligible_films, match_calculation:, limit:)
         film_ids = eligible_films.pluck(:id)
         return [] if film_ids.empty?
 
-        quality_ids_by_film = Registry::CatalogueQueries::FilmQualityMembership.ids_by_film(film_ids: eligible_films.select(:id),
-          quality_ids: scores_by_quality.keys)
-        RankFilms.call(film_ids:, quality_ids_by_film:, scores_by_quality:, limit:)
+        quality_ids_by_film = Registry::CatalogueQueries::FilmQualityMembership.ids_by_film(film_ids: eligible_films.select(:id))
+        RankFilms.call(film_ids:, quality_ids_by_film:, match_calculation:, limit:)
       end
 
-      def self.build_matches(selected_ids, scores:, scores_by_quality:)
-        films = Registry::CatalogueQueries::BrowseCatalogue.films_for_ids(film_ids: selected_ids).index_by(&:id)
-        qualities = Registry::CatalogueQueries::FilmQualityMembership.ids_by_film(film_ids: selected_ids)
-        selected_ids.filter_map do |film_id|
-          film = films[film_id]
-          next unless film.present?
-
-          quality_ids = qualities.fetch(film_id, [])
-          candidate = RankFilms.candidate(film_id:, quality_ids:, scores_by_quality:)
-          Match.new(candidate:, film:, match_percentage: CalculateRecommendationMatch.call(quality_ids:, rating_scores: scores, points: candidate.score))
+      def self.build_matches(candidates)
+        film_ids = candidates.map(&:film_id)
+        films = Registry::CatalogueQueries::BrowseCatalogue.films_for_ids(film_ids:).index_by(&:id)
+        candidates.filter_map do |candidate|
+          film = films[candidate.film_id]
+          Match.new(candidate:, film:, match_percentage: candidate.match_percentage) if film.present?
         end
       end
 
-      private_class_method :ranked, :rank_eligible, :build_matches
+      private_class_method :ranked, :score_queued, :rank_eligible, :build_matches
     end
   end
 end

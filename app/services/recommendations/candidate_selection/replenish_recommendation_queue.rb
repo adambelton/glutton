@@ -17,8 +17,9 @@ module Recommendations
           recommendation_film = queue.in_queue_order.includes(:film).first
           minimum = Eligibility::MINIMUM_ASSESSED_FILMS
           if recommendation_film.present?
-            scores = ::Ratings::RatingQuality.current_rating_qualities_for_user(user_id:).pluck(:rating_id, :quality_id, :score)
-            match_percentage = CalculateRecommendationMatch.call(quality_ids: recommendation_film.film.quality_ids, rating_scores: scores)
+            quality_ids = recommendation_film.film.quality_ids
+            calculation = CalculateRecommendationMatch.for_user(user_id:, quality_ids:)
+            match_percentage = calculation.candidate(film_id: recommendation_film.film_id, quality_ids:).match_percentage
             next Result.new(recommendation_film:, assessed_film_count: nil, minimum_assessed_films: minimum, match_percentage:)
           end
 

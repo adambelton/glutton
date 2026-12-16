@@ -5,10 +5,6 @@ module Recommendations
     end
 
     def view_template
-      unless @percentage.present?
-        return p(class: "recommendation-match recommendation-match-limited") { t("recommendations.match.limited") }
-      end
-
       p(class: "recommendation-match", tabindex: ("0" if @tooltip_id.present?), aria: ({ describedby: @tooltip_id } if @tooltip_id.present?)) do
         span(class: "recommendation-match-mark", aria: { hidden: "true" })
         span(class: "recommendation-match-value") { t("recommendations.match.percentage", percentage: @percentage) }

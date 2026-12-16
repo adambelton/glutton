@@ -5,9 +5,8 @@ en:
     progress: "Recommendations unlock after %{required} films are assessed. %{assessed} assessed so far."
     empty: No recommendations are available right now.
     match:
-      label: Your match score
+      label: How well this film fits your preferences
       percentage: "%{percentage}%"
-      limited: Limited evidence for a match
     accept: Accept
     reject: Reject
     responses:

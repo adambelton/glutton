@@ -1,6 +1,6 @@
 module Recommendations
   class FilmCard < Shared::Base
-    def initialize(film:, match_percentage: nil, readonly: false, sample_active: nil)
+    def initialize(film:, match_percentage:, readonly: false, sample_active: nil)
       @film, @match_percentage, @readonly = film, match_percentage, readonly
       @sample_active = sample_active
     end

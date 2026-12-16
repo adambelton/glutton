@@ -13,7 +13,7 @@ module Views
             back_to: @back_to, back_label: @back_label) do
             overview(film)
             journal
-            quality_scores if watched?
+            quality_scores if @film_page.show_qualities
           end
         else
           page(title: t("registry.film_page.unavailable"), heading_outside_card: true) do
