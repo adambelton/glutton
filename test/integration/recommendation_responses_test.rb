@@ -84,7 +84,7 @@ class RecommendationResponsesRequestTest < ActionDispatch::IntegrationTest
     assert_select ".recommendation-facts", count: 0
     assert_select ".recommendation-trailer h2", count: 0
     assert_select "iframe[src=?][title=?][referrerpolicy='strict-origin-when-cross-origin']", "https://www.youtube.com/embed/JarbtubycQg",
-      I18n.t("recommendations.trailer_for", title: film.title)
+      I18n.t("registry.film_presentation.trailer_for", title: film.title)
     assert_select "a[href=?]", "https://www.youtube.com/watch?v=JarbtubycQg", count: 0
   end
 

@@ -10,6 +10,7 @@ module Recommendations
     end
 
     scope :eligible, -> { where(response: nil, suppressed: false) }
+    scope :in_queue_order, -> { order(:recommended_at, :id) }
 
     validates :suppressed, inclusion: { in: [ true, false ] }
     validates :response, inclusion: { in: Responses::ALL }, allow_nil: true

@@ -67,7 +67,7 @@ class LibraryCardActionsTest < ActionDispatch::IntegrationTest
     assert_select "h2", "#{@film.title} (2001)"
     assert_select "a[href=?]", library_path(view: "watched"), text: I18n.t("library.browser.return")
 
-    get library_path(view: "watched", ratings: [ "unrated" ])
+    get library_path(view: "watched", ratings: [ "not_rated" ])
     assert_select ".ui-toast", count: 0
     assert_equal [ "#{@film.title} (2001)", older_watched.film.title ], css_select(".library-films h3").map { |heading| heading.text.strip }
     assert_select ".library-card-actions button", count: 4

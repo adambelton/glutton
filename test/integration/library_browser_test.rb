@@ -26,7 +26,7 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "#library-collection-query[placeholder=?]", I18n.t("library.browser.search.watchlist")
       assert_select "h3", text: watchlist.film.title, count: 1
-      assert_select '.library-film h3 a[href="https://www.themoviedb.org/movie/4321"][target="_blank"][rel~="noopener"][rel~="noreferrer"]',
+      assert_select ".library-film h3 a[href=?]", registry_film_path(watchlist.film),
         text: watchlist.film.title, count: 1
       assert_select "h3", count: 1
       assert_select 'nav.library-tabs a[aria-current="page"][href=?]', library_path(view: "watchlist"), text: "Watchlist"
@@ -34,7 +34,7 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
       { Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED => watched }.each do |view, row|
         get library_path(view:)
         assert_select "#library-collection-query[placeholder=?]", I18n.t("library.browser.search.watched")
-        assert_select '.library-film h3 a[href="https://www.themoviedb.org/movie/4322"][target="_blank"][rel~="noopener"][rel~="noreferrer"]',
+        assert_select ".library-film h3 a[href=?]", registry_film_path(row.film),
           text: "#{row.film.title} (2001)", count: 1 do
           assert_select ".film-year", text: "(2001)", count: 1
         end
@@ -77,19 +77,22 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
     rated = entry(title: "The 50% rated film").film
     Ratings::RatingFilm.create!(user: @user, film: rated).submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
 
-    get library_path(view: "watched", ratings: [ "unrated" ], q: " 50% FILM ")
+    get library_path(view: "watched", ratings: [ "not_rated" ], q: " 50% FILM ")
     assert_response :success
     assert_select ".library-films h3", text: film.title, count: 1
     assert_select ".library-films h3", count: 1
     assert_select 'input[type="search"][value="50% FILM"]'
-    assert_select "a[href=?]", library_path(view: "watched", ratings: [ "unrated" ]), text: "×"
+    assert_select "a[href=?]", library_path(view: "watched", ratings: [ "not_rated" ]), text: "×"
+    assert_select ".library-pagination span", text: "Page 1 of 1"
+    assert_select ".library-pagination a", count: 0
 
-    get library_path(view: "watched", ratings: [ "unrated" ], q: "%")
+    get library_path(view: "watched", ratings: [ "not_rated" ], q: "%")
     assert_select ".library-films h3", count: 1
     assert_select ".library-films h3", text: film.title
 
-    get library_path(view: "watched", q: "film")
-    assert_select "a[href=?]", library_path(view: "watched", q: "film", page: 2)
+    get library_path(view: "watched", ratings: [ "not_rated" ], q: "film")
+    assert_select ".library-pagination span", text: "Page 1 of 2"
+    assert_select "a[href=?]", library_path(view: "watched", ratings: [ "not_rated" ], q: "film", page: 2)
     get library_path(q: [ "film" ])
     assert_response :bad_request
   end
@@ -149,23 +152,27 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
 
   test "pagination is bounded stable and preserves view while tabs reset page" do
     freeze_time do
-      rows = 27.times.map { |i| entry(title: "Film #{i}") }
+      page_size = Library::CollectionManagement::BrowseFilmCollection::PAGE_SIZE
+      rows = (page_size + 2).times.map { |i| entry(title: "Film #{i}") }
       get library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED)
-      assert_select "h3", count: 25
-      assert_equal rows.reverse.first(25).map { |row| row.film.title }, Nokogiri::HTML(response.body).css("h3").map(&:text)
-      assert_select "a[href=?]", library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 2)
+      assert_select "h3", count: page_size
+      assert_equal rows.reverse.first(page_size).map { |row| row.film.title }, Nokogiri::HTML(response.body).css("h3").map(&:text)
+      assert_select ".library-pagination span", text: "Page 1 of 2"
+      assert_select "a[rel=next][href=?]", library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 2)
       get library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 2)
       assert_select "h3", count: 2
-      assert_select "a[href=?]", library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 1)
-      assert_select "a", text: "Next", count: 0
+      assert_select ".library-pagination span", text: "Page 2 of 2"
+      assert_select "a[rel=prev][href=?]", library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 1)
+      assert_select ".library-pagination a[rel=next]", count: 0
       assert_select "nav.library-tabs" do
         assert_select "a", count: 2
         assert_select "a[href=?]", library_path(view: "watchlist")
         assert_select 'a[aria-current="page"][href=?]', library_path(view: "watched")
       end
-      get library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED, page: 3)
-      assert_select "h3", count: 0
-      assert_select "p", "No watched films on this page."
+      get library_path(view: "watched", q: "Film", ratings: [ "not_rated" ], page: 3)
+      assert_redirected_to library_path(view: "watched", q: "Film", ratings: [ "not_rated" ], page: 2)
+      follow_redirect!
+      assert_select ".library-pagination span", text: "Page 2 of 2"
     end
   end
 
@@ -180,32 +187,32 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "rating tags combine using current ratings and include unrated films" do
+  test "rating tags combine using current ratings and include films without a rating" do
     revised = entry(title: "Revised film")
-    unrated = entry(title: "Unrated film")
+    not_rated = entry(title: "Not rated film")
     candidate = Ratings::RatingFilm.create!(user: @user, film: revised.film)
     original = candidate.submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
     Ratings::RatingRecording::ReviseRating.call(user_id: @user.id, rating_film_id: candidate.id,
       previous_rating_id: original.id, value: Ratings::Rating::Values::PRETTY_GOOD)
-    foreign = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film: unrated.film)
+    foreign = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film: not_rated.film)
     foreign.submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
 
     get library_path(view: "watched")
     assert_select ".library-film", count: 2
     assert_select ".library-rating-filters a[href]", count: 5
-    assert_select ".library-rating-filters a:nth-last-child(2)", text: "Not Rated"
+    assert_select ".library-rating-filters a:nth-last-child(2)", text: "Not rated"
     assert_select ".library-clear-filters[disabled]:not([data-tooltip])"
     assert_select ".library-rating-filters [data-selected]", count: 0
-    get library_path(view: "watched", ratings: %w[brilliant pretty_good not_for_me garbage unrated])
+    get library_path(view: "watched", ratings: %w[brilliant pretty_good not_for_me garbage not_rated])
     assert_select ".library-film", count: 2
     assert_select ".library-rating-filters [data-selected]", count: 5
 
     get library_path(view: "watched", ratings: [ "brilliant" ])
     assert_select ".library-film", count: 0
-    get library_path(view: "watched", ratings: [ "brilliant", "unrated" ])
-    assert_select ".library-film h3", text: unrated.film.title
+    get library_path(view: "watched", ratings: [ "brilliant", "not_rated" ])
+    assert_select ".library-film h3", text: not_rated.film.title
     assert_select ".library-film", count: 1
-    get library_path(view: "watched", ratings: [ "pretty_good", "unrated" ])
+    get library_path(view: "watched", ratings: [ "pretty_good", "not_rated" ])
     assert_select ".library-film", count: 2
     assert_select ".library-film h3", text: revised.film.title
     assert_select '.library-rating-filters a[data-selected="true"]', count: 2
@@ -216,13 +223,15 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
   end
 
   test "titles are escaped dates optional and page is private" do
-    entry(title: "<script>alert('film')</script>", release_date: Date.new(2001, 1, 1))
-    entry(title: "No release date")
+    dated = entry(title: "<script>alert('film')</script>", release_date: Date.new(2001, 1, 1))
+    undated = entry(title: "No release date")
     get library_path(view: Library::CollectionManagement::BrowseFilmCollection::Views::WATCHED)
     assert_select "h3", text: "<script>alert('film')</script> (2001)"
     assert_select "script", text: /alert\('film'\)/, count: 0
     assert_select "h3 .film-year", text: "(2001)", count: 1
-    assert_select ".library-film h3 a", count: 0
+    [ dated, undated ].each do |row|
+      assert_select ".library-film h3 a[href=?]", registry_film_path(row.film), count: 1
+    end
     assert_select 'nav[aria-label="Library pages"]'
     assert_equal "no-store", response.headers["Cache-Control"]
     assert_select 'meta[name="turbo-cache-control"][content="no-cache"]'
@@ -257,7 +266,7 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
       @user = user
       bind_user
       watched = entry(title: '<script>film</script> "title"')
-      unrated = entry
+      not_rated = entry
       candidate = Ratings::RatingFilm.create!(user:, film: watched.film, suppressed: true, dismissed: true)
       original = candidate.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: "Original")
       current = Ratings::RatingRecording::ReviseRating.call(user_id: user.id, rating_film_id: candidate.id,
@@ -268,12 +277,12 @@ class LibraryBrowserTest < ActionDispatch::IntegrationTest
         assert_response :success
         assert_select "form[action=?] button[aria-label=?]", edit_rating_path, "Edit your rating for #{watched.film.title}", count: 1
         assert_select 'form[action=?] button[data-tooltip="Pretty Good · Edit rating"][aria-description="Has rating notes"]', edit_rating_path
-        assert_select 'form[action=?] button[data-tooltip="Not Rated · Add rating"][aria-description="No rating notes"]', new_rating_path
+        assert_select 'form[action=?] button[data-tooltip="Not rated · Add rating"][aria-description="No rating notes"]', new_rating_path
         assert_select "script", text: "film", count: 0
         assert_equal "no-store", response.headers["Cache-Control"]
         assert_no_match(/translation missing/i, response.body)
         assert_select 'form[action=?] input[name="film_id"][value=?]', new_rating_path, watched.film_id.to_s, count: 0
-        assert_select 'form[action=?] input[name="film_id"][value=?]', new_rating_path, unrated.film_id.to_s
+        assert_select 'form[action=?] input[name="film_id"][value=?]', new_rating_path, not_rated.film_id.to_s
       end
       get edit_link
       assert_response :success

@@ -54,3 +54,8 @@ user-export-*
 # Tailwind output is rebuilt for tests and asset precompilation.
 /app/assets/builds/*
 !/app/assets/builds/.keep
+
+# Tracked, read-only Registry extractor and private analytical snapshots.
+!/script/film_knowledge/extract.sql
+catalogue-knowledge.sqlite3*
+/script/film_knowledge/__pycache__/

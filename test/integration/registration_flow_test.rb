@@ -22,12 +22,12 @@ class RegistrationFlowTest < ActionDispatch::IntegrationTest
     SessionsController::RATE_LIMIT_STORE.clear
     ActionMailer::Base.deliveries.clear
     Rails.application.routes.draw do
-      get "community", to: "community/board#show", as: :community
-      resources :notifications, only: :index, controller: "community/notifications"
       draw :public_information
       root "landing#show"
       get "admin", to: "admin#show", as: :admin
       get "account/settings", to: "account_settings#show", as: :account_settings
+      resource :glutton_profile, path: "glutton-profile", only: :show
+      get "home", to: "dashboard#show", as: :home
       resource :library, only: :show, controller: :library
       get "library/search", to: "library/tmdb_film_search#index", as: :library_tmdb_film_search
       resource :recommendation, only: :show, controller: :recommendations
@@ -84,7 +84,7 @@ class RegistrationFlowTest < ActionDispatch::IntegrationTest
   test "registration asks visitors to review the current privacy notice when the submitted version differs" do
     assert_no_difference [ "Identity::PendingRegistration.count", "ActionMailer::Base.deliveries.count" ] do
       get new_registration_path
-      signup(privacy_notice_version: "2")
+      signup(privacy_notice_version: "1")
       assert_response :unprocessable_entity
       assert_select ".registration-policies a[href=?]", privacy_notice_path
     end
@@ -93,7 +93,7 @@ class RegistrationFlowTest < ActionDispatch::IntegrationTest
   test "registration requires renewed acceptance if the submitted Terms version differs" do
     assert_no_difference [ "Identity::PendingRegistration.count", "ActionMailer::Base.deliveries.count" ] do
       get new_registration_path
-      signup(terms_version: "2")
+      signup(terms_version: "1")
       assert_response :unprocessable_entity
       assert_select ".registration-policies a[href=?]", terms_of_service_path
       assert_select 'input[name="registration[terms_accepted]"]:not([checked])'
@@ -107,7 +107,7 @@ class RegistrationFlowTest < ActionDispatch::IntegrationTest
     get new_registration_path
     signup
     pending = Identity::PendingRegistration.last
-    assert_equal "1", pending.terms_version
+    assert_equal "2", pending.terms_version
     assert_equal Identity::PrivacyNotice.current.version, pending.privacy_notice_version
     assert_equal Time.current, pending.terms_accepted_at
     travel 1.minute
@@ -226,7 +226,7 @@ class RegistrationFlowTest < ActionDispatch::IntegrationTest
     %w[expires= httponly samesite=lax].each { |value| assert_includes header, value }
     follow_redirect!
     assert_select '[role="status"]', text: I18n.t("identity.registration.completed")
-    assert_select "aside", count: 0
+    assert_select ".ui-reminder", count: 0
   end
 
   test "cleaned guest cookies and pending links cannot restore identities" do

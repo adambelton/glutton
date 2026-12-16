@@ -14,6 +14,7 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
     @user = Identity::UserGuest.create!
     @quality = quality_categories(:tone).qualities.create!(name: "Dread")
     @source = rating_film("Expression source")
+    add_profile_evidence(@user)
     @target = rating_film("Film to reassess", quality: @quality).submit_rating!(value: "brilliant")
     @other_target = rating_film("Another film", quality: @quality).submit_rating!(value: "brilliant")
   end
@@ -125,10 +126,9 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
 
   def publish(profile)
     synthesizer = lambda do |input:, **|
-      expressions = input.fetch("note_changes").select { |change| change.fetch("after_rating_id") }
-      citations = expressions.map { |note| { "rating_id" => note.fetch("after_rating_id"), "quote" => note.fetch("after") } }
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
-        "profile" => profile, "conclusions" => [ { "anchor" => profile, "claim" => profile, "explanation" => "Source expression", "citations" => citations } ] }
+        "profile" => profile, "summary" => "A short preview.",
+        "conclusions" => [ { "anchor" => profile, "claim" => profile, "explanation" => "Source expression", "citations" => profile_citations(input) } ] }
     end
     Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
   end

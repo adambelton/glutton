@@ -9,13 +9,8 @@ module Views
             paragraphs("identity.about.introduction")
             topic(:journaling)
             topic(:recommendations)
-            topic(:community) do
-              %i[curations debriefs].each do |feature|
-                scope = "identity.about.community.#{feature}"
-                h3 { t("#{scope}.title") }
-                paragraphs("#{scope}.paragraphs")
-              end
-            end
+            topic(:film_experiences)
+            topic(:library)
             topic(:independence)
           end
           render ::Identity::FrequentlyAskedQuestions.new
@@ -46,7 +41,6 @@ module Views
         section do
           h2 { t("#{scope}.title") }
           paragraphs("#{scope}.paragraphs")
-          yield if block_given?
         end
       end
 

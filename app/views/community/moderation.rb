@@ -37,17 +37,10 @@ module Views
       def pagination
         number = @queue_page.number
         total = @queue_page.total_pages
-        return if total == 1
-
-        nav(class: "community-board-pagination", aria: { label: t("community.moderation.pagination") }) do
-          if number > 1
-            text_link(t("community.pagination.previous"), queue_path(@state, page: number - 1), rel: "prev")
-          end
-          span { t("ui.search.pagination.page", number:, total:) }
-          if number < total
-            text_link(t("community.pagination.next"), queue_path(@state, page: number + 1), rel: "next")
-          end
-        end
+        previous = { href: queue_path(@state, page: number - 1), rel: "prev" } if number > 1
+        next_page = { href: queue_path(@state, page: number + 1), rel: "next" } if number < total
+        render Shared::Pagination.new(page: number, total:, label: t("community.moderation.pagination"), class_name: "community-board-pagination",
+          previous:, next_page:)
       end
 
       def queue_path(state, **params)

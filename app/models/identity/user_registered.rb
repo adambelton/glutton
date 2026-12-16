@@ -17,10 +17,6 @@ module Identity
     validates :password_confirmation, presence: true, if: -> { password.present? }
     validates :rating_vocabulary, inclusion: { in: RatingVocabularies::ALL }, allow_nil: true
 
-    def default_entry_path
-      "/library"
-    end
-
     def can_view_account?
       active?
     end

@@ -14,7 +14,7 @@ class CommunityFilmDebriefBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: member.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
 
     freeze_time do
       visit community_post_path(debrief)
@@ -50,7 +50,7 @@ class CommunityFilmDebriefBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: member.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_path
 
     create_label = I18n.t("community.film_debriefs.create")
@@ -108,7 +108,7 @@ class CommunityFilmDebriefBrowserTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: member.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit community_post_path(debrief)
     assert_selector "h1 .film-year", text: "(1987)"
     title = element_rectangle(find("h1"))

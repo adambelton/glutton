@@ -7,12 +7,11 @@ module Ratings
     def view_template
       tag(:turbo_frame, id: "rating-catalogue-#{@catalogue.number}") do
         @catalogue.films.each do |film|
+          title_id = "rating-film-title-#{film.id}"
           div(class: "rating-film-option") do
-            label(class: "rating-film-choice") do
-              title_id = "rating-film-title-#{film.id}"
+            render ::Registry::FilmPosterTile.new(film:, class_name: "rating-film-choice", placeholder: :wordmark,
+              tag_name: :label, title_tag: :span, title_id:, link_title: false) do
               input(type: "checkbox", name: "film_ids[]", value: film.id, aria: { labelledby: title_id })
-              render Registry::FilmPoster.new(film:, placeholder: :wordmark)
-              span(id: title_id, class: "rating-film-choice-title") { render Registry::FilmTitle.new(film:) }
             end
           end
         end

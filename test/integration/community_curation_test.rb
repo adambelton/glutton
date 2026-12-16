@@ -98,9 +98,9 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "publishing a curation counts its reference films towards the author endorsement limit" do
+  test "publishing a curation counts its selected films towards the author endorsement limit" do
     films = Array.new(26) do |index|
-      watched = film("Reference film #{index}")
+      watched = film("Selected film #{index}")
       watch(@author, watched)
       watched
     end
@@ -108,14 +108,14 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     get new_community_post_path
 
     assert_no_difference [ "Community::PostCommunityCuration.count", "Community::FilmEndorsement.count" ] do
-      submit_curation(title: "A long list of references", reference_film_ids: films.map(&:id))
+      submit_curation(title: "A long list of films", film_ids: films.map(&:id))
     end
     assert_response :unprocessable_content
-    assert_select "input[name='curation[title]'][value='A long list of references']"
+    assert_select "input[name='curation[title]'][value='A long list of films']"
     assert_select "li", text: I18n.t("activerecord.errors.models.community/post_community_curation.attributes.base.endorsements_per_member_limit", count: 25)
 
-    submit_curation(title: "A long list of references", reference_film_ids: films.first(25).map(&:id))
-    curation = Community::PostCommunityCuration.find_by!(title: "A long list of references")
+    submit_curation(title: "A long list of films", film_ids: films.first(25).map(&:id))
+    curation = Community::PostCommunityCuration.find_by!(title: "A long list of films")
     assert_redirected_to community_post_path(curation)
     assert_equal films.first(25).map(&:id).sort, curation.film_endorsements.active.where(user: @author).pluck(:film_id).sort
   end
@@ -166,7 +166,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     get community_path
     assert_select "main:not(.ui-card) > .ui-page-body.ui-card .community-board-actions a.bg-primary[href=?]",
       new_community_post_path, text: I18n.t("community.curations.create")
-    assert_select "nav.community-board-pagination > span", text: I18n.t("community.pagination.page", number: 1)
+    assert_select "nav.community-board-pagination > span", text: I18n.t("ui.pagination.page", number: 1, total: 1)
     get new_community_post_path
     assert_response :success
     assert_select "main.ui-card.community-curation-form"
@@ -177,18 +177,18 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     assert_select "label[for=curation_description]", text: I18n.t("community.curations.description")
     assert_select "#curation_description[aria-describedby=curation_description_hint] + #curation_description_hint",
       text: I18n.t("community.curations.description_hint")
-    assert_select "#curation_reference_search[placeholder=?]", I18n.t("community.curations.search_watched")
-    assert_select ".community-reference-picker > legend > #curation_reference_hint",
-      text: I18n.t("community.curations.reference_hint")
-    assert_select ".community-reference-picker #curation_reference_search[aria-describedby=curation_reference_hint]"
+    assert_select "#curation_films_search[placeholder=?]", I18n.t("community.curations.search_watched")
+    assert_select ".community-reference-picker > legend > #curation_films_hint",
+      text: I18n.t("community.curations.selection_hint")
+    assert_select ".community-reference-picker #curation_films_search[aria-describedby=curation_films_hint]"
     assert_select ".film-search-dropdown[hidden] .film-search-results > li", count: 2
     assert_select ".film-search-results > li[data-film-id=?]", first.id.to_s
     assert_select ".film-search-results > li[data-film-id=?]", second.id.to_s
     assert_select "input[name*=tag], select[name*=tag]", count: 0
 
     assert_difference "Community::PostCommunityCuration.count", 1 do
-      submit_curation(reference_film_ids: [ first.id, second.id ],
-        reference_comments: { first.id.to_s => "The sense of dread builds slowly.", second.id.to_s => " " }, tag: "Film Debrief")
+      submit_curation(film_ids: [ first.id, second.id ],
+        film_comments: { first.id.to_s => "The sense of dread builds slowly.", second.id.to_s => " " }, tag: "Film Debrief")
     end
     assert_response :see_other
     curation = Community::PostCommunityCuration.find_by!(title: "Slow-burn modern folk horror")
@@ -258,7 +258,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "publishes with no reference films" do
+  test "publishes with no selected films" do
     sign_in(@author)
     get new_community_post_path
     assert_difference "Community::PostCommunityCuration.count", 1 do
@@ -399,7 +399,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     freeze_time do
       12.times do |index|
         Community::Curations::PublishCuration.call(community_user: @author.community_user, title: "Curation #{index + 1}",
-          description: "Films for this theme.", reference_film_ids: [], reference_comments: {})
+          description: "Films for this theme.", film_ids: [], film_comments: {})
       end
     end
     sign_in(member("board_reader", accepted: false, username: false, avatar: false))
@@ -409,7 +409,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     assert_select ".community-curation-card h2", count: 10 do |titles|
       assert_equal 12.downto(3).map { |number| "Curation #{number}" }, titles.map(&:text)
     end
-    assert_select "nav.community-board-pagination > span", text: I18n.t("community.pagination.page", number: 1)
+    assert_select "nav.community-board-pagination > span", text: I18n.t("ui.pagination.page", number: 1, total: 2)
     assert_select "nav a[rel=next][href=?]", community_path(page: 2)
     assert_select "nav a[rel=prev]", count: 0
 
@@ -418,7 +418,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     assert_select ".community-curation-card h2", count: 2 do |titles|
       assert_equal [ "Curation 2", "Curation 1" ], titles.map(&:text)
     end
-    assert_select "nav.community-board-pagination > span", text: I18n.t("community.pagination.page", number: 2)
+    assert_select "nav.community-board-pagination > span", text: I18n.t("ui.pagination.page", number: 2, total: 2)
     assert_select "nav a[rel=prev][href=?]", community_path
     assert_select "nav a[rel=next]", count: 0
 
@@ -432,10 +432,10 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     matching_title = "Folk% horror in the woods"
     11.times do |index|
       Community::Curations::PublishCuration.call(community_user: @author.community_user, title: (index.zero? ? matching_title : "Curation #{index}"),
-        description: (index.zero? ? "Selected by title." : "More Folk% Horror films."), reference_film_ids: [], reference_comments: {})
+        description: (index.zero? ? "Selected by title." : "More Folk% Horror films."), film_ids: [], film_comments: {})
     end
     Community::Curations::PublishCuration.call(community_user: @author.community_user, title: "Folk tale horror", description: "Unrelated wording.",
-      reference_film_ids: [], reference_comments: {})
+      film_ids: [], film_comments: {})
     sign_in(@author)
 
     query = "folk% horror"
@@ -485,7 +485,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
 
     get community_path(q: "something else")
     assert_select ".ui-empty", text: I18n.t("community.search.no_matches")
-    assert_select "nav.community-board-pagination > span", text: I18n.t("community.pagination.page", number: 1)
+    assert_select "nav.community-board-pagination > span", text: I18n.t("ui.pagination.page", number: 1, total: 1)
   end
 
   test "rejects another member's watched film and an author's watchlist film without saving" do
@@ -502,7 +502,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
       assert_select ".film-search-results > li", count: 1
       assert_select ".film-search-results > li[data-film-id=?]", valid.id.to_s
       assert_no_difference [ "Community::Post.count", "Community::FilmEndorsement.count", "Community::Comment.count", "Community::CommentContent.count" ] do
-        submit_curation(reference_film_ids: [ valid.id, ineligible.id ], reference_comments: { valid.id.to_s => "Keep my comment." })
+        submit_curation(film_ids: [ valid.id, ineligible.id ], film_comments: { valid.id.to_s => "Keep my comment." })
       end
       assert_response :unprocessable_content
       assert_select "ul.ui-errors li", text: /must be eligible horror films/
@@ -520,7 +520,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
 
     Library::CollectionManagement::RemoveFromWatched.call(user_id: @author.id, library_film_id: entry.id)
     assert_no_difference [ "Community::Post.count", "Community::FilmEndorsement.count" ] do
-      submit_curation(reference_film_ids: [ reference.id ])
+      submit_curation(film_ids: [ reference.id ])
     end
     assert_response :unprocessable_content
   end
@@ -529,7 +529,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     sign_in(@author)
     get new_community_post_path
     assert_no_difference "Community::Post.count" do
-      submit_curation(title: "a" * 121, description: "b" * 2001, reference_film_ids: [ 1, 1, 2, 3, 4, 5 ])
+      submit_curation(title: "a" * 121, description: "b" * 2001, film_ids: [ 1, 1, 2, 3, 4, 5 ])
     end
     assert_response :unprocessable_content
     assert_select "ul.ui-errors li", count: 3
@@ -538,7 +538,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     films.each { |candidate| watch(@author, candidate) }
     get new_community_post_path
     assert_difference "Community::FilmEndorsement.count", 6 do
-      submit_curation(reference_film_ids: films.map(&:id))
+      submit_curation(film_ids: films.map(&:id))
     end
     assert_response :see_other
 
@@ -554,7 +554,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     sign_in(@author)
     get new_community_post_path
     assert_no_difference "Community::Post.count" do
-      submit_curation(reference_film_ids: "3")
+      submit_curation(film_ids: "3")
     end
     assert_response :bad_request
   end
@@ -563,7 +563,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     sign_in(@author)
     get new_community_post_path
     assert_no_difference [ "Community::Post.count", "Community::Comment.count", "Community::CommentContent.count" ] do
-      submit_curation(reference_comments: { "3" => "A comment without a reference." })
+      submit_curation(film_comments: { "3" => "A comment without a reference." })
     end
     assert_response :bad_request
   end
@@ -611,7 +611,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
       watch(author, reference)
       sign_in(author)
       get new_community_post_path
-      submit_curation(reference_film_ids: [ reference.id ], reference_comments: { reference.id.to_s => "It fits the theme." })
+      submit_curation(film_ids: [ reference.id ], film_comments: { reference.id.to_s => "It fits the theme." })
       assert_response :see_other
     end
     live_post, restored_post = Community::PostCommunityCuration.order(:id).to_a
@@ -917,7 +917,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     travel 1.minute do
       assert_no_difference [ "Community::FilmEndorsement.count", "Community::Comment.count", "Community::CommentContent.count" ] do
         patch path, params: { authenticity_token: curation_action_token(path),
-          curation: { title: "  Forest horror  ", description: "Films with an uneasy woodland setting.", community_user_id: reader.id, reference_film_ids: [] } }
+          curation: { title: "  Forest horror  ", description: "Films with an uneasy woodland setting.", community_user_id: reader.id, film_ids: [] } }
       end
     end
     assert_redirected_to path
@@ -1155,7 +1155,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     films = [ film("The quiet village"), film("An unrelated forest") ]
     films.each { |candidate| watch(@author, candidate) }
     curation = Community::Curations::PublishCuration.call(community_user: @author.community_user, title: "Folk horror", description: "Quiet settings.",
-      reference_film_ids: films.map(&:id), reference_comments: { films.first.id => "The village.", films.last.id => "The forest." })
+      film_ids: films.map(&:id), film_comments: { films.first.id => "The village.", films.last.id => "The forest." })
     root, unrelated_root = curation.comments.order(:id).to_a
     reader = member("discussion_reader")
     sign_in(reader)
@@ -1281,13 +1281,13 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
 
     get new_community_post_path
     assert_no_difference [ "Community::Post.count", "Community::FilmEndorsement.count", "Community::CommentContent.count" ] do
-      submit_curation(reference_film_ids: [ reference.id ], reference_comments: { reference.id.to_s => oversized })
+      submit_curation(film_ids: [ reference.id ], film_comments: { reference.id.to_s => oversized })
     end
     assert_response :unprocessable_content
     assert_select "textarea[maxlength='4000']", text: oversized
     assert_select ".ui-errors li", text: /4000/
 
-    submit_curation(reference_film_ids: [ reference.id ])
+    submit_curation(film_ids: [ reference.id ])
     assert_response :see_other
     curation = Community::PostCommunityCuration.sole
     reader = member("opening_comment_reader")
@@ -1702,7 +1702,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
     reference = film("A film with a discussion")
     watch(@author, reference)
     curation = Community::Curations::PublishCuration.call(community_user: @author.community_user, title: "Films with a quiet setting",
-      description: "Set in small communities.", reference_film_ids: [ reference.id ], reference_comments: { reference.id => "A quiet setting." })
+      description: "Set in small communities.", film_ids: [ reference.id ], film_comments: { reference.id => "A quiet setting." })
     [ curation, curation.comments.sole ]
   end
 
@@ -1732,7 +1732,7 @@ class CommunityCurationTest < ActionDispatch::IntegrationTest
   def publish_with(*films)
     films.each { |film| watch(@author, film) }
     Community::Curations::PublishCuration.call(community_user: @author.community_user, title: "Slow-burn horror", description: "Films for this theme.",
-      reference_film_ids: films.map(&:id), reference_comments: {})
+      film_ids: films.map(&:id), film_comments: {})
   end
 
   def submit_curation(**fields)

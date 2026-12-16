@@ -38,8 +38,9 @@ module Identity
       return head :bad_request unless previous_visibility.nil? || [ "", "0", "1" ].include?(previous_visibility)
 
       expected_badge_visible = previous_visibility == "1" if previous_visibility.present?
+      badge_visible = expected_badge_visible == true
       ReciprocalReferrals::AssignAttribution.call(user_id:, referral_id:, expected_referral_id:, expected_badge_visible:,
-        badge_visible: params[:referral_badge_visible] == "1", actor_user_id: current_user.id, actor_session_id: identity_payload.fetch("id"))
+        badge_visible:, actor_user_id: current_user.id, actor_session_id: identity_payload.fetch("id"))
       redirect_to admin_user_path(user_id), status: :see_other, notice: t("identity.reciprocal_referrals.assignment.assigned")
     rescue Errors::ReciprocalReferralAssignmentConflict
       redirect_to admin_user_path(user_id), status: :see_other, alert: t("identity.reciprocal_referrals.assignment.conflict")

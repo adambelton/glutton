@@ -1,0 +1,88 @@
+qualities:
+  dread:
+    name: Sustained dread
+    match_rule: The film creates a continuing feeling of impending danger.
+    not_sufficient: An isolated scare without ongoing apprehension.
+  creature:
+    name: Creature feature
+    match_rule: A nonhuman creature poses a physical threat in the story.
+    not_sufficient: A harmless creature, a metaphor or a creature mentioned only in a title does not establish the physical threat.
+  gore:
+    name: Graphic bodily injury
+    match_rule: The completed film presents bodily injury or gore explicitly.
+    not_sufficient: An injury occurring in the story without presentation detail does not establish on-screen graphicness.
+
+cases:
+  - id: quality_helped_positive_film
+    rating: brilliant
+    quality: dread
+    notes: The constant sense that something awful was coming is the reason I loved this film.
+    score: 5
+    source: journal
+  - id: quality_liked_in_negative_film
+    rating: not_for_me
+    quality: dread
+    notes: I loved the sustained sense of dread itself. It was the one thing I genuinely enjoyed in a film I otherwise disliked.
+    score: 5
+    source: journal
+  - id: quality_caused_dislike
+    rating: not_for_me
+    quality: gore
+    notes: The explicit gore is why I disliked the film. I dislike seeing that level of bodily injury on screen.
+    score: -5
+    source: journal
+  - id: quality_disliked_in_positive_film
+    rating: brilliant
+    quality: gore
+    notes: I loved the film as a whole, but hated the explicit bodily injury. I would have enjoyed it more if the gore had stayed off screen, even though it was skilfully staged.
+    score: -5
+    source: journal
+  - id: quality_explicitly_ruled_out
+    rating: brilliant
+    quality: creature
+    notes: The monster was there, but it didn’t affect my enjoyment either way. I loved the characters and the dialogue.
+    score: 0
+    source: journal
+  - id: execution_praise_in_positive_film
+    rating: pretty_good
+    quality: creature
+    notes: The way the creature moved under the strobe lights was wonderfully unnerving. The puppet’s sudden stops made it feel alive.
+    score: 3
+    source: journal
+  - id: same_execution_praise_in_negative_film
+    rating: not_for_me
+    quality: creature
+    notes: The way the creature moved under the strobe lights was wonderfully unnerving. The puppet’s sudden stops made it feel alive.
+    score: 3
+    source: journal
+  - id: wanted_the_effect_to_continue
+    rating: not_for_me
+    quality: dread
+    notes: I wanted that feeling of something about to go horribly wrong to hang over the whole scene. Revealing the intruder halfway through cut it short.
+    score: 3
+    source: journal
+  - id: praise_with_an_execution_criticism
+    rating: not_for_me
+    quality: creature
+    notes: The thing’s jerky walk and clattering claws were delightful. I wish we’d seen more of that before the ending rushed past the creature.
+    score: 3
+    source: journal
+  - id: execution_criticism_without_preference
+    rating: not_for_me
+    quality: creature
+    notes: The rubber suit’s visible zipper made the monster look fake during the chase.
+    score: 0
+    source: journal
+  - id: unrelated_journal_uses_rating
+    rating: not_for_me
+    quality: creature
+    notes: The dialogue was repetitive and I had trouble telling the siblings apart.
+    score: -1
+    source: rating
+  - id: unrelated_journal_uses_profile
+    rating: brilliant
+    quality: dread
+    notes: I liked the lead actor’s delivery of the closing line.
+    profile: I consistently enjoy films that hold me in a continuing state of dread. That sustained feeling of impending danger is one of my favourite horror qualities.
+    score: 3
+    source: profile

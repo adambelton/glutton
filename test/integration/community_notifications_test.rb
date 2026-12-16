@@ -1,9 +1,10 @@
 require "test_helper"
 
 class CommunityNotificationsTest < ActionDispatch::IntegrationTest
+  include RetainedCommunityAlerts
   include ActiveJob::TestHelper
 
-  ALL_RATINGS = %w[brilliant pretty_good not_for_me garbage unrated].freeze
+  ALL_RATINGS = %w[brilliant pretty_good not_for_me garbage not_rated].freeze
 
   setup do
     @author = member("notification_author")
@@ -47,7 +48,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
   test "the direct reply targets the immediate author and keeps separate settings" do
     settings(@third, ratings: ALL_RATINGS)
     root = publish(@reader, "Here is a new conversation.")
-    settings(@reader, ratings: [ "unrated" ])
+    settings(@reader, ratings: [ "not_rated" ])
     follow_post(@reader, following: false)
     reply = publish(@author, "This is a direct reply.", parent: root)
     nested = publish(@third, "This is a reply to the reply.", parent: reply)
@@ -55,16 +56,16 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
     assert_equal [ @author.id ], Community::Notification.where(source: nested.content).pluck(:recipient_id)
 
     pending_reply = publish(@third, "A reply queued before the Film Debrief preferences changed.", parent: root, deliver: false)
-    settings(@reader, ratings: [ "unrated" ])
+    settings(@reader, ratings: [ "not_rated" ])
     Community::DeliverCommentNotificationJob.perform_now(pending_reply.content.id)
     assert Community::Notification.exists?(recipient: @reader, source: pending_reply.content)
 
-    settings(@reader, ratings: [ "unrated" ], replies: "0")
+    settings(@reader, ratings: [ "not_rated" ], replies: "0")
     muted_reply = publish(@third, "A reply after turning alerts off.", parent: root)
     refute Community::Notification.exists?(source: muted_reply.content)
 
     queued_reply = publish(@third, "A reply queued while alerts were off.", parent: root, deliver: false)
-    settings(@reader, ratings: [ "unrated" ], replies: "1")
+    settings(@reader, ratings: [ "not_rated" ], replies: "1")
     Community::DeliverCommentNotificationJob.perform_now(queued_reply.content.id)
     assert Community::Notification.exists?(recipient: @reader, source: queued_reply.content)
 
@@ -75,9 +76,22 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "Unrated matches the absence of a rating independently of the four rated choices" do
-    settings(@reader, ratings: [ "unrated" ])
-    comment = publish(@author, "A new comment on an unrated Watched film.")
+  test "a queued comment creates no alert while Community is disabled" do
+    settings(@reader, ratings: [ "not_rated" ])
+    comment = publish(@author, "A comment queued just before Community was disabled.", deliver: false)
+    set_retired_alert_callbacks(true)
+
+    assert_no_difference "Community::Notification.count" do
+      perform_enqueued_jobs(only: Community::DeliverCommentNotificationJob)
+    end
+    assert comment.content.reload.persisted?
+  ensure
+    set_retired_alert_callbacks(false)
+  end
+
+  test "Not rated matches the absence of a rating independently of the four rated choices" do
+    settings(@reader, ratings: [ "not_rated" ])
+    comment = publish(@author, "A new comment on a Watched film without a rating.")
     assert Community::Notification.exists?(recipient: @reader, source: comment.content)
 
     pending = publish(@author, "Published before a rating was added.", deliver: false)
@@ -85,13 +99,13 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
     Community::DeliverCommentNotificationJob.perform_now(pending.content.id)
     refute Community::Notification.exists?(recipient: @reader, source: pending.content)
 
-    comment = publish(@author, "The film is now Brilliant rather than Unrated.")
+    comment = publish(@author, "The film is now Brilliant rather than Not rated.")
     refute Community::Notification.exists?(recipient: @reader, source: comment.content)
   end
 
   test "a curation reply uses the same inbox and removing its content clears its notification" do
     curation = Community::Curations::PublishCuration.call(community_user: @reader.community_user, title: "Quiet houses",
-      description: "Films about unsettling houses.", reference_film_ids: [ @film.id ], reference_comments: { @film.id => "An example." })
+      description: "Films about unsettling houses.", film_ids: [ @film.id ], film_comments: { @film.id => "An example." })
     root = curation.comments.sole
     reply = publish(@author, "A direct reply in a curation.", parent: root, post_record: curation)
     item = Community::Notification.find_by!(source: reply.content, recipient: @reader)
@@ -112,7 +126,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
     assert_nil reply.reload.content
   end
 
-  test "the inbox and its unread indicator hide blocked and inaccessible comments" do
+  test "the inbox hides blocked and inaccessible comments" do
     follow_post(@reader, following: true)
     comment = publish(@author, "Only visible with access.")
     item = Community::Notification.find_by!(source: comment.content, recipient: @reader)
@@ -122,7 +136,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
 
     sign_in(@reader)
     get notifications_path
-    assert_select "a[aria-label='Notifications (unread)']"
+    assert_select "a[href=?]", notifications_path, count: 0
     assert_select "button", text: /New comment on The Quiet Hour/
 
     [ [ @reader, @author ], [ @author, @reader ] ].each do |blocker, blocked|
@@ -166,7 +180,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
   end
 
   test "resetting to the default deletes a mute and queued notifications use the current rating choices" do
-    settings(@reader, ratings: [ "unrated" ])
+    settings(@reader, ratings: [ "not_rated" ])
     follow_post(@reader, following: false)
     queued = publish(@author, "A comment while the film was muted.", deliver: false)
     follow_post(@reader, following: true)
@@ -418,7 +432,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
 
   def publish_curation(film_ids: [ @film.id ])
     Community::Curations::PublishCuration.call(community_user: @author.community_user, title: "Quiet houses",
-      description: "Films about unsettling houses.", reference_film_ids: film_ids, reference_comments: {})
+      description: "Films about unsettling houses.", film_ids: film_ids, film_comments: {})
   end
 
   def curation_follow(user, curation, following:, film: nil)
@@ -454,7 +468,7 @@ class CommunityNotificationsTest < ActionDispatch::IntegrationTest
   def assert_hidden(item)
     get notifications_path
     assert_response :ok
-    assert_select "a[aria-label='Notifications (unread)']", count: 0
+    assert_select "a[href=?]", notifications_path, count: 0
     assert_select "form[action=?]", open_notification_path(item), count: 0
     post open_notification_path(item)
     assert_response :not_found

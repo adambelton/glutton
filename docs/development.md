@@ -1,5 +1,7 @@
 # Development guide
 
+Use the [product direction](glutton-product-identity.md) to evaluate changes, the [product brief](product_brief.md) for exploratory areas, and the [implementation plan](implementation_plan.md) for delivery commitments.
+
 ## Setup and verification
 
 Develop and test locally. Render production is the only hosted Glutton environment.
@@ -47,7 +49,25 @@ Once the PR merges, check local changes and preserve any unrelated edits or untr
 
 Keep production data, database backups, catalogue exports and exports containing user information in private storage outside the Git checkout. Use synthetic data for fixtures and examples.
 
+For local editorial analysis, [refresh and inspect the Registry film knowledge snapshot](../script/film_knowledge/README.md). It extracts film data in one read-only statement and validates a private SQLite file before replacing the previous copy.
+
 Git ignores common dump and export filenames. `bin/check-ignored-files` checks the Git index against the repository's `.gitignore` and runs first in `bin/ci`. It catches force-added files covered by those rules. The check uses filenames, so review staged changes before pushing, including exports saved under other names. Hosted CI runs after the push.
+
+## Production schema changes
+
+Render runs `bin/rails db:prepare` before switching traffic to the new web instance. The outgoing web instance can still serve requests after the migration runs. The web and GoodJob worker also deploy independently, so either service may run the previous version against the updated database. An empty table still has to support the queries issued by running code.
+
+1. **Add the replacement schema.** Keep the existing columns and keep new constraints compatible with writes from the running web and worker. For a rename, add the replacement column alongside the original. Verify locally that the versions currently live can still perform affected reads and writes after the migration.
+2. **Switch the web and worker code.** If both versions run at once, keep their reads and writes compatible for the overlap. Complete any required data migration before the new code depends on the migrated values. Verify that both services are on the intended commit, old processes have drained, a signed-in request exercises the changed path, and the worker completes an affected job. Check runtime logs for errors during the transition.
+3. **Drop obsolete columns in a separate release.** Once both services have stopped using the old columns, remove them in a later migration. Confirm that the running versions and the intended rollback version can operate after removal. A Render application rollback does not reverse a database migration.
+
+### Post-deploy data jobs
+
+The [Production post-deploy workflow](../.github/workflows/post-deploy.yml) follows successful CI on `main`. It waits for the production web and worker services to report that commit live, then starts a Render one-off job on the worker build. The Rails task verifies the build commit and migration state and records `checked_at`, `rating_assessment_jobs_queued` and `glutton_profile_refreshes_requested` once per commit. A successful check can record two zeroes. The requests and queue entries commit with the receipt. Inspect GoodJob for individual job outcomes.
+
+Before the first production run, configure `RENDER_API_KEY` as a secret and `RENDER_WEB_SERVICE_ID` and `RENDER_WORKER_SERVICE_ID` as variables in the GitHub Actions `production` environment. Use a Render credential with access to read the production deploys and create and read one-off jobs. Retry a failed workflow after checking the two live commits. For a deploy started directly in Render or for manual recovery, verify both services are live on the same commit, then run `bin/rails 'release:enqueue_post_deploy[COMMIT]'` in the matching production worker shell. Use the full SHA.
+
+Register domain enqueuers in [EnqueuePostDeployJobs](../app/services/foundation/enqueue_post_deploy_jobs.rb). Each enqueuer provides an `enqueue!` entry point that participates in the release database transaction, returns its work count, and raises on failure. Ratings checks the synthesis policy for Glutton Profile assessments and the journal and profile evidence policies for rating quality assessments. It records pending profile refreshes and queues rating quality reassessments. [Policy reassessment flow](assessment_reruns.md#assessment-policy-changes)
 
 ## Accounts and mail
 
@@ -55,21 +75,19 @@ Set `APP_ORIGIN` to the actual application origin for registration and recovery 
 
 Development uses in-memory mail delivery by default. Use `/rails/mailers` for local previews. For authorized live delivery, set `MAIL_DELIVERY=resend`, `MAIL_FROM` to a verified sender and `RESEND_API_KEY` in the ignored development environment or production process environment. Tests use local delivery.
 
-The GoodJob worker sends Community report and escalation emails. Configure the production worker with the public `APP_ORIGIN`, `MAIL_DELIVERY=resend`, verified `MAIL_FROM`, and scoped `RESEND_API_KEY` before deploying report alerts. In test mode a production delivery raises a retryable error rather than recording the message as sent.
-
 Bootstrap the first superuser directly in the database after verifying the registered account. Existing superusers can grant or revoke access with `Identity::AccountAdministration::GrantSuperuser` and `Identity::AccountAdministration::RevokeSuperuser`, supplying `user_id:` and `actor_user_id:`.
 
 Run `bin/rails identity:cleanup_expired` for one bounded pass over expired guests and pending registrations. Guest deletion cascades through viewer-owned activity and preserves shared films. Expiry blocks access independently of cleanup. Production scheduling for this command remains open. [Recurring cleanup #192](https://github.com/adambelton/glutton/issues/192)
 
-## Protected curation preview
+## Retained Community workflows
 
-Run `bin/rails community:seed_protected_curation` against the local development database. It prints the seeded post path. The task uses the Community-enabled account `hello@adambelton.com` and two horror films already marked Watched by that account.
-
-The two local preview accounts are `curation-reader-one@example.test` and `curation-reader-two@example.test`. New fixture accounts use the development-only password `local-curation-preview`. The seed reuses the accounts and curation on later runs and preserves changes made to the curation.
+Community endpoints are absent from the application router and its browser paths return 404. The test harness mounts retained routes to exercise the historical controllers. Shared navigation and forms omit Community controls. The retained alert jobs stop before enqueue or delivery. The `community:seed_protected_curation` task can still create local development fixtures. The printed post path is inaccessible in an ordinary development process.
 
 ## CommunityUser staging cutover
 
-Use one cutover window with staging account and Community writes paused. Take a pre-cutover database backup, then run the export with the old schema. Run these commands from an application shell connected to the intended database. The export can be piped through Rails runner on the legacy release.
+**Historical procedure.** This records the migration used with the retired staging environment.
+
+The cutover used one window with staging account and Community writes paused. Take a pre-cutover database backup, then run the export with the old schema. Run these commands from an application shell connected to the intended database. The export can be piped through Rails runner on the legacy release.
 
 ```sh
 bin/rails runner - export /private/path/community-users.json < script/community_user_transfer.rb
@@ -81,11 +99,15 @@ Bring the same private export into the post-deploy shell before importing. It co
 
 ## Background processing
 
-See [domain event operations](domain_event_operations.md) for worker configuration and delivery diagnostics. GoodJob schedules taste-profile refresh every 15 minutes in production. Superusers can inspect and queue a refresh of their own profile from Account. Operators can process pending requests from the console with `Ratings::TasteProfiling::ProcessProfileRefreshes.call`. See [AI configuration](ai_configuration.md) for provider setup.
+See [domain event operations](domain_event_operations.md) for worker configuration and delivery diagnostics. [Model assessment reruns](assessment_reruns.md) covers automatic triggers, manual recovery and unsupported reruns. See [AI configuration](ai_configuration.md) for provider setup.
 
 Public film imports with ready Wikipedia source context enqueue initial quality assignment on `registry_assignment`. The `bin/dev` worker includes that queue. Workers configured with an explicit queue list need to include it to process public imports.
 
-Community notifications use the `default` queue, which `bin/dev` also consumes.
+The retained Community alert jobs used the `default` queue. The application skips Community alert delivery when a queued job runs.
+
+### Rating quality prompt benchmark
+
+Run the [synthetic journal cases](../test/live/rating_quality_score_cases.yml) when changing the journal or profile scoring questions. With an approved budget and the development TypeSafe key configured, run `RATING_QUALITY_LIVE_BUDGET_USD=0.02 bin/rails test test/live/rating_quality_scores_live.rb`. The suite compares each final score and evidence source with the expected result and writes the requests and responses under the ignored `tmp/` directory. Review any mismatch before releasing a prompt change. The suite is opt-in and uses synthetic data.
 
 ## Quality vocabulary seed
 

@@ -3,17 +3,17 @@ module Views
     class FilmCollection < ::Views::Base
       RESULTS_FRAME = "library-collection-results"
 
-      def initialize(view:, page:, page_number:, ratings:, query:)
-        @view, @page, @page_number, @ratings, @query = view, page, page_number, ratings, query
+      def initialize(view:, page:, ratings:, query:)
+        @view, @page, @ratings, @query = view, page, ratings, query
       end
 
       def view_template
         page(title: t("library.browser.title"), class: "library-page", heading_outside_card: true,
           heading_action: search_bar) do
           tag(:turbo_frame, id: RESULTS_FRAME, target: "_top", aria: { live: "polite" }) do
-            render ::Library::FilmCollection.new(view: @view, page: @page, page_number: @page_number, ratings: @ratings, query: @query)
+            render ::Library::FilmCollection.new(view: @view, page: @page, ratings: @ratings, query: @query)
           end
-          render ::Library::ActionConfirmationDialog.new
+          render Shared::FilmActionConfirmationDialog.new
         end
       end
 
@@ -22,7 +22,7 @@ module Views
       def search_bar
         modes = [
           Shared::SearchBar::Mode.new(key: "local", label: t("library.browser.title"), form: film_collection_search),
-          Shared::SearchBar::Mode.new(key: "tmdb", label: t("ui.search.tmdb"), form: ::Library::TmdbFilmSearchForm.new(dropdown: true))
+          Shared::SearchBar::Mode.new(key: "tmdb", label: t("library.search.all_films"), form: ::Library::TmdbFilmSearchForm.new(dropdown: true))
         ]
         Shared::SearchBar.new(label: t("ui.search.mode"), modes:, selected: "local")
       end

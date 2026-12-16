@@ -31,7 +31,7 @@ module Views
             feature_section(:profile) do
               div(class: "demo-browser account-page") do
                 h3 { t("account.profile") }
-                render ::Account::TasteProfile.new(profile: sample_profile)
+                render ::Ratings::TasteProfileSummary.new(profile: sample_profile)
               end
             end
             feature_section(:recommendations) do
@@ -53,7 +53,6 @@ module Views
                 empty_preview
               end
             end
-            feature_section(:community)
             render ::Identity::FrequentlyAskedQuestions.new
             section(class: "demo-entry", aria: { label: t("identity.entry.demo.get_started") }) do
               h2 { t("identity.entry.demo.get_started") }

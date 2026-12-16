@@ -16,7 +16,7 @@ module Views
             end
             pagination if @result.present?
           end
-          render ::Library::ActionConfirmationDialog.new if @result.present?
+          render Shared::FilmActionConfirmationDialog.new if @result.present?
         end
       end
 
@@ -33,17 +33,17 @@ module Views
         selection = search_parameters(@result.start, @number).merge(tmdb_id:)
         render Shared::TmdbFilmSearchResultRow.new(candidate:, icon_actions: true) do
           tooltip_text = t("library.detail.add_to_watchlist")
-          render ::Library::FilmActionForm.new(url: library_tmdb_search_watchlist_path, params: selection, action_label: tooltip_text, film_title: candidate.fetch(:title),
+          render Shared::FilmActionForm.new(url: library_tmdb_search_watchlist_path, params: selection, action_label: tooltip_text, film_title: candidate.fetch(:title),
             data: { library_tmdb_selection: true }) do
             render Shared::IconButton.new(type: :submit, variant: :ghost, size: :xl, class: "ui-action-button",
-              aria: { label: tooltip_text }, data: { tooltip: tooltip_text }) { render ::Library::BookmarkPlusIcon.new }
+              aria: { label: tooltip_text }, tooltip: tooltip_text) { render ::Library::BookmarkPlusIcon.new }
           end
 
           tooltip_text = t("library.detail.add_to_watched")
-          render ::Library::FilmActionForm.new(url: library_tmdb_search_watched_path, params: selection, action_label: tooltip_text, film_title: candidate.fetch(:title),
+          render Shared::FilmActionForm.new(url: library_tmdb_search_watched_path, params: selection, action_label: tooltip_text, film_title: candidate.fetch(:title),
             data: { library_tmdb_selection: true }) do
             render Shared::IconButton.new(type: :submit, variant: :ghost, size: :xl, class: "ui-action-button",
-              aria: { label: tooltip_text }, data: { tooltip: tooltip_text }) { render ::Library::EyeCheckIcon.new }
+              aria: { label: tooltip_text }, tooltip: tooltip_text) { render ::Library::EyeCheckIcon.new }
           end
         end
       end
@@ -55,7 +55,7 @@ module Views
         following = if @result.next_cursor.present?
           library_tmdb_film_search_path(**search_parameters(@result.next_cursor, @number + 1))
         end
-        render Shared::FilmSearchPagination.new(page: @number,
+        render Shared::Pagination.new(page: @number, label: t("ui.search.pagination.label"), class_name: "film-search-pagination",
           previous: ({ href: previous } if previous.present?), next_page: ({ href: following } if following.present?))
       end
 

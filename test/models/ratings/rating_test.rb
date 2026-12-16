@@ -37,7 +37,7 @@ class Ratings::RatingTest < ActiveSupport::TestCase
 
   test "scopes compose over rating existence and dismissal with stable bounded selection" do
     freeze_time
-    unrated = @rating_film
+    not_rated = @rating_film
     dismissed = candidate(dismissed: true)
     rated = candidate
     rated_dismissed = candidate(dismissed: true)
@@ -47,14 +47,14 @@ class Ratings::RatingTest < ActiveSupport::TestCase
     newest = candidate
     owned = Ratings::RatingFilm.where(user: @user)
     assert_equal [ rated.id, rated_dismissed.id ], owned.rated.order(:id).pluck(:id)
-    assert_equal [ unrated.id, dismissed.id, newest.id ], owned.unrated.order(:id).pluck(:id)
+    assert_equal [ not_rated.id, dismissed.id, newest.id ], owned.not_rated.order(:id).pluck(:id)
     assert_equal [ dismissed.id, rated_dismissed.id ], owned.dismissed.order(:id).pluck(:id)
     assert_equal [ rated_dismissed.id ], owned.rated.dismissed.pluck(:id)
-    assert_equal [ dismissed.id ], owned.unrated.dismissed.pluck(:id)
-    assert_equal [ unrated.id, newest.id ], owned.pending.order(:id).pluck(:id)
-    assert_includes Ratings::RatingFilm.unrated.pluck(:id), foreign.id
-    assert_equal [ unrated.id ], Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id, limit: 1).map(&:id)
-    assert_equal [ unrated.id, newest.id ], Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id, limit: 2).map(&:id)
+    assert_equal [ dismissed.id ], owned.not_rated.dismissed.pluck(:id)
+    assert_equal [ not_rated.id, newest.id ], owned.pending.order(:id).pluck(:id)
+    assert_includes Ratings::RatingFilm.not_rated.pluck(:id), foreign.id
+    assert_equal [ not_rated.id ], Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id, limit: 1).map(&:id)
+    assert_equal [ not_rated.id, newest.id ], Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id, limit: 2).map(&:id)
   end
 
   test "choice labels and validation and duplicate errors render with strict translations" do

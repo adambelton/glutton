@@ -5,7 +5,7 @@ Date: 18 October 2026
 
 ## 1. Purpose and architectural goals
 
-Glutton helps horror enthusiasts discover films through the qualities they enjoy and dislike. Personal ratings provide implicit evidence; optional notes provide explicit context that improves scoring of subsequently rated films and, through later reassessment, previously rated films.
+Glutton is a personal horror discovery platform. Its architecture supports personal understanding and discovery through experiential film qualities. Personal expression is a product direction that can build on the same knowledge and personal film activity. Registry owns shared film knowledge, Ratings owns viewer evidence and personal preference interpretation, and discovery can use film knowledge with or without personalisation as a product requirement warrants. Personal ratings provide implicit evidence; optional notes provide explicit context that improves scoring of subsequently rated films and, through later reassessment, previously rated films. [Governing product direction](glutton-product-identity.md)
 
 The project should become a useful, sustainable product with real users. It also provides deliberate practice in domain-driven design, PostgreSQL performance, and managing domain complexity in Ruby on Rails. Architectural decisions should make domain rules and database behaviour understandable, while keeping implementation and operations manageable for an independent maintainer.
 
@@ -23,23 +23,41 @@ Expressions are optional. Users who only rate films must receive useful recommen
 
 ### Process recommendations
 
-Recommendations contain spoiler-safe information, an understandable reason for the suggestion, and potentially trailers and external ratings where integrations permit. A viewer can mark a film watched, accept it, or reject it. Acceptance adds it to their Watchlist through a Library subscriber.
+Recommendations show spoiler-safe film information, a match score when available and a trailer when Registry has one. Per-film explanations and external ratings remain separate designs. A viewer can mark a film watched, accept it, or reject it. Acceptance adds it to their Watchlist through a Library subscriber.
 
 Recommendations uses its own response and suppression state for eligibility. Watchlist and Watched activity suppresses a film through Library events. Recommendation acceptance and rejection supply no enjoyment scores.
 
-Marking an unrated film watched from its Watchlist card opens the film-specific rating form after saving the move. Viewers can return to Watched without rating.
+Marking a film without a rating as watched from its Watchlist card opens the film-specific rating form after saving the move. Viewers can return to Watched without rating.
 
 ### Manage the library
 
-The library provides Watchlist and Watched views. Watched films may be awaiting a rating or already rated. Users can revisit and change ratings and expressions, reconsider dismissed films, and inspect film information and qualities through spoiler-labelled links normally shown in the watched Library view.
+The library provides Watchlist and Watched views. Watched films may be awaiting a rating or already rated. Users can revisit and change ratings and expressions. Reconsidering dismissed films and accessing spoiler-labelled film information and qualities from Watched are separate designs.
 
 Library stores Watchlist and Watched entries. Marking a film Watched makes it available for rating. Removing a Watchlist entry publishes an event that keeps the film suppressed in Ratings. Recommendations discards records created solely for suppression and preserves previously recommended or answered records.
 
-A separate conversational reflection interface is a possible future feature, not required for the core product or initial architecture. Community editing, streaming availability, donations and affiliate integrations are also later concerns.
+A separate conversational reflection interface is a possible future feature, not required for the core product or initial architecture. Streaming availability, donations and affiliate integrations are separate concerns.
 
-### Participate in Community
+### Retained Community implementation
 
-Community supports two concrete post types. Eligible members create Community Curations, which group film endorsements in an ordered list. Film Debrief follows, with one long-lived, system-created post per film and spoiler-friendly branching replies. The preferred direction is a shared board. Film search finds the debrief and curations that include the same canonical film. Each post applies its own access and lifecycle rules. A future Classic designation would keep a curation open permanently. See the [launch architecture](community_niche_requests_architecture.md) and the [community discovery brief](glutton-community-discovery.md).
+The previous collaborative discovery design is retired. Community entry points and notification jobs are disabled in application code. Stored contributions and the Community domain remain under existing lifecycle rules, including account closure and restore replay. The [historical architecture](community_niche_requests_architecture.md) records the retained invariants. Optional external sharing of personal artefacts is exploratory and has no agreed domain, publication or storage design.
+
+### Collective experiential film knowledge
+
+Individual preference assessment and deriving collective film knowledge serve distinct purposes, even where they use the same private source observation. Current processing uses notes for personal rating assessment and profile synthesis. Existing Registry classification uses source material and accepted associations. The [product decision](glutton-product-identity.md#film-knowledge-and-personal-preference) gives personal observations a second purpose and establishes richer shared knowledge as a foundation for personalised and non-personalised discovery.
+
+Keep private source text, derived personal preferences and shared film knowledge distinct. Existing ownership rules for Ratings observations and profiles and Registry's accepted catalogue still apply. The design of a future collective workflow must establish how evidence is accessed and validated, which outputs can be used by discovery, and how privacy and lifecycle rules are enforced. Workflow ownership, contracts, schedules, storage and scoring effects remain open.
+
+### Potential shared capabilities
+
+The [product discovery examples](product_brief.md#72-areas-for-product-discovery) suggest that several activities may use three independent inputs.
+
+- **Experiential criteria.** The qualities or experiences the viewer wants to find or compare, potentially drawn from a film the viewer chooses or selected directly.
+- **Candidate population.** The full catalogue, Watchlist, previously watched films or positively rated films.
+- **Personal or contextual constraints.** Additional filters, such as a rating range, desired mood or limits associated with a particular activity.
+
+This separation could be useful for reference-based discovery, library exploration, curations, comparisons and games. Artefact generation might likewise serve several personal activities, with formats chosen for use elsewhere and no need for a hosted copy. Validate reuse against concrete workflows before introducing a shared abstraction, storage design or ownership boundary.
+
+Comparative choices and written explanations have different meanings from explicit ratings and accepted film classifications. Any future pathway from an activity into personal or collective knowledge needs agreed evidence, privacy and lifecycle rules. Choices do not automatically revise ratings or film qualities. [Evidence and privacy requirements](product_brief.md#611-experiential-film-knowledge-and-personal-evidence)
 
 ## 3. Proposed system shape
 
@@ -69,7 +87,7 @@ Boundaries follow distinct activities and their language, not a generic user–f
 | Library | Canonical user–film relationship: Watchlist and Watched; library management | Does not own purpose-specific presentation histories, ratings or inferred preferences |
 | Ratings | Rating presentations and responses, ratings, original expressions, scoring, taste profiles and inferred preferences | Rating submission, scoring and profile building are distinct capabilities. First submission publishes viewing evidence. |
 | Recommendations | Selection, eligibility, ranking, explanations, presentation and response history | Maintains eligibility from Library and Ratings events. Acceptance publishes a fact for Library to consume. |
-| Community | Public profiles, usernames and avatars, curations, endorsements, debriefs, discussions, reporting, moderator roles, member blocking and suspension of Community access | Community applies its own participation and content rules. See the [launch design](community_niche_requests_architecture.md#domain-ownership). |
+| Community (retained, disabled) | Public profiles, usernames and avatars, curations, endorsements, debriefs, discussions, reporting, moderator roles, member blocking and suspension of Community access | Community applies its own participation and content rules. See the [historical design](community_niche_requests_architecture.md#domain-ownership). |
 | Identity | Guest and registered accounts, expiry, credentials, sessions, conduct receipts, account closure and restore replay | Supplies authoritative account state and site superuser authority. |
 | Foundation | Event transport, stream sequencing, delivery receipts and recovery | Publishers and subscribers own product rules and their domain effects. |
 
@@ -77,7 +95,7 @@ Owner clarification, 26 October 2026: domain boundaries are ownership boundaries
 
 Ratings contains separate capabilities for recording evidence, scoring, profile building and reassessment. They share domain language; the original evidence/inferred interpretation distinction remains an invariant inside this domain, not a separate Taste boundary. Library is the canonical collection, while Ratings/Recommendations records describe their specific activities. These records need not share a data model.
 
-A Ratings “haven’t seen it” response suppresses later rating prompts without creating a Library entry or excluding recommendation eligibility. Recommendations assumes candidates are unwatched absent evidence otherwise; its exclusion rule uses Library's classifications, not the mere existence of any user–film record. Library owns watched-but-unrated films and links to Ratings. Its rated display reflects Ratings' authoritative current rating rather than owning a duplicate value.
+A Ratings “haven’t seen it” response suppresses later rating prompts without creating a Library entry or excluding recommendation eligibility. Recommendations assumes candidates are unwatched absent evidence otherwise; its exclusion rule uses Library's classifications, not the mere existence of any user–film record. Library owns Watched entries for films without a rating and links to Ratings. Its rated display reflects Ratings' authoritative current rating rather than owning a duplicate value.
 
 Registry owns the shared quality vocabulary; Ratings interprets it as evidence about a viewer. Dynamically source people candidates from verified credits. Any apparent need to change multiple domains requires a boundary/invariant review before creating provider/consumer tasks; an occasional stable interaction is not inherently a modelling defect.
 
@@ -100,7 +118,7 @@ Qualities and quality categories are editable descriptive product data. Do not i
 
 Reprocessing replaces or supersedes an interpretation. It must not accumulate duplicate evidence. Running the same assessment or aggregation repeatedly with identical inputs must not amplify preference strength.
 
-Group constants that represent a set of model values in named modules so references carry the context of the value. For example, use `Rating::Values::BRILLIANT` and `RatingQuality::Classifications::UNEXPRESSED`.
+Group constants that represent a set of model values in named modules so references carry the context of the value. For example, use `Rating::Values::BRILLIANT` and `RatingQuality::ScoreSources::RATING_JOURNAL`.
 
 ### Service organisation and naming
 
@@ -108,11 +126,11 @@ Application services live in `app/services/<owning_domain>/<capability>` where a
 
 Technical groupings are appropriate where the responsibility is technical: Registry Sources, receiving-domain EventHandlers, and DomainEvents Publication and Delivery. Publication and delivery preserve different transaction/failure boundaries. Not every domain needs subdivisions. Models, jobs, controllers and tests remain in their conventional Rails layers; capability folders do not rename persisted models or create new access barriers.
 
-Community uses Board for the mixed post feed, search and card summaries, Curations for curation details and lifecycle, FilmDebriefs for opening and accessing debriefs, Discussions for comment threads on both post types, and Membership for conduct acceptance, member profiles and access rules.
+The retained Community domain uses Board for the mixed post feed, search and card summaries, Curations for curation details and lifecycle, FilmDebriefs for opening and accessing debriefs, Discussions for comment threads on both post types, and Membership for conduct acceptance, member profiles and access rules.
 
 Use `Browse` for paginated queries over local collections, as in `BrowseCatalogue`, `BrowseUsers`, `BrowseFilmCollection`, `BrowseCurations` and `BrowseInitialRatingFilms`. Use source-specific names for remote searches, such as `SearchTmdbFilmsForImport`. Page names describe returned values, such as `CountedPage`. Give presentation components names that identify their role when related components sit side by side, such as `TmdbFilmSearchResultRow`, `TmdbFilmSearchResultsPanel` and `TmdbSearchResultsFrame`.
 
-Keep closely collaborating commands, queries, calculations, AI operations, validators, value objects and assets together; group domain exceptions in the domain’s errors directory. Flat capability interiors make their collaborations traceable. Keep question JSON and prompt text adjacent to their consuming operations. Versioned operation assets use the consuming Ruby file stem with a numbered suffix, such as `evaluate_explicit_qualities.rb` and `evaluate_explicit_qualities_v1.json`; shared provider configuration keeps its provider-oriented name. There is no global queries, values, policies or AI layer; a supporting object belongs beside its closest collaborators. TmdbMetadata and WikipediaContext therefore remain in Registry::Sources, while Subscription remains in DomainEvents::Delivery.
+Keep closely collaborating commands, queries, calculations, AI operations, validators, value objects and assets together; group domain exceptions in the domain’s errors directory. Flat capability interiors make their collaborations traceable. Keep question JSON and prompt text adjacent to their consuming operations. Use the owning service’s filename stem and a numbered suffix for versioned JSON policies, such as `check_journal_evidence.rb` and `check_journal_evidence_v1.json`. Rename the policy files with their service and preserve their contents and version numbers for a naming-only change. Shared provider configuration keeps its provider-oriented name. There is no global queries, values, policies or AI layer; a supporting object belongs beside its closest collaborators. TmdbMetadata and WikipediaContext therefore remain in Registry::Sources, while Subscription remains in DomainEvents::Delivery.
 
 Choose a class name from its responsibility, complete interface, return value and lifecycle. A `.call` method alone does not establish whether it is an operation or information object. Avoid names that could reasonably describe both a command and its resulting artefact.
 
@@ -121,7 +139,7 @@ Choose a class name from its responsibility, complete interface, return value an
 | Commands/application coordinators | ScoreRatingQualities coordinates assessment and applied scores; RefreshTasteProfile coordinates one viewer's refresh/publication; AssignInitialFilmQualities records and applies initial assignments. Use actions describing outcomes. |
 | Queries/calculations | FindCurrentRating and FilmIdsByTmdbVoteCount identify what is retrieved or derived. Preserve clear existing names rather than forcing grammatical uniformity. |
 | Information/results | NoteComparison calculates once in its constructor and exposes changes, retained notes and current mappings. It represents a comparison rather than a command called NoteChanges. |
-| Executable AI operations | EvaluateRatingQualities combines explicit and implicit judgments; EvaluateInitialFilmQualities executes support judgments and selection; GenerateTasteProfile produces validated proposed text and citations without publication. Retained input/result state does not make these passive result objects. |
+| Executable AI operations | EvaluateRatingQualities combines CheckJournalEvidence and CheckProfileEvidence; EvaluateInitialFilmQualities executes support judgments and selection; GenerateTasteProfile produces validated proposed text and citations without publication. Retained input/result state does not make these passive result objects. |
 | Persisted evaluation evidence | RatingQualityEval, FilmQualityEval and TasteProfileRevisionEval represent immutable assessment evidence/provenance. They are distinct from executable operations and applied domain results. |
 | Exceptions | Name the specific failure under its owning domain’s Errors namespace, preserving reason and recovery contracts. |
 
@@ -153,16 +171,20 @@ Views and components can orchestrate presentation and call domain services direc
 
 AI workflows follow the [AI model services design](ai_model_services_design.md), which defines the responsibilities of orchestration services, assessments, provider adapters, evaluations and result models.
 
+#### Returning after an action
+
+When a page action can return to different places, use an optional `return_to` with a fixed destination name. Carry it through the form and recovery links. The controller maps supported names to Rails route helpers and uses its default when the value is absent. Ratings also uses its default for unsupported values. Known-film Library actions reject unsupported values before applying changes. Use the authorised film to build a film-specific destination. The form can use the same destination for its Back link. See [Ratings return destinations](ratings_targeted_entry.md#return-destinations).
+
 #### Preparing data and permissions for the UI
 
 - When a page needs several domain reads, let its read operation assemble the records, collections and permissions. Pass records already loaded for the request into the reads that use them. Put empty-collection handling, ordering and preloading in the query that owns the collection. Account → Community uses `ReadProfileSettings` to compose its data and `BrowseMemberBlocks` to return the viewer's own block list.
-- Ask the owning model whether an action can be offered, then enforce the rule again against current state when the action runs. Use the same model predicates for shared rules and preserve each action's specific failures. A public profile uses `CommunityUser#can_block_member?` for its Block control. The block write checks posting access and the target under the account locks.
+- Ask the owning model whether an action can be offered, then enforce the rule again against current state when the action runs. Use the same model predicates for shared rules and preserve each action's specific failures. In the retained Community UI, a public profile uses `CommunityUser#can_block_member?` for its Block control. The block write checks posting access and the target under the account locks.
 - Use a named interface when different models supply the same information to an operation. A concern can make that shared role visible on each model. Resolve optional records at the query or helper that consumes them. Document what a missing value means and fail explicitly when a model omits a required accessor. `Blockable#member_id_for_blocking` allows an unattributed curation to return nil and requires an explicit implementation from models with a different ownership accessor.
 
 #### Required locks, cross-domain reads and collaborators
 
-- **Required lock.** The transaction owner acquires the lock and holds it through the dependent work. Pass the freshly locked record to the operation with an explicit lock precondition. A `load_user:` callback can silently substitute an ordinary read and obscure who guarantees the lock. `ChooseInitialRatingFilms` and `NextCandidates` each lock the account in their own transaction and pass the active account to the Ratings queue operation.
-- **Cross-domain read during an operation.** When the consuming operation determines the inputs or when the read must run, it yields the inputs. The orchestrator calls the owning domain’s query and returns its result through the block. The consumer applies its own rule. `ReplenishCandidateQueue` yields the excluded film IDs and shortfall only when it needs more candidates. `NextCandidates` supplies Registry’s vote-count ordering, and Ratings admits the candidates. Film Debrief visibility uses the same pattern for a Library Watched lookup. Supply data already available to the orchestrator when it satisfies the consumer’s freshness requirements.
+- **Required lock.** The transaction owner acquires the lock and holds it through the dependent work. Pass the freshly locked record to the operation with an explicit lock precondition. A `load_user:` callback can silently substitute an ordinary read and obscure who guarantees the lock. `ChooseInitialRatingFilms` and `ReplenishRatingQueue` each lock the account in their own transaction and pass the active account to the Ratings queue operation.
+- **Cross-domain read during an operation.** When the consuming operation determines the inputs or when the read must run, it yields the inputs. The orchestrator calls the owning domain’s query and returns its result through the block. The consumer applies its own rule. `SelectCandidates` yields the shortfall only when the pending queue cannot fill the requested slots. `ReplenishRatingQueue` and `PreviewCandidates` supply the shared `FindCatalogueCandidates` read, which applies Ratings exclusions to Registry’s vote-count ordering. Film Debrief visibility uses the same pattern for a Library Watched lookup. Supply data already available to the orchestrator when it satisfies the consumer’s freshness requirements.
 - **Independently meaningful collaborator.** Registry’s [`LoadFilms`](../app/services/registry/catalogue_maintenance/load_films.rb) owns batch limits, iteration and handling per-film failures. It accepts `film_loader: LoadFilm`. [`LoadFilm`](../app/services/registry/catalogue_maintenance/load_film.rb) owns one film’s import and assessment. The [batch tests](../test/services/registry/catalogue_maintenance/load_films_test.rb) substitute a callable that invokes the single-film operation with test source and assessment dependencies, exercising mixed outcomes without external calls. This substitution is within Registry. Evaluate each loader argument against the responsibility it delegates and the guarantees its caller needs.
 
 ### Asynchronous domain events
@@ -177,46 +199,25 @@ Source-backed film information is directly accessible; normal navigation is thro
 
 ## 6. Saving a rated film
 
-Scoring clarification, 22 October 2026: [Ratings scoring design](ratings_scoring_design.md) records the agreed unexpressed, implicitly expressed and explicitly expressed classifications, current-profile recomputation rules and proposed Rating/RatingQuality relationships. Profile versions and evidence classifications follow that design. The current rating flow captures original expressions; scoring and profile processing remain deferred.
+A Ratings operation validates the rating and saves the rating version and its original journal together. It queues a rating quality assessment in the same transaction. When the journal text changes, Ratings also records a pending Glutton Profile refresh. Scoring can start as soon as the rating is saved.
 
-### Record the submission
+### Rating quality assessment
 
-A Ratings operation validates its own seen confirmation and the rating, without requiring a Library watched record, then atomically persists the rating and expressions and preserves the submitted rating and original expressions. The viewer can continue rating once their input is durably saved.
+One assessment produces a complete quality score set for one rating. It runs the journal evidence check first and uses the latest published Glutton Profile for qualities that still need a profile evidence check. The overall rating supplies the baseline where neither source resolves a quality. Each score stores its `score_source` and links to the evaluation that records the policies and supporting evidence.
 
-Saving and assessment completion are distinct states. Provider failure must not lose the submission. Deferred work must be durably discoverable and retryable; the exact database-backed job or pending-work mechanism is an implementation decision.
+### Glutton Profile assessment
 
-### Branch A: quality scoring through JEV
-
-Use the rating, submitted expressions, relevant film knowledge and the applicable taste profile to produce:
-
-1. Implicit quality evidence based on the rating, interpreted using that profile.
-2. Explicit quality evidence based on the expressions submitted for this film.
-
-Record the actual profile/input versions used and reject stale work. Both kinds of scoring are handled through JEV; Claude is not required for this round of scoring. This specifies responsibility, not whether the assessments require one provider request or several.
-
-Store implicit and explicit outputs separately enough to inspect and evaluate them. How JEV represents relevance, direction and strength, and how these outputs combine, must be established through experiments.
-
-### Branch B: taste profile assessment
-
-Use an LLM call to synthesize and update the taste profile from original expressions, preserving their context. No JEV gate is assumed. Meaningful-change criteria, synthesis inputs, revision semantics and cadence remain for the Ratings implementation. Preserve original expressions and processing state so failures can be recovered without treating inferred quality scores as new user statements.
-
-Submissions without expressions do not require profile synthesis. Edits and deletions require reassessing the affected explicit evidence; an additions-only novelty check is insufficient for removing an earlier claim.
+The profile uses original journals across films. OpenAI synthesizes a narrative, anchored conclusions and a Home preview when the viewer has notes across at least two films. Inferred quality scores and rating values stay outside the synthesis evidence. The existing profile remains available while a refresh is pending. Profile publication records a request and queues reassessment of the viewer’s current ratings in the same transaction.
 
 ### Completion and concurrency
 
-The two branches may complete independently. Completed scoring can affect recommendations without waiting for profile synthesis. A new profile revision informs subsequent assessments once available, and makes historical assessments candidates for refresh.
+The workflows complete independently. A rating quality job uses the profile revision available when it starts and records that revision on the evaluation. A newer profile revision can supersede older scores without rewriting that score set. The apply step checks whether the candidate is still current and can apply. A failed or obsolete assessment leaves the last applied result in place. [Ratings scoring and concurrency](ratings_scoring_design.md)
 
-Rapid submissions may be assessed against the same profile revision while processing is pending. Record this honestly and reconcile through reassessment. Profile updates must detect an outdated base revision and merge or retry against current explicit evidence, rather than overwrite another update. The serialization strategy remains open.
+## 7. Immediate effects and reassessment
 
-## 7. Immediate effects and periodic reassessment
+Journal evidence affects the current film’s scores once its rating quality assessment completes. Later, a new Glutton Profile revision can inform the viewer’s current ratings, including the one that contributed the journal. Compatible journal answers can be reused.
 
-An expression contributes explicit evidence for its own film as soon as scoring completes. After its profile update completes, it can inform implicit scoring of subsequent submissions. Existing assessments are updated later through periodic or explicitly triggered work.
-
-Refresh considers all relevant rated films, including the implicit assessment of the submission that caused the profile change. It recomputes from authoritative inputs and selected current revisions, preserving the distinction between direct expression evidence and inferred attribution.
-
-Track freshness through input revisions rather than a single ambiguous updated timestamp. Relevant changes include ratings, expressions, taste profile, accepted film qualities, vocabulary and scoring method. Different changes may require different processing stages; a profile change need not require reclassifying unchanged expression text.
-
-The exact refresh cadence, material-change criteria and whether MVP offers a manual refresh control remain open. Coalesce superseded work, bound provider costs, and avoid claiming that recommendations incorporate a profile revision before the relevant processing completes.
+A verified production release can also request work for saved results created under stale policies. Foundation records one check per commit, with counts for rating quality jobs and Glutton Profile refresh requests. Ratings owns eligibility and evidence reuse. Changes to accepted film qualities or their definitions have a separate future reassessment path. [Policy changes and recovery](assessment_reruns.md#assessment-policy-changes)
 
 ## 8. Recommendation construction
 
@@ -246,7 +247,7 @@ Historical rating/recommendation contributions explain the scores actually produ
 
 Initial film assignment uses independent per-quality support questions in one request, without supporting-paragraph Choice requests. Paragraph-reference collection is reserved for explicit manual review and does not block normal assignment. Code selects support >=0.60 within configured category ceilings. Completed and failed/partial evaluations are retained; stale inputs prevent application and batch warnings isolate per-film failures. The [working baseline](film_qualities/README.md) retains vocabulary/question material and historical examples. No prompt migration or further tuning is required before seed loading.
 
-Follow the seed-first [implementation plan](implementation_plan.md): admin inspection, manual editing, source refresh and explicit change comparison/application remain to build. Community editing is deferred. Source refresh alone changes no accepted associations or downstream scores.
+Follow the seed-first [implementation plan](implementation_plan.md): admin inspection, manual editing, source refresh and explicit change comparison/application remain to build. Source refresh alone changes no accepted associations or downstream scores.
 
 ### Current provider decision — 18 October 2026
 
@@ -359,7 +360,7 @@ Credential authentication and session issuance use the same transaction/user loc
 
 Use secure sessions, HTTPS in production, restricted database access and filtering of email, passwords and authentication tokens from routine logs. Keep email out of model inputs and analytics. Resend is the provider for verification/password-reset delivery; use local mail previews and non-network delivery by default, with explicitly configured Resend delivery available in development for end-to-end verification. Rails Action Mailer owns multipart confirmation/reset templates and development-only previews; explicit SMTP mode uses required STARTTLS and certificate verification. Development loads ignored dotenv settings; production uses process environment. Mail logging is disabled to exclude recipients, credentials and token-bearing bodies. Callers supply authorized recipients and HTTPS links; composition performs no account transitions. Tests always remain non-network. Registered sessions follow Rails authentication conventions: persistent signed cookies backed by revocable server-side sessions, without a custom age deadline. Guest expiry remains separate. Registered-account deletion removes the account and all its sessions. Do not require names, demographic fields or public profiles. Separate identity infrastructure, custom email encryption and email-lookup hashes are not initial requirements; a complete database exposure can still link registered email to preferences.
 
-Viewer submissions and profiles are private by default; sharing expressions as inspiration requires separate consent and moderation. Source attribution and provider reuse terms must be checked before publishing catalogue material.
+Viewer submissions and profiles are private by default. If Glutton publishes a viewer’s words as editorial inspiration, it requires separate consent and moderation. Optional sharing of personal artefacts is an exploratory capability. Viewers would decide what to share, with any resulting social interaction taking place outside Glutton. Source attribution and provider reuse terms must be checked before publishing catalogue material.
 
 ## 12. Evaluation and delivery
 
@@ -396,9 +397,19 @@ Follow [current progress](implementation_plan.md) and [repository instructions](
 
 Implementation tasks belong to one domain/supporting area and one focused capability where practical. First review any apparent cross-domain work for an incorrect boundary or misplaced invariant. If ownership remains sound, consume established contracts without modifying the other domain; necessary changes require separately scoped work. UI wiring is no exception. Introduce concrete structures only when needed.
 
+### Application pages and sidebars
+
+`Shared::Layout` uses a common responsive width for the header, content and footer, capped at 1120px. Views can constrain individual components within it. Desktop content starts 22px below the header, including any guest banner. Ratings and Rating History share `Shared::SidebarPageLayout`. On desktop, their 280px sidebars sit to the left of the main panel. The main panel scrolls with the document and determines footer placement. The Ratings activity list scrolls within the space available to its sidebar.
+
+Below 1140px, the sidebar becomes a drawer above the full-width main panel. The drawer expands in the document flow and pushes the panel down. Ratings shows progress, and Rating History shows the active filter on the trigger. The History drawer displays its Filter history heading when expanded. Tablets use a bordered card. Phones use a flat trigger with a bottom divider.
+
 ### Mobile page layout
 
-At widths of 650px and below, shared pages use 16px content gutters and a 16px bottom inset, with a flat outer page container. The shared stylesheet removes the page container’s surface, border, rounding and inner padding whether the heading is inside or outside the container. New pages inherit this behavior from `Views::Base#page`. Cards within a page, dialogs and controls keep their own styles.
+At widths of 650px and below, shared pages use 16px content gutters and a 16px bottom inset, with a flat outer page container. The shared stylesheet removes the page container’s surface, border, rounding and inner padding whether the heading is inside or outside the container. New pages inherit this behaviour from `Views::Base#page`. Cards within a page, dialogs and controls keep their own styles. On Ratings and Rating History, the navigation shows the page title and the drawer starts at the top of the content area. Ratings keeps a 72px bottom inset.
+
+### Canonical film page
+
+`GET /registry/films/:id` uses the Registry Film ID. The page reads the film, the viewer’s Library and Ratings data, and their current match. Registry assembles the view data. Library and Ratings own the actions offered from the page. Admin catalogue routes use the separate Registry films controller.
 
 ### User-facing copy
 
@@ -408,9 +419,11 @@ Use standard Rails i18n locale entries for application UI, flash/error text, mai
 
 Owner-approved simplification supersedes the earlier Ratings seen/unseen question and presentation-history proposals: present a film for rating or dismissal. A dismissal only removes it from automatic Ratings rotation; it does not assert that the user has not seen it or change recommendation eligibility or Library classification. Store current queue/selection/dismissal on one RatingFilm per user/film, without presentation history or dismissal reasons. Later Library viewing evidence preserves explicit rating dismissal. The user can explicitly initiate rating from Library through the later targeted-entry task. Ratings offers the Library-owned Add to Watchlist shortcut. Recommendations owns acceptance and rejection, and offers the Library-owned Mark Watched shortcut.
 
-Ratings candidate ordering clarification: the owner subsequently approved oldest-first batches from a single persistent RatingFilm queue. Candidate selection defaults to one film and supports explicitly requested batches. Candidates admitted by Library watched events and unfinished catalogue candidates use the same created_at/ID order; newly watched entries do not jump the queue. The row stores user, film, boolean dismissal, suppression and standard timestamps. Selection records no presentation/current state. The ratings relationship supplies rated/unrated scopes; selection excludes rated rows. Catalogue replenishment fills only requested batch shortfalls under the per-user lock, preserving all existing user/film records, ratings, dismissal and suppression. New films are admitted by descending typed TMDB vote count, missing/unusable counts last and Registry ID ascending on ties. Selection and admission use Ratings-owned queue state for viewer eligibility. Library Watchlist additions suppress Ratings candidates. Removal from either Library tab preserves or applies suppression. Marking Watched releases suppression. Both preserve explicit dismissal. For this discovery implementation, Registry exposes a named vote-count ordering of film IDs. Ratings passes excluded IDs and a shortfall while holding the per-user lock. Registry performs the ordering over stored metadata in Ruby. This supersedes earlier watched-first priority descriptions.
+Ratings candidate ordering clarification: the owner subsequently approved oldest-first batches from a single persistent RatingFilm queue. Candidate selection defaults to one film and supports explicitly requested batches. Candidates admitted by Library watched events and unfinished catalogue candidates use the same created_at/ID order; newly watched entries do not jump the queue. The row stores user, film, boolean dismissal, suppression and standard timestamps. Selection records no presentation/current state. The ratings relationship supplies `rated` and `not_rated` scopes; selection excludes rated rows. Catalogue replenishment fills only requested batch shortfalls under the per-user lock, preserving all existing user/film records, ratings, dismissal and suppression. New films are admitted by descending typed TMDB vote count, missing/unusable counts last and Registry ID ascending on ties. Selection and admission use Ratings-owned queue state for viewer eligibility. Library Watchlist additions suppress Ratings candidates. Removal from either Library tab preserves or applies suppression. Marking Watched releases suppression. Both preserve explicit dismissal. For this discovery implementation, Registry exposes a named vote-count ordering of film IDs. Ratings supplies an exclusion scope and a shortfall while holding the per-user lock. Registry orders and limits the result in PostgreSQL using stored metadata. This supersedes earlier watched-first priority descriptions.
 
 ## Mobile-first navigation — 26 October 2026
+
+This section records the October navigation decision. See [Agreed navigation](implementation_plan.md#agreed-navigation) for the current Home and Glutton Profile pages, mobile selector and default entry.
 
 Agreed product structure: Ratings, Recommendations and Library are the three primary destinations, in that order. Anonymous visitors see labelled, illustrative previews of Ratings, Recommendations, Library and Glutton Profile, using shared application components, real film metadata and fictional sample activity; no identity or personal queue entry exists until meaningful explicit interaction. Product pages require login, completed registration or Continue as guest. A requested resource takes priority after entry; without one, guests go to Ratings and registered users to Library. Login/registration use dedicated pages, and login also offers guest continuation. This supersedes the earlier universal Ratings-root/no-homepage proposal.
 

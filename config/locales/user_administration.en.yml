@@ -41,7 +41,6 @@ en:
     profile_inspection:
       title: "Glutton Profile for user %{id}"
       back: Back to user
-      narrative: Profile narrative
       revision: "Profile revision %{id} · Published %{time}"
       claims: Claims and evidence
       no_claims: No saved claims and evidence for this profile.

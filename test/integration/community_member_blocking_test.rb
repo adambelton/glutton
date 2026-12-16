@@ -136,8 +136,8 @@ class CommunityMemberBlockingTest < ActionDispatch::IntegrationTest
     film = Registry::Film.create!(title: "The Woods", tmdb_metadata: { details: { genres: [ { name: "Horror" } ] } })
     Library::LibraryFilm.new(user: @author, film:).add_to_watched!
     curation = Community::Curations::PublishCuration.call(community_user: @author.community_user,
-      title: "Folk horror", description: "Horror set in the woods.", reference_film_ids: [ film.id ],
-      reference_comments: { film.id => "An excellent example." })
+      title: "Folk horror", description: "Horror set in the woods.", film_ids: [ film.id ],
+      film_comments: { film.id => "An excellent example." })
     root = curation.comments.sole
     sign_in(@reader)
     reply_path = reply_community_post_comment_path(curation, root)

@@ -27,7 +27,9 @@ module Admin
       def film_result(candidate)
         tmdb_id = candidate.fetch(:tmdb_id)
         film_id = @result.fetch(:registry_ids)[tmdb_id]
-        render Shared::TmdbFilmSearchResultRow.new(candidate:) do
+        link = { href: "https://www.themoviedb.org/movie/#{tmdb_id}", class: "film-search-title-link",
+          target: "_blank", rel: "noopener noreferrer", title: t("ui.open_film_on_tmdb") }
+        render Shared::TmdbFilmSearchResultRow.new(candidate:, link:) do
           if film_id.present?
             render RubyUI::Link.new(href: admin_film_path(film_id), variant: :ghost, size: :sm,
               aria: { label: t("admin.tmdb.record", title: candidate.fetch(:title)) }, data: { turbo_frame: "_top" }) do
@@ -65,7 +67,7 @@ module Admin
           page_path(page + 1)
         end
         current, total = batch_count > 1 ? [ batch, batch_count ] : [ page, [ page, total_pages ].max ]
-        render Shared::FilmSearchPagination.new(page: current, total:,
+        render Shared::Pagination.new(page: current, total:, label: t("ui.search.pagination.label"), class_name: "film-search-pagination",
           previous: ({ href: previous } if previous.present?), next_page: ({ href: following } if following.present?))
       end
 

@@ -23,9 +23,6 @@ en:
       import_failed: "The film could not be imported. %{reason}"
     pagination:
       label: Pagination
-      page: "Page %{number} of %{total}"
-      previous: Previous page
-      next: Next page
       records:
         one: "%{count} result"
         other: "%{count} results"

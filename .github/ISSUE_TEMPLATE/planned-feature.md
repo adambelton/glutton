@@ -10,7 +10,7 @@ labels: enhancement
 
 ## Context
 
-<!-- Include relevant examples, evidence, and the owning area if known. -->
+<!-- Describe what the viewer can understand, discover, create or express and why that is useful to them. Include relevant evidence. Link the governing product direction and note the owning area if known. Distinguish an approved deliverable from an exploratory capability. When comparing options, consider personal utility, external expression and shareable output where relevant. Use the product brief’s “Evaluating prospective capabilities” criteria. -->
 
 ## Acceptance criteria
 

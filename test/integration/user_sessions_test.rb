@@ -20,9 +20,10 @@ class UserSessionsTest < ActionDispatch::IntegrationTest
     SessionsController.allow_forgery_protection = true
     SessionsController::RATE_LIMIT_STORE.clear
     Rails.application.routes.draw do
-      get "community", to: "community/board#show", as: :community
       draw :public_information
       root "landing#show"
+      get "home", to: "dashboard#show", as: :home
+      resource :glutton_profile, path: "glutton-profile", only: :show
       resource :library, only: :show, controller: :library
       resource :recommendation, only: :show, controller: :recommendations
       resource :rating, only: [ :new, :create, :edit, :update ], controller: :ratings

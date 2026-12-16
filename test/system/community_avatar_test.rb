@@ -10,7 +10,7 @@ class CommunityAvatarTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: user.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
     visit account_community_path
 
     assert_no_selector "dialog[open]"

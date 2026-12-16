@@ -1,5 +1,7 @@
 # Community safety assessments
 
+> **Historical assessment.** The findings below describe the Community pilot and its controls on the assessment date. Community is disabled in the [personal-discovery implementation](../implementation_plan.md#retained-community-implementation). The historical evidence remains relevant to reviewing any outstanding obligations or prior reports.
+
 Assessment date: 29 November 2026  
 Accountable operator: Adam Belton
 
@@ -14,7 +16,7 @@ The intended audience is horror-film fans. In this assessment, “children” ha
 ### Evidence and reasoning for Stage 2
 
 - **Actual use.** The service owner recruited the UK-accessible pilot from friends and colleagues known to them, and confirmed that every participant was an adult. This evidence is specific to the invited pilot. It gives limited evidence about uptake once access broadens.
-- **Likely uptake.** The owner confirmed that launch promotion does not target under-18s. The [product brief](../product_brief.md#2-users-and-principles), [product positioning](../glutton-product-identity.md) and [landing-page copy](../../config/locales/identity_entry.en.yml) show a focused offering for horror enthusiasts, centred on film discovery, post-watch journaling and discussion. User profiles and discussion could appeal to some older teenagers. The reviewed design and launch plans give no specific reason to expect material under-18 uptake. The judgement draws on the service's content, features and promotion strategy. No comparable-audience data was used.
+- **Likely uptake.** The owner confirmed that launch promotion does not target under-18s. The [product brief](https://github.com/adambelton/glutton/blob/06e486f72b75427afedd84a80cdc8279f441d0bb/docs/product_brief.md#2-users-and-principles), [product positioning](https://github.com/adambelton/glutton/blob/06e486f72b75427afedd84a80cdc8279f441d0bb/docs/glutton-product-identity.md) and [landing-page copy](https://github.com/adambelton/glutton/blob/06e486f72b75427afedd84a80cdc8279f441d0bb/config/locales/identity_entry.en.yml) at the time of the assessment show a focused offering for horror enthusiasts, centred on film discovery, post-watch journaling and discussion. User profiles and discussion could appeal to some older teenagers. The reviewed design and launch plans give no specific reason to expect material under-18 uptake. The judgement draws on the service's content, features and promotion strategy. No comparable-audience data was used.
 - **Outcome and review.** On this finding, the access assessment does not trigger a separate children's risk assessment. Repeat the access assessment by 29 November 2027, or sooner before a relevant significant change to the service or if evidence indicates a significant increase in under-18 use. Reconsider the evidence if promotion or features change in a way that could materially shift the audience. [Ofcom guidance, sections 4–5 and annex 1](https://www.ofcom.org.uk/siteassets/resources/documents/consultations/category-1-10-weeks/statement-age-assurance-and-childrens-access/childrens-access-assessments-guidance.pdf?v=395679)
 
 ## Illegal-content risk assessment

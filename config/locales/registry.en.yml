@@ -1,6 +1,25 @@
 en:
   registry:
+    film_page:
+      unavailable: Film unavailable
+      unavailable_message: This film could not be found.
+      back_to: "Back to %{destination}"
+      no_synopsis: No synopsis available.
+      watch_trailer: Watch trailer
+      sources: Sources
+      match_score: Match score
+      your_rating: Your rating
+      unrated: N/A
+      your_journal: Your journal
+      qualities: Qualities
+      no_qualities: No qualities are available for this film yet.
+      your_quality_scores: Your quality scores
+      no_scores: There are no quality scores for this rating yet.
+      quality_groups:
+        no_preference: Qualities with no preference signal
+        unscored: Qualities without a score
     film_presentation:
+      trailer_for: "Trailer for %{title}"
       year: "(%{year})"
       tmdb: TMDB
       wikipedia: Wikipedia

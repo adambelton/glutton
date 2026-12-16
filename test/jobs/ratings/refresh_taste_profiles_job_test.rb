@@ -17,6 +17,24 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     Rails.application.config.x.openai_client = @openai_client
   end
 
+  test "a queued summary reports the next enabled check" do
+    viewer = Identity::UserGuest.create!
+    config = GoodJob.configuration.options
+    previous = config[:enable_cron]
+    config[:enable_cron] = true
+    cron = GoodJob::CronEntry.find(:ratings_taste_profile_refresh)
+    cron.enable
+
+    travel_to Time.utc(2026, 12, 5, 11, 5) do
+      add_profile_evidence(viewer)
+      feedback = Ratings::TasteProfiling::ReadRatingFeedback.call(user_id: viewer.id, since: 15.minutes.ago, rating_ids: [])
+      assert_equal :queued, feedback.fetch(:summary_state)
+      assert_equal Time.utc(2026, 12, 5, 11, 15), feedback.fetch(:next_summary_check)
+    end
+  ensure
+    config[:enable_cron] = previous if config.present?
+  end
+
   test "quarter-hour cron runs one batch at a time and the next tick recovers pending work" do
     cron = GoodJob::CronEntry.find(:ratings_taste_profile_refresh)
     tick = Time.utc(2026, 11, 9, 10)
@@ -28,15 +46,16 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     film = Registry::Film.create!(title: "Quiet dread")
     rating_film = Ratings::RatingFilm.create!(user:, film:)
     rating_film.submit_rating!(value: "brilliant", notes: "I liked the quiet dread.")
+    add_profile_evidence(user)
     calls = 0
     synthesizer = lambda do |input:, **|
-      notes = input.fetch("note_changes").select { |change| change.fetch("after_rating_id") }
       calls += 1
+      assert_equal :running, Ratings::TasteProfiling::ReadRatingFeedback.call(user_id: user.id, since: tick, rating_ids: []).fetch(:summary_state)
       raise Ratings::Errors::TasteProfileRefreshFailed.new(reason: :provider_failure) if calls == 1
 
-      note = notes.sole
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
-        "profile" => "Enjoys quiet dread.", "conclusions" => [ { "anchor" => "Enjoys quiet dread.", "claim" => "Enjoys quiet dread.", "explanation" => "The viewer praised quiet dread.", "citations" => [ { "rating_id" => note.fetch("after_rating_id"), "quote" => note.fetch("after") } ] } ] }
+        "profile" => "Enjoys quiet dread.", "summary" => "You enjoy quiet dread.",
+        "conclusions" => [ { "anchor" => "Enjoys quiet dread.", "claim" => "Enjoys quiet dread.", "explanation" => "The viewer praised quiet dread.", "citations" => profile_citations(input) } ] }
     end
     Rails.application.config.x.openai_client = taste_profile_openai_stub(synthesizer)
 
@@ -46,12 +65,14 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     assert_equal "ratings_assessment", cron.jobs.sole.queue_name
     assert_nil perform_next(cron).unhandled_error
     assert Ratings::TasteProfileRefreshRequest.exists?(user:)
+    assert_equal :queued, Ratings::TasteProfiling::ReadRatingFeedback.call(user_id: user.id, since: tick, rating_ids: []).fetch(:summary_state)
 
     travel 15.minutes
     cron.enqueue(tick + 30.minutes)
     assert_nil perform_next(cron).unhandled_error
     assert_equal 2, calls
     refute Ratings::TasteProfileRefreshRequest.exists?(user:)
+    assert_equal :refreshed, Ratings::TasteProfiling::ReadRatingFeedback.call(user_id: user.id, since: tick, rating_ids: []).fetch(:summary_state)
     revision = Ratings::TasteProfile.find_by!(user:).current_revision
     assert_equal "Enjoys quiet dread.", revision.profile
     assert_equal revision.id, Ratings::RatingQualityReassessmentRequest.find_by!(user:).taste_profile_revision_id
@@ -64,19 +85,21 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     film = Registry::Film.create!(title: "Quiet dread")
     [ user, other ].each do |viewer|
       Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant", notes: "Reflection #{viewer.id}")
+      add_profile_evidence(viewer)
     end
     cron = GoodJob::CronEntry.find(:ratings_taste_profile_refresh)
     requests = []
     synthesizer = lambda do |input:, **|
       notes = input.fetch("note_changes").select { |change| change.fetch("after_rating_id") }
-      notes = notes.sole
+      notes = notes.first
       requests << notes.fetch("after")
       cron.enqueue(Time.current)
       assert perform_next(cron).retried?
 
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
-        "profile" => "Enjoys dread.", "conclusions" => [ { "anchor" => "Enjoys dread.", "claim" => "Enjoys dread.", "explanation" => "Source notes.",
-          "citations" => [ { "rating_id" => notes.fetch("after_rating_id"), "quote" => notes.fetch("after") } ] } ] }
+        "profile" => "Enjoys dread.", "summary" => "You enjoy dread.",
+        "conclusions" => [ { "anchor" => "Enjoys dread.", "claim" => "Enjoys dread.", "explanation" => "Source notes.",
+          "citations" => profile_citations(input) } ] }
     end
     Rails.application.config.x.openai_client = taste_profile_openai_stub(synthesizer)
 

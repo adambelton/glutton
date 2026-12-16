@@ -1,7 +1,7 @@
 module Library
   class FilmCollection < Shared::Base
-    def initialize(view:, page:, page_number:, ratings:, query: "", preview: false)
-      @view, @page, @page_number, @ratings, @query, @preview = view, page, page_number, ratings, query, preview
+    def initialize(view:, page:, ratings:, query: "", preview: false)
+      @view, @page, @ratings, @query, @preview = view, page, ratings, query, preview
     end
 
     def view_template(&block)
@@ -12,21 +12,16 @@ module Library
       else
         render ::Library::FilmGrid.new(entries: @page.entries, link_titles: !@preview), &block
       end
-      nav(class: "library-pagination", aria: { label: t("library.browser.pagination") }) do
-        pagination_link(:previous, @page_number - 1) if @page_number > 1
-        span { t("library.browser.page", number: @page_number) }
-        pagination_link(:next, @page_number + 1) if @page.next_page
-      end
+      previous = pagination_link(@page.number - 1, "prev") if @page.number > 1
+      next_page = pagination_link(@page.number + 1, "next") if @page.number < @page.total_pages
+      render Shared::Pagination.new(page: @page.number, total: @page.total_pages, label: t("library.browser.pagination"),
+        class_name: "library-pagination", previous:, next_page:)
     end
 
     private
 
-    def pagination_link(direction, number)
-      if @preview
-        span(class: "ui-link") { t("library.browser.#{direction}") }
-      else
-        text_link(t("library.browser.#{direction}"), library_path(view: @view, page: number, ratings: @ratings.presence, q: @query.presence))
-      end
+    def pagination_link(number, rel)
+      { href: library_path(view: @view, page: number, ratings: @ratings.presence, q: @query.presence), rel: }
     end
 
     def watched_view?
@@ -53,18 +48,18 @@ module Library
         ::Library::CollectionManagement::BrowseFilmCollection::RATING_FILTERS.each do |rating|
           selected = @ratings.include?(rating)
           next_ratings = selected ? @ratings - [ rating ] : @ratings + [ rating ]
-          unrated = rating == ::Library::CollectionManagement::BrowseFilmCollection::UNRATED
-          label = unrated ? t("library.browser.unrated") : rating_vocabulary.label(rating)
+          not_rated = rating == ::Ratings::RatingFilm::NOT_RATED
+          label = rating_vocabulary.label(rating)
           if @preview
             button(type: "button", value: rating, data: { selected: ("true" if selected), action: "library-preview#filter", library_preview_target: "rating" },
               aria: { label:, pressed: selected.to_s }) do
-              render ::Ratings::RatingValueIcon.new(value: (rating unless unrated), size: 14)
+              render ::Ratings::RatingValueIcon.new(value: (rating unless not_rated), size: 14)
               span(class: "library-rating-filter-label") { label }
             end
           else
             a(href: library_path(view: @view, ratings: next_ratings.presence, q: @query.presence),
               data: { selected: ("true" if selected) }, aria: { label: (selected ? t("library.browser.selected_rating", rating: label) : label) }) do
-              render ::Ratings::RatingValueIcon.new(value: (rating unless unrated), size: 14)
+              render ::Ratings::RatingValueIcon.new(value: (rating unless not_rated), size: 14)
               span(class: "library-rating-filter-label") { label }
             end
           end
@@ -86,7 +81,7 @@ module Library
         input(type: "hidden", name: "view", value: @view)
         input(type: "hidden", name: "q", value: @query) if @query.present?
         render Shared::IconButton.new(type: :submit, variant: :plain, class: "library-clear-filters",
-          disabled: !enabled, aria: { label: }, data: { tooltip: (label if enabled) }) { render Shared::CloseIcon.new }
+          disabled: !enabled, aria: { label: }, tooltip: (label if enabled)) { render Shared::CloseIcon.new }
       end
     end
   end

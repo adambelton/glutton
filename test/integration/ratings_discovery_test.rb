@@ -61,10 +61,40 @@ class RatingsDiscoveryTest < ActionDispatch::IntegrationTest
       password_confirmation: "long test password", email_confirmed_at: Time.current)
     get new_session_path
     post session_path, params: { email_address: user.email_address, password: "long test password", authenticity_token: token }
-    assert_redirected_to library_path
+    assert_redirected_to new_rating_path
     assert_no_difference "Ratings::RatingFilm.count" do
       get new_rating_path
       assert_select "form[method=get][action=?] button", choose_films_rating_path, text: I18n.t("ratings.onboarding.choose")
+    end
+  end
+
+  test "the paginated picker, Home preview and Surprise me share catalogue order" do
+    other_viewer = Identity::UserGuest.create!
+    Ratings::RatingFilm.create!(user: other_viewer, film: @film)
+    additional_films = Array.new(23) { |index| Registry::Film.create!(title: "Catalogue film #{index}") }
+    catalogue = [ @film, @next_film, *additional_films ]
+
+    open_picker
+    picker = Nokogiri::HTML(response.body)
+    authenticity_token = picker.at_css("form[action='#{surprise_rating_path}'] input[name=authenticity_token]")["value"]
+    assert_select "#rating-catalogue-1 input[type=checkbox]", count: 24 do |choices|
+      assert_equal catalogue.first(24).map { |film| film.id.to_s }, choices.map { |choice| choice["value"] }
+    end
+    assert_no_difference "Ratings::RatingFilm.count" do
+      get choose_films_rating_path(page: 2)
+      assert_select "#rating-catalogue-2 input[type=checkbox][value=?]", catalogue.last.id.to_s, count: 1
+      assert_select "#rating-catalogue-2 input[type=checkbox]", count: 1
+      get home_path
+      assert_select ".dashboard-ratings-grid .film-poster-title a", count: 5 do |titles|
+        assert_equal catalogue.first(5).map(&:title), titles.map(&:text)
+      end
+    end
+
+    assert_difference "Ratings::RatingFilm.count", 1 do
+      post surprise_rating_path, params: { authenticity_token: }
+      assert_response :see_other
+      follow_redirect!
+      assert_select "h2", @film.title
     end
   end
 

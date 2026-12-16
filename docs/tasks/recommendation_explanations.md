@@ -7,6 +7,8 @@ Owner: Recommendations
 
 Give the viewer a short, spoiler-safe reason for the selected film based on the evidence used to rank it.
 
+The [collective film knowledge direction](../glutton-product-identity.md#film-knowledge-and-personal-preference) concerns future shared film evidence. This draft concerns reasons based on the viewer's own applied scores and the film qualities used in ranking. Collective analysis and explanations drawn from it remain separate design work.
+
 ## Proposed scope
 
 - Start with a deterministic explanation from the film's matching quality contributions and the current applied Ratings evidence. Keep ranking and selection behaviour unchanged.

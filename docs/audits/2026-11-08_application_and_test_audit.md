@@ -22,7 +22,7 @@ The findings below are point-in-time evidence. Use future working records and PR
 
 Owner: Ratings.
 
-Evidence: [RatingsController#render_new](../../app/controllers/ratings_controller.rb), [Ratings::Form](../../app/components/ratings/form.rb), [Views::Ratings::New](../../app/views/ratings/new.rb).
+Evidence: [RatingsController#render_new](../../app/controllers/ratings_controller.rb), [Ratings::Form](../../app/components/ratings/form.rb), [Ratings view](../../app/views/ratings/show.rb).
 
 `render_new` determines targeted mode from `params.key?(:film_id)`. The targeted GET carries that parameter, but the form POST carries `rating_film_id` without retaining the presentation mode. A validation failure therefore renders the automatic-queue presentation: Dismiss appears and the targeted return link disappears. This is a presentation-state defect, not an ownership bypass.
 
@@ -64,7 +64,7 @@ Browse chooses Rate/Edit using the selected collection and rated-ID list; detail
 
 Consolidate the behavioural decision and presentation where useful while retaining the efficient batch read. Shared Ratings reads are permitted; do not introduce an event-derived rated flag or a separate projection merely to avoid them.
 
-Verification: list/detail agree for unrated, rated and foreign-user rating evidence; the list retains bounded query growth. Avoid replacing one duplication with an N+1 query pattern.
+Verification: list/detail agree for films with no rating, films with a rating, and rating evidence from another user; the list retains bounded query growth. Avoid replacing one duplication with an N+1 query pattern.
 
 ### A5 Low Shared transport remains Registry owned
 

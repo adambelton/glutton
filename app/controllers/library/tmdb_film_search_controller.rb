@@ -42,8 +42,8 @@ module Library
       destination = tmdb_results_path(tmdb_search)
       TmdbFilmSearch::AddTmdbFilmToLibrary.call(user_id: current_user.id, tmdb_id: tmdb_id.to_i, library_action:)
       redirect_to destination, notice: t(notice), status: :see_other
-    rescue Registry::Errors::ImportIncomplete => error
-      redirect_to destination, alert: t("library.search.import_failed", reason: error.message), status: :see_other
+    rescue Registry::Errors::ImportIncomplete
+      redirect_to destination, alert: t("library.search.import_failed"), status: :see_other
     rescue Errors::AddToWatchlistUnavailable, Errors::AddToWatchedUnavailable, Errors::FilmUnavailable
       redirect_to destination, alert: t("library.search.action_unavailable"), status: :see_other
     end

@@ -15,6 +15,8 @@ module Shared
     end
 
     def label(value)
+      return I18n.t("ratings.not_rated", raise: true) if value == Ratings::RatingFilm::NOT_RATED
+
       scope = if key == Identity::RatingVocabularies::INTERNATIONAL
         "ratings.values"
       else

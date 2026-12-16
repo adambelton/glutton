@@ -73,17 +73,14 @@ module Views
       def pagination
         number = @posts_page.number
         total = @posts_page.total_pages
-        nav(class: "community-board-pagination", aria: { label: t("community.pagination.label") }) do
-          if number > 1
-            text_link(t("community.pagination.previous"), community_path(q: @query.presence, page: (number - 1 if number > 2)),
-              rel: "prev", data: { turbo_frame: RESULTS_FRAME })
-          end
-          span { t("community.pagination.page", number:) }
-          if number < total
-            text_link(t("community.pagination.next"), community_path(q: @query.presence, page: number + 1),
-              rel: "next", data: { turbo_frame: RESULTS_FRAME })
-          end
+        previous = if number > 1
+          { href: community_path(q: @query.presence, page: (number - 1 if number > 2)), rel: "prev", data: { turbo_frame: RESULTS_FRAME } }
         end
+        next_page = if number < total
+          { href: community_path(q: @query.presence, page: number + 1), rel: "next", data: { turbo_frame: RESULTS_FRAME } }
+        end
+        render Shared::Pagination.new(page: number, total:, label: t("community.pagination.label"), class_name: "community-board-pagination",
+          previous:, next_page:)
       end
     end
   end

@@ -466,7 +466,7 @@ class CommunityFilmDebriefTest < ActionDispatch::IntegrationTest
     travel_to(updated_at) do
       watch(@member, film) if film.present?
       Community::Curations::PublishCuration.call(community_user: @member.community_user, title:, description: "A specific subgenre.",
-        reference_film_ids: (film.present? ? [ film.id ] : []), reference_comments: {})
+        film_ids: (film.present? ? [ film.id ] : []), film_comments: {})
     end
   ensure
     Library::LibraryFilm.find_by!(user: @member, film:).remove_from_watched! if film.present?

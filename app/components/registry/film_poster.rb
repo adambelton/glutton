@@ -12,7 +12,7 @@ module Registry
           width: "500", height: "750", class: "film-poster", referrerpolicy: "no-referrer")
       else
         branded = @placeholder == :wordmark
-        div(class: [ "film-poster", "poster-placeholder", ("poster-wordmark" if branded) ],
+        span(class: [ "film-poster", "poster-placeholder", ("poster-wordmark" if branded) ],
           role: "img", aria: { label: t("registry.film_presentation.no_poster", title: @title) }) do
           span do
             if branded

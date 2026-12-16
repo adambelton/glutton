@@ -1,5 +1,7 @@
 module Ratings
   class RatingFilm < ApplicationRecord
+    NOT_RATED = "not_rated".freeze
+
     belongs_to :user, class_name: "Identity::User"
     belongs_to :film, class_name: "Registry::Film"
     has_many :ratings
@@ -10,11 +12,21 @@ module Ratings
 
     scope :dismissed, -> { where(dismissed: true) }
     scope :rated, -> { where(id: Rating.select(:rating_film_id)) }
-    scope :unrated, -> { where.not(id: Rating.select(:rating_film_id)) }
-    scope :pending, -> { unrated.where(dismissed: false, suppressed: false) }
+    scope :not_rated, -> { where.not(id: Rating.select(:rating_film_id)) }
+    scope :pending, -> { not_rated.where(dismissed: false, suppressed: false) }
+
+    def self.rated_at_least?(user:, minimum:)
+      rated.where(user:).offset(minimum - 1).exists?
+    end
 
     def can_submit_rating?
       !ratings.exists?
+    end
+
+    def accepted_quality_definitions
+      film.qualities.order(:id).to_h do |quality|
+        [ quality.id.to_s, { "name" => quality.name, "match_rule" => quality.match_rule, "not_sufficient" => quality.not_sufficient } ]
+      end
     end
 
     def submit_rating!(value:, notes: nil)
@@ -61,10 +73,15 @@ module Ratings
       !dismissed?
     end
 
-    def dismiss!
-      raise Ratings::Errors::DismissalUnavailable unless can_dismiss?
+    def dismiss!(reopened: false)
+      permitted = if reopened
+        dismissed? && can_submit_rating?
+      else
+        can_dismiss?
+      end
+      raise Ratings::Errors::DismissalUnavailable unless permitted
 
-      update!(dismissed: true)
+      update!(dismissed: true, dismissed_at: Time.current)
       self
     end
 

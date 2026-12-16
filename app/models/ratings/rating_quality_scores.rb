@@ -15,17 +15,18 @@ module Ratings
       baseline = UNEXPRESSED.fetch(rating_value)
       sign = baseline <=> 0
       classifications = RatingQuality::Classifications
+      sources = RatingQuality::ScoreSources
 
       case direct
-      when "reinforces" then [ classifications::EXPLICITLY_EXPRESSED, 5 * sign ]
-      when "exception" then [ classifications::EXPLICITLY_EXPRESSED, -5 * sign ]
-      when "ruled_out" then [ classifications::EXPLICITLY_EXPRESSED, 0 ]
-      when "praises_execution" then [ classifications::IMPLICITLY_EXPRESSED, 3 ]
-      when "criticises_execution" then [ classifications::IMPLICITLY_EXPRESSED, 0 ]
+      when "reinforces" then [ sources::RATING_JOURNAL, 5 * sign, classifications::EXPLICITLY_EXPRESSED ]
+      when "exception" then [ sources::RATING_JOURNAL, -5 * sign, classifications::EXPLICITLY_EXPRESSED ]
+      when "ruled_out" then [ sources::RATING_JOURNAL, 0, classifications::EXPLICITLY_EXPRESSED ]
+      when "praises_execution" then [ sources::RATING_JOURNAL, 3, classifications::IMPLICITLY_EXPRESSED ]
+      when "criticises_execution" then [ sources::RATING_JOURNAL, 0, classifications::IMPLICITLY_EXPRESSED ]
       else
-        return [ classifications::IMPLICITLY_EXPRESSED, inferred == "reinforces" ? 3 * sign : 0 ] if inferred.present?
+        return [ sources::GLUTTON_PROFILE, inferred == "reinforces" ? 3 * sign : 0, classifications::IMPLICITLY_EXPRESSED ] if inferred.present?
 
-        [ classifications::UNEXPRESSED, baseline ]
+        [ sources::RATING, baseline, classifications::UNEXPRESSED ]
       end
     end
   end

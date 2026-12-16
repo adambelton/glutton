@@ -22,7 +22,7 @@ class CommunityModeratorAccessTest < ActionDispatch::IntegrationTest
     get admin_user_path(@member)
     assert_response :success
     role_path = admin_user_community_moderator_role_path(@member)
-    grant_token = form_input(role_path, "authenticity_token")
+    grant_token = csrf_token
 
     reviewer = open_session
     set_session(reviewer, @member)
@@ -45,8 +45,8 @@ class CommunityModeratorAccessTest < ActionDispatch::IntegrationTest
     assert board.at_css(".community-board-actions a.ui-link[href='#{community_moderation_reports_path}']")
 
     get admin_user_path(@member)
-    delete role_path, params: { authenticity_token: form_input(role_path, "authenticity_token"),
-      role_id: form_input(role_path, "role_id") }
+    delete role_path, params: { authenticity_token: csrf_token,
+      role_id: role.id }
     assert_redirected_to admin_user_path(@member)
     assert_equal @superuser, role.reload.revoked_by
     assert_predicate role.revoked_at, :present?
@@ -80,12 +80,12 @@ class CommunityModeratorAccessTest < ActionDispatch::IntegrationTest
     set_session(self, @superuser)
     get admin_user_path(@member)
     role_path = admin_user_community_moderator_role_path(@member)
-    grant_token = form_input(role_path, "authenticity_token")
+    grant_token = csrf_token
     post role_path, params: { authenticity_token: grant_token }
     assert_redirected_to admin_user_path(@member)
     follow_redirect!
-    stale_token = form_input(role_path, "authenticity_token")
-    stale_role_id = form_input(role_path, "role_id")
+    stale_token = csrf_token
+    stale_role_id = Community::ModeratorRole.active.find_by!(member: @member).id
 
     assert_no_difference "Community::ModeratorRole.count" do
       post role_path, params: { authenticity_token: grant_token }
@@ -131,7 +131,7 @@ class CommunityModeratorAccessTest < ActionDispatch::IntegrationTest
     browser.cookies[:session_id] = jar[:session_id]
   end
 
-  def form_input(path, name)
-    Nokogiri::HTML(response.body).at_css("form[action='#{path}'] input[name='#{name}']")["value"]
+  def csrf_token
+    Nokogiri::HTML(response.body).at_css("meta[name='csrf-token']")["content"]
   end
 end

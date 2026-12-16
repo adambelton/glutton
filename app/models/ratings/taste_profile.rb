@@ -1,5 +1,7 @@
 module Ratings
   class TasteProfile < ApplicationRecord
+    MINIMUM_SUPPORTING_FILMS = 2
+
     belongs_to :user, class_name: "Identity::User"
     has_many :revisions, class_name: "TasteProfileRevision"
 

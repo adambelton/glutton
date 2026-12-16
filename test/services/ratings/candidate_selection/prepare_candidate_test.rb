@@ -17,7 +17,7 @@ class Ratings::PrepareCandidateTest < ActiveSupport::TestCase
         row = prepare
       end
     end
-    assert_equal [ row.id ], Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id).map(&:id)
+    assert_equal [ row.id ], Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id).map(&:id)
     assert_equal row.id, prepare.id
     assert_equal 1, Ratings::RatingFilm.where(user: @user, film: @film).count
   end

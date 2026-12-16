@@ -10,7 +10,7 @@ module Library
       if @readonly
         div(class: "ui-action-form") { action_button(&block) }
       elsif @url.present? && @film_title.present?
-        render FilmActionForm.new(url: @url, method: @method, params: @params, action_label: @tooltip, film_title: @film_title) { action_button(&block) }
+        render Shared::FilmActionForm.new(url: @url, method: @method, params: @params, action_label: @tooltip, film_title: @film_title) { action_button(&block) }
       elsif @url.present?
         render Shared::ActionForm.new(url: @url, method: @method, params: @params) { action_button(&block) }
       else
@@ -24,7 +24,7 @@ module Library
       unavailable = @url.blank? && !@readonly
       render Shared::IconButton.new(type: (unavailable ? :button : :submit), variant: (unavailable ? :plain : :ghost), size: :xl,
         class: "ui-action-button", disabled: @readonly, aria: { label: @label, disabled: ("true" if unavailable) },
-        data: { tooltip: (@tooltip unless @readonly), in_collection: ("true" if @in_collection) }, **@attrs), &block
+        tooltip: (@tooltip unless @readonly), data: { in_collection: ("true" if @in_collection) }, **@attrs), &block
     end
   end
 end

@@ -15,7 +15,8 @@ module Ratings
         raise Errors::InsufficientFilmSelection if film_ids.size < MINIMUM_FILMS
         raise Errors::FilmUnavailable unless yield(film_ids)
 
-        film_ids.each { |film_id| RatingFilm.create!(user:, film_id:) }
+        AdmitCandidates.call(user:, film_ids:)
+        film_ids
       end
     end
   end

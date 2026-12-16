@@ -47,8 +47,8 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       assert_equal "0px", closing.style("border-top-width").fetch("border-top-width")
       assert_equal "0px", closing.style("padding-top").fetch("padding-top")
       faq = element_rectangle(find(".marketing-faq"))
-      community = element_rectangle(preview(:community))
-      assert_in_delta faq.y - (community.y + community.height), element_rectangle(closing).y - (faq.y + faq.height), 1
+      library = element_rectangle(preview(:library))
+      assert_in_delta faq.y - (library.y + library.height), element_rectangle(closing).y - (faq.y + faq.height), 1
       all(".marketing-feature:has(.marketing-preview)", count: 4).each do |feature|
         intro = element_rectangle(feature.find(".marketing-feature-intro"))
         example = element_rectangle(feature.find(".marketing-preview"))
@@ -181,7 +181,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
   test "FAQ questions disclose answers with Enter and Space using native accessible semantics" do
     visit root_path
     within ".marketing-faq" do
-      assert_selector "details:not([open])", count: 7
+      assert_selector "details:not([open])", count: 6
       assert_equal "1px", find("details:last-child").style("border-bottom-width").fetch("border-bottom-width")
       first, second = I18n.t("identity.entry.faq.questions").first(2)
       question = find("summary", text: first.fetch(:question))
@@ -335,7 +335,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
         assert_selector ".library-film", count: 3
         click_button I18n.t("library.browser.clear_rating_filters")
         assert_selector ".library-film", count: 8
-        click_button I18n.t("library.browser.unrated")
+        click_button I18n.t("ratings.not_rated")
         assert_selector ".library-film", count: 1
         assert_selector ".library-film h3", text: "Sinners"
         click_button I18n.t("library.browser.views.watchlist")
@@ -366,35 +366,36 @@ class LandingInteractionsTest < ApplicationSystemTestCase
     end
   end
 
-  test "ratings and recommendation previews disclose long synopses" do
+  test "ratings and recommendation previews give access to long descriptions" do
     overview = ("A visitor arrives in a town where nobody goes out after dark. " * 18).strip
     create_preview_catalogue(overviews: { 348 => overview, 2671 => overview, 310131 => overview })
     visit root_path
 
-    %i[ratings recommendations].each do |feature|
-      within preview(feature) do
-        if feature == :recommendations
-          click_button I18n.t("identity.entry.demo.select", position: 2, count: 3)
-          assert_selector "h2", text: "The Witch"
-        end
-        synopsis = find(".film-synopsis-text")
-        assert synopsis_clipped?(synopsis)
-        click_button I18n.t("ui.synopsis.expand")
-        assert_button I18n.t("ui.synopsis.collapse")
-        assert_not synopsis_clipped?(synopsis)
-        synopsis.send_keys(:escape)
-        assert_button I18n.t("ui.synopsis.expand")
-        assert synopsis_clipped?(synopsis)
-      end
+    within preview(:ratings) do
+      assert_selector '[role="tab"][aria-selected="true"]', exact_text: I18n.t("ratings.browser.panels.rating")
+      find('[role="tab"]', exact_text: I18n.t("ratings.browser.panels.about")).click
+      assert_selector ".rating-description", exact_text: overview
+    end
+    within preview(:recommendations) do
+      click_button I18n.t("identity.entry.demo.select", position: 2, count: 3)
+      assert_selector "h2", text: "The Witch"
+      synopsis = find(".film-synopsis-text")
+      assert synopsis_clipped?(synopsis)
+      click_button I18n.t("ui.synopsis.expand")
+      assert_button I18n.t("ui.synopsis.collapse")
+      assert_not synopsis_clipped?(synopsis)
+      synopsis.send_keys(:escape)
+      assert_button I18n.t("ui.synopsis.expand")
+      assert synopsis_clipped?(synopsis)
     end
 
     set_viewport(390, 844, mobile: true)
-    %i[ratings recommendations].each do |feature|
-      within preview(feature) do
-        synopsis = find(".film-synopsis-text")
-        assert_no_button I18n.t("ui.synopsis.expand")
-        assert_not synopsis_clipped?(synopsis)
-      end
+    within preview(:ratings) do
+      assert_selector ".rating-description", exact_text: overview
+    end
+    within preview(:recommendations) do
+      assert_no_button I18n.t("ui.synopsis.expand")
+      assert_not synopsis_clipped?(find(".film-synopsis-text"))
     end
   ensure
     reset_viewport
@@ -407,7 +408,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
   test "complete landing fits desktop tablet and mobile widths" do
     create_preview_catalogue
     visit root_path
-    assert_selector ".marketing-feature", count: 5
+    assert_selector ".marketing-feature", count: 4
     primary_properties = %w[background-color color opacity]
     primary_style = find_button(I18n.t("identity.entry.try_it_out")).style(*primary_properties)
     within preview(:ratings) do
@@ -446,19 +447,19 @@ class LandingInteractionsTest < ApplicationSystemTestCase
       mobile = width <= 650
       set_viewport(width, height, mobile:)
       assert_equal width, page.evaluate_script("window.innerWidth")
-      assert_equal %w[ratings profile recommendations library community].map { |feature| "#{feature}-preview-heading" },
-        all(".marketing-feature h2[id$='-preview-heading']", count: 5).map { |heading| heading[:id] }
+      assert_equal %w[ratings profile recommendations library].map { |feature| "#{feature}-preview-heading" },
+        all(".marketing-feature h2[id$='-preview-heading']", count: 4).map { |heading| heading[:id] }
       assert_equal preview(:recommendations).style("margin-top"), preview(:ratings).style("margin-top")
       all(".marketing-faq details:not([open]) > summary").each { |question| question.click }
-      assert_selector ".marketing-faq details[open]", count: 7
+      assert_selector ".marketing-faq details[open]", count: 6
       assert page.evaluate_script("document.documentElement.scrollWidth <= window.innerWidth"), "Overflow at #{width}px"
       footer = find(".ui-footer")
-      mark = footer.evaluate_script("getComputedStyle(this, '::before').maskImage")
       if mobile
-        assert_includes mark, "/glutton-mark.svg"
-        assert_equal "rgb(114, 222, 208)", footer.evaluate_script("getComputedStyle(this, '::before').backgroundColor")
-        links = footer.all("nav a", count: 5).map { |link| element_rectangle(link) }
-        assert_equal 5, links.map(&:y).uniq.size
+        mark = footer.find(".ui-footer-mark")
+        assert_includes mark.evaluate_script("getComputedStyle(this, '::before').maskImage"), "/glutton-mark.svg"
+        assert_equal "rgb(114, 222, 208)", mark.evaluate_script("getComputedStyle(this, '::before').backgroundColor")
+        links = footer.all("nav a", count: 4).map { |link| element_rectangle(link) }
+        assert_equal 4, links.map(&:y).uniq.size
         links.each do |link|
           assert_operator link.height, :>=, 44
           assert_in_delta width / 2.0, link.x + link.width / 2.0, 1
@@ -469,7 +470,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
           end
         end
       else
-        assert_equal "none", mark
+        assert_no_selector ".ui-footer-mark"
       end
       all(".marketing-preview .demo-browser", count: 4).each do |card|
         style = card.style("padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width", "background-color")
@@ -501,7 +502,7 @@ class LandingInteractionsTest < ApplicationSystemTestCase
     end
     click_button I18n.t("ui.dark_mode")
     assert_selector 'html[data-theme="light"]'
-    assert_equal "rgb(8, 107, 99)", find(".ui-footer").evaluate_script("getComputedStyle(this, '::before').backgroundColor")
+    assert_equal "rgb(8, 107, 99)", find(".ui-footer-mark").evaluate_script("getComputedStyle(this, '::before').backgroundColor")
   ensure
     reset_viewport
   end

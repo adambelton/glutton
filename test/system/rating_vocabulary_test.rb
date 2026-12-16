@@ -12,7 +12,7 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: user.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
 
     visit new_rating_path(film_id: film.id)
     choose "Not For Me", allow_label_click: true
@@ -96,7 +96,7 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: user.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    assert_current_path library_path
+    assert_current_path new_rating_path
 
     visit new_rating_path
     assert_selector "h2", text: film.title
@@ -115,6 +115,11 @@ class RatingVocabularySystemTest < ApplicationSystemTestCase
     assert_equal "visible", page.evaluate_script("getComputedStyle(arguments[0], '::after').visibility", trigger)
     skip = find_button(I18n.t("ratings.browser.dismiss"))
     watchlist = find_button(I18n.t("library.detail.add_to_watchlist"))
+    tabs = element_rectangle(find(".rating-interface .rating-tabs"))
+    vocabulary = element_rectangle(find(".rating-vocabulary-heading"))
+    choices_grid = element_rectangle(find("#rating-panel .rating-choices"))
+    assert_in_delta 12, vocabulary.y - (tabs.y + tabs.height), 1
+    assert_in_delta 12, choices_grid.y - (vocabulary.y + vocabulary.height), 1
     choices = all("#rating-panel .rating-choice", count: 4)
     choices.each do |choice|
       label = choice.find(".rating-choice-caption")

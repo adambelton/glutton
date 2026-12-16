@@ -10,8 +10,8 @@ class CommunityUsernameTest < ApplicationSystemTestCase
     fill_in I18n.t("identity.sessions.email"), with: user.email_address
     fill_in I18n.t("identity.sessions.password"), with: password
     click_button I18n.t("identity.sessions.sign_in")
-    within(".ui-nav") { click_link I18n.t("account.title") }
-    within(".account-tabs") { click_link I18n.t("community.title") }
+    find("header .ui-header-account").click
+    visit account_community_path
     assert_current_path account_community_path
 
     label = I18n.t("community.profile.username.label")

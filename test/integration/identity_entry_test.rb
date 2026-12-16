@@ -136,31 +136,28 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_equal ids.uniq, ids
   end
 
-  test "previews retain safe images and source labels and load only the selected trailer" do
+  test "previews retain safe images and load only the selected trailer" do
     create_marketing_catalogue(poster_paths: { 1091 => "https://evil.test/poster.jpg" })
     get root_path
     assert_select 'img[src="https://image.tmdb.org/t/p/w500/poster.jpg"]'
     assert_select ".poster-placeholder"
     assert_select 'img[src^="https://evil.test"]', count: 0
-    assert_select '[aria-labelledby="ratings-preview-heading"] .rating-film-links', count: 3
-    assert_select ".rating-film-link", text: I18n.t("registry.film_presentation.wikipedia")
-    assert_select ".rating-film-link", text: I18n.t("registry.film_presentation.tmdb")
     assert_select ".marketing-preview a[href], .recommendation-trailer img", count: 0
     assert_select ".recommendation-trailer iframe[loading=lazy][allowfullscreen]", count: 3
     assert_select ".recommendation-trailer iframe[src]", count: 1
     assert_select '.recommendation-trailer iframe[src="https://www.youtube.com/embed/yAmO3vanfDQ"][title=?]',
-      I18n.t("recommendations.trailer_for", title: "Ring"), count: 1
+      I18n.t("registry.film_presentation.trailer_for", title: "Ring"), count: 1
     assert_select ".demo-frame[hidden] iframe:not([src])", count: 2
   end
 
-  test "marketing introduces five features in order with read-only product previews" do
+  test "marketing introduces four features in order with read-only product previews" do
     create_marketing_catalogue
     get root_path
     assert_response :success
     document = Nokogiri::HTML(response.body)
-    assert_equal %w[ratings-preview-heading profile-preview-heading recommendations-preview-heading library-preview-heading community-preview-heading],
+    assert_equal %w[ratings-preview-heading profile-preview-heading recommendations-preview-heading library-preview-heading],
       document.css(".marketing-feature-intro h2").map { |heading| heading["id"] }
-    %w[ratings profile recommendations library community].each do |feature|
+    %w[ratings profile recommendations library].each do |feature|
       assert_select "##{feature}-preview-heading", I18n.t("identity.entry.features.#{feature}.title")
     end
     assert_select ".marketing-preview .recommendation-film button[disabled]", count: 9
@@ -188,7 +185,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_includes collections.last, "The Thing (1982)"
     assert_includes collections.last, "The Thing (2011)"
     watched = document.at_css('.library-preview-panel[data-view="watched"]')
-    assert_equal %w[brilliant garbage not_for_me pretty_good unrated], watched.css("[data-sample-rating]").map { |node| node["data-sample-rating"] }.uniq.sort
+    assert_equal %w[brilliant garbage not_for_me not_rated pretty_good], watched.css("[data-sample-rating]").map { |node| node["data-sample-rating"] }.uniq.sort
     assert_empty collections.first & collections.last
     %w[watchlist watched].each do |view|
       assert_select ".library-preview-panel[data-view=?] .library-preview-search[disabled] input[placeholder=?]",
@@ -198,7 +195,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_select ".marketing-preview .library-rating-filters button[value]", count: 5
     assert_select ".marketing-preview .library-pagination", count: 2
     assert_select ".marketing-preview .library-card-actions button[disabled]"
-    assert_select ".marketing-preview .library-rating-notes-badge"
+    assert_select ".marketing-preview .rating-notes-badge"
     assert_select ".marketing-preview .library-rating-icon[aria-description=?]", I18n.t("library.browser.notes_absent")
     assert_select ".marketing-preview .library-rating-icon[aria-label=?]", I18n.t("library.browser.edit_film_rating", title: "The Thing")
     assert_no_match(/translation missing/i, response.body)
@@ -208,9 +205,9 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
   test "marketing entry actions and FAQ surround the feature demonstrations" do
     get root_path
     document = Nokogiri::HTML(response.body)
-    assert_equal %w[header section section section section section section section], document.css("main.landing-demo > *").map(&:name)
+    assert_equal %w[header section section section section section section], document.css("main.landing-demo > *").map(&:name)
     assert_select ".demo-intro > p + .hero-entry-actions", count: 1
-    %w[ratings profile recommendations library community].each do |feature|
+    %w[ratings profile recommendations library].each do |feature|
       assert_select "[aria-labelledby='#{feature}-preview-heading'] .marketing-feature-intro > p:not(.preview-eyebrow)",
         count: 1, text: I18n.t("identity.entry.features.#{feature}.description")
     end
@@ -219,12 +216,11 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     assert_select ".demo-entry a[href=?]", new_session_path, count: 0
     questions = I18n.t("identity.entry.faq.questions")
     assert_equal questions.pluck(:question), document.css(".marketing-faq summary").map(&:text)
-    assert_select ".marketing-faq details:not([open]) > summary", count: 7
+    assert_select ".marketing-faq details:not([open]) > summary", count: 6
     assert_equal "marketing-faq", document.at_css(".demo-entry").previous_element["class"]
     assert_select ".demo-intro .demo-positioning", text: I18n.t("identity.entry.demo.positioning")
     assert_select ".marketing-feature > .marketing-preview", count: 4
-    assert_select '[aria-labelledby="community-preview-heading"] + .marketing-faq'
-    assert_select '[aria-labelledby="community-preview-heading"] .marketing-preview', count: 0
+    assert_select '[aria-labelledby="library-preview-heading"] + .marketing-faq'
     assert_no_match(/\bwe(?:'re|'ve|'ll)?\b|\bre-review\b|trying to|hoping to|I want to/i, document.at_css("main").text)
     assert_no_match(/translation missing/i, response.body)
   end
@@ -239,11 +235,11 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", about_path(anchor: "contact"), text: I18n.t("identity.about.contact.title")
       assert_select "a[href=?]", terms_of_service_path
       assert_select "a[href=?]", privacy_notice_path
-      assert_select "a[href=?]", community_code_of_conduct_path
+      assert_select "a[href=?]", community_code_of_conduct_path, count: 0
     end
     assert_select "body > footer p", text: I18n.t("ui.footer.copyright", year: Date.current.year)
 
-    [ terms_of_service_path, privacy_notice_path, community_code_of_conduct_path ].each do |path|
+    [ terms_of_service_path, privacy_notice_path ].each do |path|
       get path
       assert_response :success
       assert_select "body > footer a[href=?]", about_path
@@ -252,9 +248,11 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     get about_path
     assert_response :success
     assert_select "main h1", I18n.t("identity.about.title")
-    assert_select "main h2", text: I18n.t("identity.about.recommendations.title")
-    assert_select "main h3", text: I18n.t("identity.about.community.curations.title")
-    assert_select "main h3", text: I18n.t("identity.about.community.debriefs.title")
+    topics = %w[journaling recommendations film_experiences library independence]
+    assert_equal topics.map { |topic| I18n.t("identity.about.#{topic}.title") },
+      Nokogiri::HTML(response.body).css(".about-overview > section > h2").map(&:text)
+    assert_equal I18n.t("identity.about.film_experiences.paragraphs"),
+      Nokogiri::HTML(response.body).css(".about-overview > section:nth-of-type(3) > p").map(&:text)
     assert_select "#credits" do
       assert_select "h2", text: I18n.t("identity.about.credits.title")
       assert_select "a[href=?] img[alt=?]", "https://www.themoviedb.org", I18n.t("identity.about.credits.tmdb_name")
@@ -279,7 +277,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     @film.destroy!
     get root_path
     assert_response :success
-    assert_select ".marketing-feature", count: 5
+    assert_select ".marketing-feature", count: 4
     assert_select ".preview-empty", count: 3
     assert_select ".profile-narrative"
     assert_select ".demo-entry form[action=?]", guest_session_path
@@ -312,7 +310,7 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     get root_path
     assert_redirected_to new_rating_path
     follow_redirect!
-    assert_select "header a.wordmark[href=?]", new_rating_path
+    assert_select "header a.wordmark[href=?]", home_path
     assert_select ".guest-banner a[href=?]", new_registration_path
     assert_select "header select.ui-primary-navigation", count: 1
     assert_select "header a[href=?]", new_session_path
@@ -330,17 +328,17 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "registered login honors explicit destination but otherwise defaults to Library" do
+  test "registered login honors an explicit destination and the root uses the rated-film default" do
     user = registered_user
-    get new_rating_path
+    get home_path
     assert_redirected_to new_session_path
     follow_redirect!
     login(user)
-    assert_redirected_to new_rating_path
+    assert_redirected_to home_path
     get root_path
-    assert_redirected_to library_path
+    assert_redirected_to new_rating_path
     follow_redirect!
-    assert_select "header a.wordmark[href=?]", new_rating_path
+    assert_select "header a.wordmark[href=?]", home_path
     assert_select ".guest-banner", count: 0
     assert_select "header select.ui-primary-navigation", count: 1
     assert_select "header a[href=?]", new_session_path, count: 0
@@ -372,7 +370,47 @@ class IdentityEntryTest < ActionDispatch::IntegrationTest
     get root_path
     get new_session_path
     login(registered_user)
-    assert_redirected_to library_path
+    assert_redirected_to new_rating_path
+  end
+
+  test "registered sign-in defaults to Home from the fifth distinct saved rating" do
+    user = registered_user
+    rated_films = Array.new(4) do |index|
+      film = Registry::Film.create!(title: "Rated film #{index + 1}")
+      Ratings::RatingFilm.create!(user:, film:).submit_rating!(value: "pretty_good")
+    end
+    rated_films.first.rating_film.revise_rating!(previous_rating_id: rated_films.first.id, value: "brilliant")
+    fifth = Ratings::RatingFilm.create!(user:, film: @film)
+
+    get new_session_path
+    login(user)
+    assert_redirected_to new_rating_path
+
+    fifth.submit_rating!(value: "pretty_good")
+    get new_session_path
+    delete session_path, params: { authenticity_token: csrf }
+    get new_session_path
+    login(user)
+    assert_redirected_to home_path
+    get root_path
+    assert_redirected_to home_path
+  end
+
+  test "a guest with five rated films defaults to Home" do
+    get new_session_path
+    enter_guest
+    assert_redirected_to new_rating_path
+    guest = Identity::UserGuest.sole
+    5.times do |index|
+      film = Registry::Film.create!(title: "Guest rated film #{index + 1}")
+      Ratings::RatingFilm.create!(user: guest, film:).submit_rating!(value: "pretty_good")
+    end
+
+    get root_path
+    assert_redirected_to home_path
+    get new_session_path
+    enter_guest
+    assert_redirected_to home_path
   end
 
   test "expired continuation defaults and guest creation requires CSRF" do

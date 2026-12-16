@@ -21,7 +21,7 @@ module Views
 
         def profile_narrative
           section(class: "admin-detail-section", aria: { labelledby: "profile-narrative-heading" }) do
-            h2(id: "profile-narrative-heading") { t("ratings.profile_inspection.narrative") }
+            h2(id: "profile-narrative-heading") { t("account.summary") }
             revision = @profile.fetch(:revision)
             if revision.present?
               p(class: "muted") { t("ratings.profile_inspection.revision", id: revision.id, time: I18n.l(revision.created_at, format: :long)) }

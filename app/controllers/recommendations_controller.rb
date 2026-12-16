@@ -10,7 +10,7 @@ class RecommendationsController < ApplicationController
   def show
     excluded_film_id = flash[:recommendations_excluded_film_id]
     flash.delete(:recommendations_excluded_film_id)
-    result = Recommendations::CandidateSelection::NextRecommendation.call(user_id: current_user.id, excluding_film_id: excluded_film_id)
+    result = Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: current_user.id, excluding_film_id: excluded_film_id)
     render ::Views::Recommendations::Show.new(result:)
   end
 

@@ -1,10 +1,12 @@
 module Ratings
   class Form < Shared::Base
-    def initialize(film:, rating_film_id: nil, method: :post, value: nil, notes: nil, previous_rating_id: nil, errors: nil, readonly: false, dismissible: false, requested_film_id: nil, saved_rating: nil)
+    def initialize(film:, rating_film_id: nil, method: :post, value: nil, notes: nil, previous_rating_id: nil, errors: nil, readonly: false,
+      dismissible: false, requested_film_id: nil, saved_rating: nil, flow_started_at: nil, return_to: nil)
       @film, @rating_film_id, @method, @value = film, rating_film_id, method, value
       @notes, @previous_rating_id, @errors, @readonly = notes, previous_rating_id, errors, readonly
       @dismissible, @requested_film_id = dismissible, requested_film_id
       @saved_rating = saved_rating
+      @flow_started_at, @return_to = flow_started_at, return_to
       @prefix = readonly ? "example-#{film.tmdb_id}-" : ""
     end
 
@@ -22,16 +24,18 @@ module Ratings
             input(type: "hidden", name: "rating_film_id", value: @rating_film_id)
             input(type: "hidden", name: "film_id", value: @requested_film_id) if @requested_film_id.present?
             input(type: "hidden", name: "previous_rating_id", value: @previous_rating_id) if @method == :patch
+            input(type: "hidden", name: "flow_started_at", value: @flow_started_at) if @flow_started_at.present?
+            input(type: "hidden", name: "return_to", value: @return_to) if @return_to.present?
           end
         end
         if @readonly || current_user.can_view_account?
           render ::Identity::RatingVocabularyPicker.new(inline: true, preview: @readonly, id_prefix: @prefix) do |picker|
-            workspace(picker:)
+            film_content(picker:)
             actions
             picker.inline_actions
           end
         else
-          workspace
+          film_content
           actions
         end
       end
@@ -39,25 +43,21 @@ module Ratings
 
     private
 
-    def workspace(picker: nil)
+    def film_content(picker: nil)
       overview = @film.tmdb_details.overview
       div(class: "rating-film-artwork") { render Registry::FilmPoster.new(film: @film) }
       div(class: "rating-film-details") do
-        header(class: "rating-film-header") do
-          div(class: "rating-film-heading") do
-            h2 { render Registry::FilmTitle.new(film: @film) }
-            render Registry::FilmLinks.new(film: @film, readonly: @readonly)
-          end
-          if overview.present?
-            div(class: "rating-mobile-synopsis") do
-              render Shared::FilmSynopsis.new(text: overview, id: "#{@prefix}rating-mobile-synopsis")
-            end
-          end
-          panel_tabs
+        header(class: "rating-film-heading") do
+          title = @readonly ? Registry::FilmTitle : Registry::FilmTitleLink
+          h2 { render title.new(film: @film) }
         end
+        panel_tabs
         div(class: "rating-panels") do
+          panel("about") do
+            p(class: "film-synopsis-label") { t("ui.synopsis.label") }
+            p(class: "rating-description", tabindex: ("0" if overview.present?)) { overview.presence || t("ratings.browser.panels.about_empty") }
+          end
           panel("rating") do
-            render Shared::FilmSynopsis.new(text: overview, id: "#{@prefix}rating-synopsis")
             if picker.present?
               div(class: "rating-vocabulary-fields") do
                 div(class: "rating-vocabulary-heading") do
@@ -81,15 +81,16 @@ module Ratings
     def panel_tabs
       div(class: "rating-tabs", role: "tablist", hidden: true, aria: { label: t("ratings.browser.panels.label") },
         data: { rating_panels_target: "tabs", action: "keydown->rating-panels#navigate" }) do
-        %w[rating journal].each do |name|
+        %w[about rating journal].each do |name|
           journal = name == "journal"
           button(type: "button", id: "#{@prefix}#{name}-tab", role: "tab",
-            aria: { controls: "#{@prefix}#{name}-panel", description: (t("ratings.browser.panels.has_notes") if journal && @notes.present?) },
+            aria: { controls: "#{@prefix}#{name}-panel", selected: (name == "rating").to_s,
+              description: (t("ratings.browser.panels.has_notes") if journal && @notes.present?) },
             data: { rating_panels_target: "tab", rating_selection_target: ("journalTab" if journal && !@readonly), action: "rating-panels#select" }) do
             plain t("ratings.browser.panels.#{name}")
             if journal
               span(class: "rating-tab-notes", hidden: @notes.blank?, data: ({ rating_selection_target: "notesIndicator" } unless @readonly)) do
-                render ::Library::NotesIcon.new
+                render NotesIcon.new
               end
             end
           end
@@ -98,8 +99,8 @@ module Ratings
     end
 
     def panel(name, &block)
-      div(id: "#{@prefix}#{name}-panel", class: "rating-panel", role: "tabpanel",
-        tabindex: ("0" if name == "rating"),
+      div(id: "#{@prefix}#{name}-panel", class: [ "rating-panel", ("rating-about-panel" if name == "about") ], role: "tabpanel",
+        tabindex: ("0" unless name == "journal"),
         aria: { labelledby: "#{@prefix}#{name}-tab" }, data: { rating_panels_target: "panel" }, &block)
     end
 
@@ -152,23 +153,28 @@ module Ratings
           disabled: @readonly || !is_dirty? || !valid_rating,
           data: ({ rating_selection_target: "save", tooltip: } unless @readonly)) { t("ratings.browser.save") }
         if @dismissible
-          render Shared::ActionForm.new(url: dismiss_rating_path, params: { rating_film_id: @rating_film_id }, readonly: @readonly) do
-            render Shared::GhostButton.new(type: :submit, disabled: @readonly, class: "ui-action-button") { t("ratings.browser.dismiss") }
-          end
+          skip_action
           tooltip_text = t("library.detail.add_to_watchlist")
-          render ::Library::FilmActionForm.new(url: add_to_watchlist_from_ratings_path, params: { film_id: @film.id },
+          render Shared::FilmActionForm.new(url: add_to_watchlist_library_film_path(@film), params: { return_to: "ratings" },
             action_label: tooltip_text, film_title: @film.title, readonly: @readonly) do
             render Shared::IconButton.new(type: :submit, disabled: @readonly, variant: :secondary, size: :xl, class: "ui-action-button",
-              aria: { label: tooltip_text }, data: { tooltip: tooltip_text }) { render ::Library::BookmarkPlusIcon.new }
+              aria: { label: tooltip_text }, tooltip: tooltip_text) { render ::Library::BookmarkPlusIcon.new }
           end
         end
+      end
+    end
+
+    def skip_action
+      params = { rating_film_id: @rating_film_id, flow_started_at: @flow_started_at, return_to: @return_to }.compact
+      render Shared::ActionForm.new(url: dismiss_rating_path, params:, readonly: @readonly) do
+        render Shared::GhostButton.new(type: :submit, disabled: @readonly, class: "ui-action-button") { t("ratings.browser.dismiss") }
       end
     end
 
     def notes_field
       id = "#{@prefix}notes"
       div(class: "rating-notes") do
-        label(for: id) { t("ratings.browser.notes") }
+        label(for: id, class: "sr-only") { t("ratings.browser.notes") }
         textarea(id:, name: "notes", form: ("rating-form" unless @readonly), rows: 8, maxlength: Rating::MAX_NOTES_LENGTH, class: "ui-input",
           data: ({ rating_selection_target: "notes", action: "input->rating-selection#update" } unless @readonly),
           readonly: @readonly, placeholder: t("ratings.browser.notes_placeholder"),

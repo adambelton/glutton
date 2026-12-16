@@ -1,6 +1,6 @@
 # A guide to writing film notes
 
-Draft help copy for Glutton. The last section describes planned aggregate analysis and is future-facing until that capability ships.
+Draft help copy about private film notes. The final section is an internal product design note.
 
 ## Start with your reaction
 
@@ -51,16 +51,12 @@ Write down the part that’s hard to describe. “It felt like being wide awake 
 
 Glutton uses the notes you save to build your personal taste profile and interpret your ratings. A note can help Glutton understand that you liked the sense of distrust in a film, for example, and want that feeling again even in a different kind of story. Your notes are optional and aren’t published or shared with other users. You can add or revise them after rating a film. [Product brief](../product_brief.md) · [Ratings scoring design](../ratings_scoring_design.md)
 
-## How your notes will help improve Glutton
+## Draft proposition for collective experiential knowledge
 
-Once this feature is available, Glutton will look for recurring patterns across viewers’ notes. If several viewers describe the same feeling or point to the same detail, that pattern can help us describe what it feels like to watch the film. For example, different viewers might notice that the lighting and quiet rooms make a haunted house feel inviting. If that distinction comes up across films and helps people find something they want to watch, it could become a new quality.
+The dual purpose of personal observations is agreed. The following describes the intended value to viewers once collective analysis is operational. Keep the current help copy focused on available behaviour until then.
 
-Be specific when you can, and write what you actually felt. If everyone calls a film cozy and you found it oppressive, say what gave you that feeling. It helps us understand where reactions differ and what viewers are responding to.
+> Your observations help Glutton understand both your horror preferences and the films themselves. By identifying recurring patterns across users' observations, Glutton can develop richer experiential connections between films and improve discovery for everyone. Your personal notes remain private.
 
-Your notes aren’t published or shared with other users. Glutton will use recurring patterns to improve shared film descriptions and qualities. Glutton’s standard terms and Privacy Notice will explain this use.
+Explain this benefit alongside the relevant writing or reflection workflow. Encourage viewers to describe what they experienced in their own words, including what produced a reaction or when it changed. For example, details about lighting and quiet rooms can help explain why different viewers found the same haunted house inviting or oppressive. Notes stay optional and contribution takes place through ordinary private journaling.
 
-### Product direction before launch
-
-Aggregate learning from notes is planned for early implementation. Writing notes remains optional. Analysis for shared film enrichment is a standard use of notes under the product terms, with disclosure in the Privacy Notice. Shared film evidence should describe a recurring pattern supported by distinct viewers, with no publication of individual notes, quotations or identities. Preserve material differences in reactions. Keep personal taste interpretation in Ratings and shared film evidence and accepted qualities in Registry. Registry can use supported aggregate descriptions as additional evidence when JEV reassesses a film. Patterns that recur across films and would change what viewers want to watch can inform new quality definitions and exclusions.
-
-The pipeline is still to be designed. Decide what constitutes sufficient independent evidence, how revisions and deletions affect support and retained aggregates, when evidence becomes eligible for reassessment, and how to validate assignments before publication. Align the actual terms, Privacy Notice and help copy with the implemented behaviour before enabling the feature. [Ratings writing guidance](../implementation_plan.md#ratings-writing-guidance) · [Film quality requirements](../film_quality_requirements.md) · [Catalogue and source policy](../product_brief.md#53-sources-accepted-changes-and-historical-sources)
+Review the wording, actual processing, privacy information and treatment of earlier notes together before introducing the capability. Keep explicit sharing of an original observation a separate viewer choice. [Governing product direction](../glutton-product-identity.md#film-knowledge-and-personal-preference)

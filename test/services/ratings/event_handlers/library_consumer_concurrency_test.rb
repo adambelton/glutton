@@ -75,14 +75,14 @@ class Ratings::LibraryConsumerConcurrencyTest < ActiveSupport::TestCase
   test "automatic admission followed by waiting watchlist delivery preserves one suppressed candidate" do
     batch = contender = nil
     Identity::User.transaction do
-      batch = Ratings::CandidateSelection::NextCandidates.call(user_id: @guest.id, limit: 1)
+      batch = Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @guest.id, limit: 1)
       contender = blocked { deliver }
     end
     assert_equal :processed, Timeout.timeout(5) { contender.value }
     assert_equal batch.first.id, candidate.id
     assert candidate.suppressed?
     assert_equal 1, Ratings::RatingFilm.where(user: @guest, film: @film).count
-    assert_empty Ratings::CandidateSelection::NextCandidates.call(user_id: @guest.id)
+    assert_empty Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @guest.id)
   end
 
   test "submission before waiting hold preserves saved evidence" do
@@ -96,7 +96,7 @@ class Ratings::LibraryConsumerConcurrencyTest < ActiveSupport::TestCase
     assert_equal :processed, Timeout.timeout(5) { contender.value }
     assert candidate.suppressed?
     assert_equal "Original", rating.notes
-    assert_empty Ratings::CandidateSelection::NextCandidates.call(user_id: @guest.id)
+    assert_empty Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @guest.id)
   end
 
   test "hold before waiting dismissal preserves both states" do

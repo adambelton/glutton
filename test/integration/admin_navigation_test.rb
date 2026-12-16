@@ -19,7 +19,7 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
       assert_select "a[href=?]", admin_quality_categories_path, text: "Quality categories"
       assert_select "a[href=?]", admin_reciprocal_referrals_path, text: "Reciprocal Referrals"
       assert_select "a", count: 5
-      assert_select "a[href=?]", account_taste_profile_path, count: 0
+      assert_select "a[href=?]", glutton_profile_path, count: 0
       assert_select "a", text: /\A(?:Admin|Registry|Identity)\z/, count: 0
     end
     assert_select "header.ui-header, .ui-card", count: 0

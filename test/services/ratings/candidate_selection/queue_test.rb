@@ -11,7 +11,7 @@ class Ratings::QueueTest < ActiveSupport::TestCase
   end
 
   def candidates(**options)
-    Ratings::CandidateSelection::NextCandidates.call(user_id: @user.id, **options)
+    Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id: @user.id, **options)
   end
 
   def dismiss(rating_film, user = @user)
@@ -170,7 +170,7 @@ class Ratings::QueueTest < ActiveSupport::TestCase
     film = candidate
     travel Identity::UserGuest::EXPIRY_DURATION
     [ @user.id, -1 ].each do |user_id|
-      assert_raises(Identity::Errors::Unavailable) { Ratings::CandidateSelection::NextCandidates.call(user_id:) }
+      assert_raises(Identity::Errors::Unavailable) { Ratings::CandidateSelection::ReplenishRatingQueue.call(user_id:) }
       assert_raises(Identity::Errors::Unavailable) { Ratings::CandidateSelection::Dismiss.call(user_id:, rating_film_id: film.id) }
     end
     assert_not film.reload.dismissed?

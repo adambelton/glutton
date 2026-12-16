@@ -156,9 +156,10 @@ class PasswordRecoveryTest < ActionDispatch::IntegrationTest
 
   test "unrelated guest and its pending registration survive reset without merging" do
     Rails.application.routes.draw do
-      get "community", to: "community/board#show", as: :community
       draw :public_information
       root "ratings#new"
+      get "home", to: "dashboard#show", as: :home
+      resource :glutton_profile, path: "glutton-profile", only: :show
       resource :library, only: :show, controller: :library
       resource :recommendation, only: :show, controller: :recommendations
       resource :rating, only: [ :new, :create, :edit, :update ], controller: :ratings

@@ -30,7 +30,7 @@ Events name domain facts, with minimum internal user/film identity in the payloa
 
 Rating replacement preserves history and emits no revision event. A later consumer need must establish its actual meaning/payload before adding one. The Library subscriptions also handle the viewer action facts described below.
 
-The Ratings queue is oldest-first by created_at/ID, unrated, not dismissed and not suppressed. Library watched facts do not jump the queue or clear dismissal. Explicit rating entry may bypass suppression or dismissal. There is no separate presentation/current-selection or seen/unseen-answer history.
+The Ratings queue is oldest-first by created_at/ID, without a rating, not dismissed and not suppressed. Library watched facts do not jump the queue or clear dismissal. Explicit rating entry may bypass suppression or dismissal. There is no separate presentation/current-selection or seen/unseen-answer history.
 
 A Library transition publishes its resulting action once. Stream identity is per user/film and survives Library row removal/recreation. See the [Library publication contract](library_event_publication.md), [Ratings publication contract](ratings_event_publication.md) and [operations](domain_event_operations.md) for exact payloads, stream identity and recovery.
 
@@ -73,7 +73,7 @@ flowchart LR
     Watched --> SuppressRec
 ```
 
-Ratings offers the oldest eligible candidate after delivery. Eligibility requires an unrated, unsuppressed and undismissed candidate. Dismiss and Reject are local actions.
+Ratings offers the oldest eligible candidate after delivery. Eligibility requires a candidate without a rating, suppression or dismissal. Dismiss and Reject are local actions.
 
 ### Leaving Watchlist or Watched
 

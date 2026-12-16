@@ -1,5 +1,7 @@
 # Early access transfer assessment
 
+> **Assessment scope.** This record covers the early-access flows described below. The agreed collective purpose and the v2 disclosure do not extend this assessment to a new processing workflow. Review the data flows, any provider arrangements and the handling of notes collected under earlier disclosures before processing begins. [Film knowledge and personal preference](../glutton-product-identity.md#film-knowledge-and-personal-preference)
+
 Controller: Adam Belton, operating Glutton in the UK. Initial evidence reviewed 14 November 2026. The controller recorded the early-access decision on 20 November 2026.
 
 ## Data and recipients

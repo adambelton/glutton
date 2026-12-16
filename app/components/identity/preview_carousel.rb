@@ -16,7 +16,8 @@ module Identity
         nav(class: "demo-controls", hidden: true, aria: { label: t("identity.entry.demo.browse_feature", feature: t("identity.entry.features.#{@feature}.samples")) }, data: { "landing-examples-target": "controls" }) do
           p(class: "sr-only", aria: { live: "polite", atomic: "true" }, data: { "landing-examples-target": "position" }) { t("identity.entry.demo.position", position: 1, count: @labels.size) }
           @labels.each_index do |index|
-            render Shared::IconButton.new(variant: :plain, class: "demo-dot", aria: { label: t("identity.entry.demo.select", position: index + 1, count: @labels.size), current: ("true" if index.zero?) },
+            label = t("identity.entry.demo.select", position: index + 1, count: @labels.size)
+            render Shared::IconButton.new(variant: :plain, class: "demo-dot", tooltip: label, aria: { label:, current: ("true" if index.zero?) },
               data: { "landing-examples-target": "dot", action: "landing-examples#select", index: })
           end
         end

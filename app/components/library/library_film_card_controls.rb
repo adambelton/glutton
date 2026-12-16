@@ -14,11 +14,23 @@ module Library
     private
 
     def watched_actions
-      render RatingIconButton.new(library_film: @library_film, readonly: @readonly, value: @rating_value, notes: @has_notes)
+      rating_action
       if @readonly || @library_film.can_remove_from_watched?
         action(:remove_from_library, :remove_film_from_library, BookmarkMinusIcon.new, method: :delete) do
           remove_from_watched_library_film_path(@library_film)
         end
+      end
+    end
+
+    def rating_action
+      film = @library_film.film
+      if @readonly
+        render RatingIconButton.new(film:, readonly: true, value: @rating_value, notes: @has_notes)
+      elsif @library_film.can_edit_rating?
+        rating = @library_film.current_rating
+        render RatingIconButton.new(film:, url: edit_rating_path, value: rating.value, notes: rating.notes.present?)
+      elsif @library_film.can_rate?
+        render RatingIconButton.new(film:, url: new_rating_path)
       end
     end
 
