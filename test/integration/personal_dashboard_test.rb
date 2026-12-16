@@ -126,12 +126,12 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant", notes: "I liked the slow build.")
     profile = Ratings::TasteProfile.create!(user: viewer)
     first_paragraph = "You enjoy a slow build."
-    evaluation = Ratings::TasteProfileRevisionEval.create!(taste_profile: profile, input: [], output: {
+    synthesis = Ratings::TasteProfileSynthesis.create!(taste_profile: profile, input: [], output: {
       "profile" => "#{first_paragraph}\n\nThe quiet moments add to your anticipation.", "trace_id" => nil,
       "evidence" => [ { "film_id" => film.id, "film_title" => film.title, "film_release_date" => nil, "rating_id" => rating.id, "text" => rating.notes } ],
       "synthesis" => { "provider" => "openai", "model" => "stub", "usage" => { "input" => 0, "output" => 0 } }
     })
-    profile.publish_revision!(evaluation:)
+    profile.publish_revision!(synthesis:)
 
     get new_session_path
     sign_in(viewer)
@@ -380,12 +380,12 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     film = Registry::Film.create!(title: "Assessment evidence #{index}")
     qualities.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
     rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant")
-    evaluation = Ratings::RatingQualityEval.create!(rating:, input: [], output: {
+    assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
       notes: {}, calls: [],
       qualities: qualities.to_h { |quality| [ quality.id.to_s, { name: quality.name, match_rule: nil, not_sufficient: nil } ] },
       decisions: qualities.map { |quality| { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } }
     })
-    rating.apply_quality_evaluation!(evaluation:)
+    rating.apply_quality_assessment!(assessment:)
     Recommendations::RecommendationFilm.new(user: viewer, film:).suppress!
   end
 

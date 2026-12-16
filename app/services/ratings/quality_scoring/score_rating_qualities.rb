@@ -37,18 +37,18 @@ module Ratings
         ActivityMonitoring.trace_ai_workflow(TRACE_NAME, scope: ActivityMonitoring::Scopes::RATINGS, provider: @tracer_provider, tags: TRACE_TAGS,
           input: { rating_id: rating.id, notes_count: notes.size, quality_count: qualities.size }) do |span|
           trace_id = span.trace_id
-          evaluation = assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:)
-          outcome = evaluation.present? ? ActivityMonitoring::AssessmentOutcomes::ASSESSED : ActivityMonitoring::AssessmentOutcomes::SUPERSEDED
+          assessment = assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:)
+          outcome = assessment.present? ? ActivityMonitoring::AssessmentOutcomes::ASSESSED : ActivityMonitoring::AssessmentOutcomes::SUPERSEDED
           ActivityMonitoring.current_operation_span&.set_outcome(outcome)
-          span.set_attribute("rating_quality_eval_id", evaluation.id) if evaluation.present?
-          evaluation
+          span.set_attribute("rating_quality_eval_id", assessment.id) if assessment.present?
+          assessment
         end
       end
 
       private
 
       def assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:)
-        assessment = EvaluateRatingQualities.new(notes:, qualities:, rating_value: rating.value, profile_revision_id: profile_revision&.id,
+        assessment = AssessRatingQualities.new(notes:, qualities:, rating_value: rating.value, profile_revision_id: profile_revision&.id,
           profile: profile_revision&.profile, trace_id:, journal_evidence:,
           profile_evidence: rating.profile_evidence_for_reassessment).call(client: @client)
         record_and_apply(rating:, assessment:)
@@ -57,7 +57,7 @@ module Ratings
         return unless rating.can_assess_qualities_for?(profile_revision&.id, journal_policy: @journal_policy, profile_policy: @profile_policy)
 
         journal_evidence = rating.journal_evidence_for_reassessment(journal_policy: @journal_policy, profile_policy: @profile_policy)
-        assessment = EvaluateRatingQualities.new(notes:, qualities:, rating_value: rating.value, profile_revision_id: profile_revision&.id,
+        assessment = AssessRatingQualities.new(notes:, qualities:, rating_value: rating.value, profile_revision_id: profile_revision&.id,
           profile: profile_revision&.profile, trace_id:, journal_evidence:,
           profile_evidence: rating.profile_evidence_for_reassessment, previous_assessment: assessment).call(client: @client)
         record_and_apply(rating:, assessment:)
@@ -65,10 +65,10 @@ module Ratings
 
       def record_and_apply(rating:, assessment:)
         Rating.transaction(requires_new: true) do
-          evaluation = RatingQualityEval.record!(rating:, assessment:)
-          raise ActiveRecord::Rollback unless rating.apply_quality_evaluation!(evaluation:)
+          recorded_assessment = RatingQualityAssessment.record!(rating:, assessment:)
+          raise ActiveRecord::Rollback unless rating.apply_quality_assessment!(assessment: recorded_assessment)
 
-          evaluation
+          recorded_assessment
         end
       end
 

@@ -21,7 +21,7 @@ en:
     quality_description: Matching criteria and films with this accepted quality.
     associated_films: Associated films
     accepted_qualities: Accepted qualities
-    accepted_explanation: Current associations only. Stored evaluation evidence may describe an earlier source revision.
+    accepted_explanation: Current associations only. Stored assessment evidence may describe an earlier source revision.
     back_to_films: Back to films
     back_to_categories: Back to quality categories
     back_to_qualities: Back to qualities
@@ -50,9 +50,9 @@ en:
     pagination: Pagination
     empty: No records on this page.
     no_qualities: No accepted qualities are stored. This does not establish that assignment completed or that no qualities match.
-    no_evidence: No evaluation provenance is linked to this association.
-    view_evidence: "View evidence · Evaluation %{id} · Spoilers"
-    historical_evidence: Evidence below comes from the evaluation’s saved source revision, rather than the current film context.
+    no_evidence: No assessment provenance is linked to this association.
+    view_evidence: "View evidence · Assessment %{id} · Spoilers"
+    historical_evidence: Evidence below comes from the assessment’s saved source revision, rather than the current film context.
     support: "Recorded contextual support: %{value}%. This is evidence confidence, not preference value."
     evidence_paragraphs: Referenced evidence paragraphs
     metadata: TMDB metadata

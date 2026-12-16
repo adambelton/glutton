@@ -6,19 +6,19 @@ module Admin
       end
 
       def view_template
-        evaluation = @association.film_quality_eval
-        unless evaluation
+        assessment = @association.film_quality_assessment
+        unless assessment.present?
           p(class: "muted") { t("registry.no_evidence") }
           return
         end
-        output = evaluation.output
+        output = assessment.output
         quality_id = @association.quality_id.to_s
         context = output.fetch("source").fetch("wikipedia_context", {})
         references = output.fetch("evidence").fetch(quality_id, [])
         paragraphs = context.fetch("source_paragraphs", []).select { |paragraph| references.include?(paragraph.fetch("id")) }
         prefix = "evidence-#{@association.id}"
         details(class: "evidence-disclosure") do
-          summary { t("registry.view_evidence", id: evaluation.id) }
+          summary { t("registry.view_evidence", id: assessment.id) }
           div(class: "evidence-content") do
             p(class: "muted") { t("registry.historical_evidence") }
             support = output.fetch("support")[quality_id]

@@ -48,13 +48,13 @@ class FlowQualityActivityTest < ActiveSupport::TestCase
       "Journal" => [ "rating_journal", "explicitly_expressed", 1 ]
     }
     qualities = evidence.keys.map { |name| category.qualities.create!(name:) }
-    evaluation = Ratings::RatingQualityEval.create!(rating:, input: [], output: {
+    assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
       notes: {}, calls: [], qualities: qualities.to_h { |quality| [ quality.id.to_s, { name: quality.name, match_rule: nil, not_sufficient: nil } ] },
       decisions: qualities.map { |quality| { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } }
     })
     qualities.each do |quality|
       score_source, classification, score = evidence.fetch(quality.name)
-      Ratings::RatingQuality.create!(rating:, rating_quality_eval: evaluation, quality:, score_source:, classification:, score:)
+      Ratings::RatingQuality.create!(rating:, rating_quality_assessment: assessment, quality:, score_source:, classification:, score:)
     end
 
     feedback = Ratings::QualityScoring::FlowQualityActivity.call(user_id: viewer.id, since: 1.minute.ago, rating_ids: [ rating.id ])

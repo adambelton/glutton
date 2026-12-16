@@ -94,7 +94,7 @@ class TasteProfileLiveTest < ActiveSupport::TestCase
   end
 
   def cited_ids(revision)
-    notes = revision.taste_profile_revision_eval.output.fetch("evidence").index_by { |note| note.fetch("rating_id") }
+    notes = revision.taste_profile_synthesis.output.fetch("evidence").index_by { |note| note.fetch("rating_id") }
     revision.annotations.flat_map do |annotation|
       annotation.fetch("citations").map do |citation|
         id, start, ending = citation.values_at("rating_id", "start_offset", "end_offset")

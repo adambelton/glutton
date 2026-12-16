@@ -52,15 +52,15 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end)
 
-    evaluation = assess(rating, client)
+    assessment = assess(rating, client)
 
-    assert_equal 0.80, evaluation.reload.output.fetch("minimum_support")
+    assert_equal 0.80, assessment.reload.output.fetch("minimum_support")
     assert_equal 10, requests.sole.fetch(:questions).size
     assert_equal [ :notes, :qualities ], requests.sole.fetch(:state).keys.sort
     assert_includes requests.sole.fetch(:questions).fetch("notes_#{rating.id}_quality_#{@quality.id}_reinforces").fetch("instructions"),
       "contribute to why the viewer liked the film"
-    assert_equal [ rating.id ], evaluation.output.fetch("decisions").first.fetch("supporting_rating_ids")
-    assert_equal({ @quality.id => 5, @other_quality.id => 2 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal [ rating.id ], assessment.output.fetch("decisions").first.fetch("supporting_rating_ids")
+    assert_equal({ @quality.id => 5, @other_quality.id => 2 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_nil assess(rating, no_call_client)
   end
 
@@ -76,10 +76,10 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     http = Http.new(->(payload) { response(payload.fetch("questions")) })
     client = TypeSafeClient.new(token: "test-token", http_class: http, profile: :ratings)
 
-    evaluation = assess(rating, client)
+    assessment = assess(rating, client)
 
     assert_equal 140, JSON.parse(http.requests.sole.body).fetch("questions").size
-    assert_equal 28, evaluation.rating_qualities.count
+    assert_equal 28, assessment.rating_qualities.count
   end
 
   test "maximum-length multiline notes fit in one request" do
@@ -96,13 +96,13 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     end)
     client = TypeSafeClient.new(token: "test-token", http_class: http, profile: :ratings)
 
-    evaluation = assess(rating, client)
+    assessment = assess(rating, client)
 
     assert_equal 1, http.requests.size
     sent = http.requests.map { |request| JSON.parse(request.body) }
     assert_equal 140, sent.sum { |payload| payload.fetch("questions").size }
-    assert_equal sent, evaluation.input.pluck("request")
-    assert_equal 28, evaluation.rating_qualities.count
+    assert_equal sent, assessment.input.pluck("request")
+    assert_equal 28, assessment.rating_qualities.count
   end
 
   test "assesses only qualities without direct evidence against the captured profile" do
@@ -127,12 +127,12 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     end)
     client = TypeSafeClient.new(token: "test-token", http_class: http, profile: :ratings)
 
-    evaluation = assess(rating, client)
+    assessment = assess(rating, client)
 
     assert_equal 2, phases.size
-    assert_equal revision.id, evaluation.output.dig("implicit_assessment", "profile_revision_id")
+    assert_equal revision.id, assessment.output.dig("implicit_assessment", "profile_revision_id")
     assert_equal({ @quality.id => [ "rating_journal", 5 ], @other_quality.id => [ "glutton_profile", 3 ] },
-      evaluation.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
+      assessment.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
     assert_nil assess(rating, no_call_client)
   end
 
@@ -158,7 +158,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
     assert_equal revision.id, updated.profile_revision_id
     assert_equal [ "assess-implicit-quality-evidence" ], updated.input.pluck("phase")
-    assert_equal original.id, updated.inherited_explicit_evaluation_id
+    assert_equal original.id, updated.inherited_journal_assessment_id
     assert_nil updated.output.dig("implicit_assessment", "source_evaluation_ids")
     assert_equal [ 2, 2 ], original.rating_qualities.pluck(:score)
     assert_equal [ 3, 3 ], updated.rating_qualities.pluck(:score)
@@ -190,14 +190,14 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     updated = assess(rating, client)
 
     assert_equal [ "assess-explicit-quality-evidence", "assess-implicit-quality-evidence" ], updated.input.pluck("phase")
-    assert_nil updated.inherited_explicit_evaluation_id
+    assert_nil updated.inherited_journal_assessment_id
     assert_nil updated.output.dig("implicit_assessment", "source_evaluation_ids")
     assert_equal [ @other_quality.id.to_s ], updated.input.last.dig("request", "state", "qualities").keys
   ensure
     policy.define_singleton_method(:question_policy, current_policy) if current_policy
   end
 
-  test "profile reassessment preserves explicit judgments when the initial evaluation publishes during JEV work" do
+  test "profile reassessment preserves explicit judgments when the initial assessment publishes during JEV work" do
     rating = submit([ "Dread builds slowly." ])
     add_profile_evidence(@user)
     revision = publish_profile
@@ -211,10 +211,10 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
           response(questions, { "notes_#{rating_id}_quality_#{@quality.id}_reinforces" => 0.99 })
         end)
         # Record an initial assessment that started before the profile was published.
-        initial_assessment = Ratings::QualityScoring::EvaluateRatingQualities.new(notes: state.fetch(:notes),
+        initial_assessment = Ratings::QualityScoring::AssessRatingQualities.new(notes: state.fetch(:notes),
           qualities: state.fetch(:qualities), rating_value: rating.value, profile_revision_id: nil, profile: nil, trace_id: nil).call(client: initial_client)
-        initial = Ratings::RatingQualityEval.record!(rating:, assessment: initial_assessment)
-        rating.apply_quality_evaluation!(evaluation: initial)
+        initial = Ratings::RatingQualityAssessment.record!(rating:, assessment: initial_assessment)
+        rating.apply_quality_assessment!(assessment: initial)
         response(questions, { "notes_#{rating_id}_quality_#{@other_quality.id}_reinforces" => 0.99 })
       else
         response(questions, questions.keys.grep(/_reinforces\z/).index_with(0.99))
@@ -243,21 +243,21 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       response(questions, { "quality_#{@quality.id}_reinforces" => 0.80, "quality_#{@other_quality.id}_reinforces" => 0.79 })
     end)
 
-    evaluation = assess(rating, client)
+    assessment = assess(rating, client)
 
-    assert_equal revision.id, evaluation.output.dig("implicit_assessment", "profile_revision_id")
-    assert_equal({ @quality.id => -3, @other_quality.id => -1 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal revision.id, assessment.output.dig("implicit_assessment", "profile_revision_id")
+    assert_equal({ @quality.id => -3, @other_quality.id => -1 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
 
     next_evaluation = assess(rating, no_call_client)
     assert_empty next_evaluation.output.dig("implicit_assessment", "calls")
     assert_equal [ -1, -1 ], next_evaluation.rating_qualities.pluck(:score)
-    assert_equal [ -3, -1 ], evaluation.rating_qualities.order(:quality_id).pluck(:score)
+    assert_equal [ -3, -1 ], assessment.rating_qualities.order(:quality_id).pluck(:score)
     assert_nil assess(rating, no_call_client)
 
-    older_assessment = Struct.new(:result, :input).new(evaluation.output, [])
-    older_evaluation = Ratings::RatingQualityEval.record!(rating:, assessment: older_assessment)
+    older_assessment = Struct.new(:result, :input).new(assessment.output, [])
+    older_assessment = Ratings::RatingQualityAssessment.record!(rating:, assessment: older_assessment)
     assert_no_difference "Ratings::RatingQuality.count" do
-      assert_nil rating.apply_quality_evaluation!(evaluation: older_evaluation)
+      assert_nil rating.apply_quality_assessment!(assessment: older_assessment)
     end
   end
 
@@ -266,19 +266,19 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     publish_profile
     rating = @rating_film.revise_rating!(previous_rating_id: previous.id, value: Ratings::Rating::Values::BRILLIANT)
-    newer_evaluation = nil
+    newer_assessment = nil
     client = Client.new(lambda do |questions:, **|
       cleared = publish_profile
-      newer_evaluation = assess(rating, no_call_client)
-      assert_equal cleared.id, newer_evaluation.output.dig("implicit_assessment", "profile_revision_id")
+      newer_assessment = assess(rating, no_call_client)
+      assert_equal cleared.id, newer_assessment.output.dig("implicit_assessment", "profile_revision_id")
       response(questions, questions.keys.grep(/_reinforces\z/).index_with(0.99))
     end)
 
     result = assess(rating, client)
 
     assert_nil result
-    assert_equal newer_evaluation, rating.rating_quality_evals.sole
-    assert_equal [ 2, 2 ], newer_evaluation.rating_qualities.pluck(:score)
+    assert_equal newer_assessment, rating.rating_quality_assessments.sole
+    assert_equal [ 2, 2 ], newer_assessment.rating_qualities.pluck(:score)
   end
 
   test "a direct exception outweighs execution criticism and conflicting direct judgments fall back to profile" do
@@ -303,9 +303,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       end
     end)
 
-    evaluation = assess(rating, client)
+    assessment = assess(rating, client)
 
-    assert_equal({ @quality.id => 5, @other_quality.id => 0 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal({ @quality.id => 5, @other_quality.id => 0 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ "rating_journal" => 1, "glutton_profile" => 1, "rating" => 0 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
   end
@@ -323,10 +323,10 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end)
 
-    evaluation = assess(rating, client)
+    assessment = assess(rating, client)
 
     assert_equal({ @quality.id => [ "rating_journal", 3 ], @other_quality.id => [ "rating_journal", 0 ] },
-      evaluation.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
+      assessment.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
     assert_equal({ "rating_journal" => 2, "glutton_profile" => 0, "rating" => 0 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
   end
@@ -347,7 +347,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     end)
     applied = assess(rating, client)
     assessment = Struct.new(:input, :result).new(applied.input, applied.output)
-    legacy_evaluation = Ratings::RatingQualityEval.record!(rating:, assessment:)
+    legacy_evaluation = Ratings::RatingQualityAssessment.record!(rating:, assessment:)
     legacy_evaluation.rating_qualities.insert_all!(applied.rating_qualities.map do |quality_score|
       { rating_id: rating.id, quality_id: quality_score.quality_id,
         classification: quality_score.classification, score: quality_score.score }
@@ -370,9 +370,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end)
 
-    evaluation = assess(rating, client)
+    assessment = assess(rating, client)
 
-    assert_equal({ @quality.id => -5, @other_quality.id => 0 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal({ @quality.id => -5, @other_quality.id => 0 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
   end
 
   test "valuing a quality earns three points in a negatively rated film even when execution is also criticised" do
@@ -389,9 +389,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end)
 
-    evaluation = assess(rating, client)
+    assessment = assess(rating, client)
 
-    assert_equal({ @quality.id => 3, @other_quality.id => 0 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal({ @quality.id => 3, @other_quality.id => 0 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ "rating_journal" => 2, "glutton_profile" => 0, "rating" => 0 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
   end
@@ -419,12 +419,12 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_raises Ratings::Errors::QualityAssessmentFailed do
       assess(rating, failed)
     end
-    assert_equal older, rating.rating_quality_evals.sole
+    assert_equal older, rating.rating_quality_assessments.sole
 
     replacement = assess(rating, client)
     assert_equal profile.id, replacement.profile_revision_id
     assert_equal [ "assess-explicit-quality-evidence" ], replacement.input.pluck("phase")
-    assert_nil replacement.inherited_explicit_evaluation_id
+    assert_nil replacement.inherited_journal_assessment_id
     assert_equal({ @other_quality.id.to_s => older.id }, replacement.output.dig("implicit_assessment", "source_evaluation_ids"))
     assert_equal({ @quality.id => 3, @other_quality.id => -1 }, replacement.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal [ -1, -1 ], older.rating_qualities.pluck(:score)
@@ -467,37 +467,37 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
   end
 
   test "no expressions produce baseline rows and an empty call history" do
-    evaluation = assess(submit([]), no_call_client)
+    assessment = assess(submit([]), no_call_client)
 
-    assert_empty evaluation.input
-    assert_empty evaluation.output.fetch("calls")
-    assert_equal({ @quality.id => 2, @other_quality.id => 2 }, evaluation.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_empty assessment.input
+    assert_empty assessment.output.fetch("calls")
+    assert_equal({ @quality.id => 2, @other_quality.id => 2 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ "rating_journal" => 0, "glutton_profile" => 0, "rating" => 2 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
     other_user = Identity::UserGuest.create!
     assert_equal 0, Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: other_user.id).values.sum
 
-    @rating_film.revise_rating!(previous_rating_id: evaluation.rating_id, value: "garbage")
+    @rating_film.revise_rating!(previous_rating_id: assessment.rating_id, value: "garbage")
     assert_equal 0, Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id).values.sum
   end
 
-  test "a film with no accepted qualities requires no evaluation or request" do
+  test "a film with no accepted qualities requires no assessment or request" do
     film = Registry::Film.create!(title: "Unclassified film")
     rating_film = Ratings::RatingFilm.create!(user: @user, film:)
     rating = rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: "A expression.")
 
     assert_nil assess(rating, no_call_client)
-    assert_empty rating.rating_quality_evals
+    assert_empty rating.rating_quality_assessments
     assert_empty rating.rating_qualities
   end
 
-  test "invalid responses and provider failures create no evaluation or score rows" do
+  test "invalid responses and provider failures create no assessment or score rows" do
     rating = submit([ "Dread builds slowly." ])
     malformed_http = Http.new(->(payload) { response(payload.fetch("questions")).merge("answers" => {}) })
     malformed = TypeSafeClient.new(token: "test-token", http_class: malformed_http)
     failed = Client.new(->(**) { raise Ratings::Errors::QualityAssessmentFailed.new(reason: :timeout) })
 
-    assert_no_difference [ "Ratings::RatingQualityEval.count", "Ratings::RatingQuality.count" ] do
+    assert_no_difference [ "Ratings::RatingQualityAssessment.count", "Ratings::RatingQuality.count" ] do
       assert_equal :invalid_response, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, malformed) }.reason
       assert_equal :timeout, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, failed) }.reason
     end
@@ -512,7 +512,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     end)
 
     assert_equal :stale_rating, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, client) }.reason
-    assert_empty rating.rating_quality_evals
+    assert_empty rating.rating_quality_assessments
     assert_empty rating.rating_qualities
   end
 
@@ -527,23 +527,23 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
     actual = assess(rating, client)
     assert_nil actual
-    assert_equal winner, rating.rating_quality_evals.sole
+    assert_equal winner, rating.rating_quality_assessments.sole
     assert_equal({ @quality.id => 2, @other_quality.id => 2 }, winner.rating_qualities.pluck(:quality_id, :score).to_h)
   end
 
-  test "a storage failure on the second score rolls back the evaluation and first score" do
+  test "a storage failure on the second score rolls back the assessment and first score" do
     rating = submit([])
     Ratings::RatingQuality.with_connection do |connection|
       connection.add_check_constraint(:rating_qualities,
         "quality_id <> #{@other_quality.id}", name: "reject_second_quality_for_rollback_test")
     end
 
-    assert_no_difference [ "Ratings::RatingQualityEval.count", "Ratings::RatingQuality.count" ] do
+    assert_no_difference [ "Ratings::RatingQualityAssessment.count", "Ratings::RatingQuality.count" ] do
       assert_raises(ActiveRecord::StatementInvalid) { assess(rating, no_call_client) }
     end
   end
 
-  test "assessment tracing links provider usage to the evaluation without exporting expressions or profiles" do
+  test "assessment tracing links provider usage to the assessment without exporting expressions or profiles" do
     rating = submit([ "Private expression for tracing test." ])
     add_profile_evidence(@user)
     revision = publish_profile
@@ -553,7 +553,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     http = Http.new(->(payload) { response(payload.fetch("questions")) })
     client = TypeSafeClient.new(token: "private-test-key", http_class: http, profile: :ratings, tracer: provider.tracer("glutton.ratings", "1"))
 
-    evaluation = Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: provider)
+    assessment = Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: provider)
     spans = exporter.finished_spans.index_by(&:name)
     root = spans.fetch("assess-rating-qualities")
     %w[assess-explicit-quality-evidence assess-implicit-quality-evidence].each do |name|
@@ -564,17 +564,17 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       assert_equal "jev-1.14.0", generation.attributes.fetch("langfuse.observation.model.name")
       assert_equal({ "input" => 10, "output" => 2 }, JSON.parse(generation.attributes.fetch("langfuse.observation.usage_details")))
     end
-    assert_equal root.trace_id.unpack1("H*"), evaluation.output.fetch("trace_id")
-    assert_equal evaluation.id, root.attributes.fetch("rating_quality_eval_id")
-    assert_equal client.configuration, evaluation.reload.output.dig("configuration", "provider")
-    assert_equal client.configuration, evaluation.output.dig("implicit_assessment", "configuration")
-    assert_equal "2", evaluation.output.dig("question_policy", "version")
-    assert_equal "1", evaluation.output.dig("implicit_assessment", "question_policy", "version")
+    assert_equal root.trace_id.unpack1("H*"), assessment.output.fetch("trace_id")
+    assert_equal assessment.id, root.attributes.fetch("rating_quality_eval_id")
+    assert_equal client.configuration, assessment.reload.output.dig("configuration", "provider")
+    assert_equal client.configuration, assessment.output.dig("implicit_assessment", "configuration")
+    assert_equal "2", assessment.output.dig("question_policy", "version")
+    assert_equal "1", assessment.output.dig("implicit_assessment", "question_policy", "version")
     assert_equal 2, http.requests.size
-    assert_equal http.requests.map { |request| JSON.parse(request.body) }, evaluation.input.pluck("request")
-    assert_equal evaluation.input.pluck("phase"), evaluation.output.fetch("provider_responses").pluck("phase")
+    assert_equal http.requests.map { |request| JSON.parse(request.body) }, assessment.input.pluck("request")
+    assert_equal assessment.input.pluck("phase"), assessment.output.fetch("provider_responses").pluck("phase")
     assert_equal http.requests.map { |request| response(JSON.parse(request.body).fetch("questions")) },
-      evaluation.output.fetch("provider_responses").pluck("response")
+      assessment.output.fetch("provider_responses").pluck("response")
     assert_includes http.requests.first.body, "Private expression for tracing test."
     assert_includes http.requests.last.body, revision.profile
     refute_includes http.requests.last.body, revision.summary

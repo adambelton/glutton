@@ -15,7 +15,7 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
     # Delete only disposable batch fixtures; do not simulate model mutations.
     film_ids = Registry::Film.where(tmdb_id: TMDB_IDS).ids
     Registry::FilmQuality.where(film_id: film_ids).delete_all
-    Registry::FilmQualityEval.where(film_id: film_ids).delete_all
+    Registry::FilmQualityAssessment.where(film_id: film_ids).delete_all
     Registry::Film.where(id: film_ids).delete_all
     Registry::Quality.where(id: @quality.id).delete_all
   end
@@ -35,7 +35,7 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
     Rails.logger = ActiveSupport::Logger.new(output)
     result = nil
     assert_no_difference [ "Library::LibraryFilm.count", "Ratings::Rating.count", "DomainEvents::DomainEvent.count" ] do
-      assert_difference [ "Registry::Film.count", "Registry::FilmQualityEval.count" ], 5 do
+      assert_difference [ "Registry::Film.count", "Registry::FilmQualityAssessment.count" ], 5 do
         result = load_films(tmdb_ids: [ first, import_failure, assessment_failure, zero, first, unexpected, last ], film_loader: sources)
       end
     end
@@ -50,10 +50,10 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
       film = Registry::Film.find_by!(tmdb_id:)
       assert film.has_source_context?
       assert_not film.has_film_qualities?
-      assert_equal 1, film.film_quality_evals.count
+      assert_equal 1, film.film_quality_assessments.count
     end
-    assert_equal "completed", Registry::Film.find_by!(tmdb_id: zero).film_quality_evals.sole.output.fetch("status")
-    assert_equal "failed", Registry::Film.find_by!(tmdb_id: unexpected).film_quality_evals.sole.output.fetch("status")
+    assert_equal "completed", Registry::Film.find_by!(tmdb_id: zero).film_quality_assessments.sole.output.fetch("status")
+    assert_equal "failed", Registry::Film.find_by!(tmdb_id: unexpected).film_quality_assessments.sole.output.fetch("status")
     assert_equal 7, result.fetch(:limits).fetch(:maximum_requests)
     assert_equal BigDecimal("0.14"), result.fetch(:limits).fetch(:maximum_cost_usd)
     refute_includes output.string, "private-loading-test-key"

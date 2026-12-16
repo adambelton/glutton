@@ -452,12 +452,12 @@ class TasteProfileTest < ApplicationSystemTestCase
     film = Registry::Film.create!(title: "Quiet Dread")
     Registry::FilmQuality.create!(film:, quality:)
     rating = Ratings::RatingFilm.create!(user:, film:).submit_rating!(value: "brilliant")
-    evaluation = Ratings::RatingQualityEval.create!(rating:, input: [], output: {
+    assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
       notes: {}, calls: [],
       qualities: { quality.id.to_s => { name: quality.name, match_rule: quality.match_rule, not_sufficient: quality.not_sufficient } },
       decisions: [ { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } ]
     })
-    rating.apply_quality_evaluation!(evaluation:)
+    rating.apply_quality_assessment!(assessment:)
 
     visit new_session_path
     fill_in I18n.t("identity.sessions.email"), with: user.email_address

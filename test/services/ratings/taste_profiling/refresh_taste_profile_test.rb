@@ -83,17 +83,17 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
     assert_equal revision, current_revision
     assert_equal "Likes quiet dread in this portrayal.", revision.profile
-    evaluation = revision.taste_profile_revision_eval
+    recorded_synthesis = revision.taste_profile_synthesis
     assert_equal @user.id, revision.taste_profile.user_id
-    assert_equal revision.taste_profile, evaluation.taste_profile
-    assert_equal revision.profile, evaluation.output.fetch("profile")
-    notes = evaluation.output.fetch("evidence").find { |entry| entry.fetch("rating_id") == current.id }
+    assert_equal revision.taste_profile, recorded_synthesis.taste_profile
+    assert_equal revision.profile, recorded_synthesis.output.fetch("profile")
+    notes = recorded_synthesis.output.fetch("evidence").find { |entry| entry.fetch("rating_id") == current.id }
     assert_equal [ support.notes, notes.fetch("text") ], revision.notes.pluck("text")
     assert_equal @film.id, notes.fetch("film_id")
     assert_equal "  The quiet dread worked.\n", notes.fetch("text")
-    assert_equal synthesis.slice("model", "usage").merge("provider" => "openai"), evaluation.output.fetch("synthesis").slice("provider", "model", "usage")
+    assert_equal synthesis.slice("model", "usage").merge("provider" => "openai"), recorded_synthesis.output.fetch("synthesis").slice("provider", "model", "usage")
     assert_raises(ActiveRecord::ReadOnlyRecord) { revision.save! }
-    assert_raises(ActiveRecord::ReadOnlyRecord) { evaluation.save! }
+    assert_raises(ActiveRecord::ReadOnlyRecord) { recorded_synthesis.save! }
   end
 
   test "OpenAI receives the reader-facing evidence instructions and publishes the anchored profile" do
@@ -122,7 +122,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     client = Struct.new(:responses).new(responses)
 
     revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client:)
-    output = revision.taste_profile_revision_eval.output
+    output = revision.taste_profile_synthesis.output
 
     payload = JSON.parse(request.fetch(:input))
     assert_nil payload.fetch("previous_profile")
@@ -146,9 +146,9 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal Digest::SHA256.hexdigest(request.fetch(:instructions)), output.dig("synthesis", "prompt", "sha256")
     assert_equal narrative, revision.profile
     assert_equal summary, revision.summary
-    evaluation = revision.taste_profile_revision_eval
+    recorded_synthesis = revision.taste_profile_synthesis
     assert_equal JSON.parse(JSON.generate(request)),
-      evaluation.input.sole.fetch("request")
+      recorded_synthesis.input.sole.fetch("request")
     assert_equal({ "profile" => narrative, "conclusions" => conclusions, "summary" => summary }, output.fetch("provider_response"))
     assert_equal output.fetch("annotations"), revision.reload.annotations
     assert_equal conclusions.pluck("claim"), output.fetch("annotations").pluck("claim")
@@ -162,7 +162,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
     Ratings::RatingRecording::ReviseRating.call(user_id: @user.id, rating_film_id: rating_film.id, previous_rating_id: rating.id,
       value: Ratings::Rating::Values::BRILLIANT, notes: "I disliked the long wait.")
-    assert_no_difference "Ratings::TasteProfileRevisionEval.count" do
+    assert_no_difference "Ratings::TasteProfileSynthesis.count" do
       error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
         Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client:)
       end
@@ -215,7 +215,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       ])
     end
     revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
-    evidence = revision.taste_profile_revision_eval.output.fetch("evidence").find { |entry| entry.fetch("rating_id") == rating.id }
+    evidence = revision.taste_profile_synthesis.output.fetch("evidence").find { |entry| entry.fetch("rating_id") == rating.id }
     assert_equal rating.notes, evidence.fetch("text")
     ranges = revision.annotations.sole.fetch("citations").select { |range| range.fetch("rating_id") == rating.id }
     assert_equal 2, ranges.first.fetch("start_offset")
@@ -231,7 +231,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     responses.define_singleton_method(:create) { |**| Struct.new(:status).new(:incomplete) }
     client = Struct.new(:responses).new(responses)
 
-    assert_no_difference "Ratings::TasteProfileRevisionEval.count" do
+    assert_no_difference "Ratings::TasteProfileSynthesis.count" do
       error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
         Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client:)
       end
@@ -248,7 +248,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
     result = synthesis("You enjoy loud shocks.")
     invalid_responses = [ result.except("summary"), *[ nil, " ", "Two paragraphs.\n\nNot a preview.", "x" * 501 ].map { |value| result.merge("summary" => value) } ]
-    assert_no_difference [ "Ratings::TasteProfileRevisionEval.count", "Ratings::TasteProfileRevision.count" ] do
+    assert_no_difference [ "Ratings::TasteProfileSynthesis.count", "Ratings::TasteProfileRevision.count" ] do
       invalid_responses.each do |response|
         error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) { refresh { |**| response } }
         assert_equal :invalid_response, error.reason
@@ -290,7 +290,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal :input_limit, error.reason
   end
 
-  test "recording rejects an invalid evaluation snapshot" do
+  test "recording rejects an invalid synthesis snapshot" do
     add_profile_evidence(@user)
     result = { "evidence" => [ { "text" => "Unlinked notes" } ], "profile" => "Profile",
       "synthesis" => synthesis.except("profile"), "trace_id" => nil }
@@ -298,22 +298,22 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     submit([ "Evidence" ])
     taste_profile = refresh { |**| synthesis }.taste_profile
 
-    assert_no_difference "Ratings::TasteProfileRevisionEval.count" do
+    assert_no_difference "Ratings::TasteProfileSynthesis.count" do
       error = assert_raises(ActiveRecord::RecordInvalid) do
-        Ratings::TasteProfileRevisionEval.record!(taste_profile:, assessment:)
+        Ratings::TasteProfileSynthesis.record!(taste_profile:, generation: assessment)
       end
       assert error.record.errors.of_kind?(:output, :invalid)
     end
   end
 
-  test "a recorded evaluation cannot be applied twice" do
+  test "a recorded synthesis cannot be applied twice" do
     add_profile_evidence(@user)
     submit([ "Evidence" ])
     revision = refresh { |**| synthesis }
-    evaluation = revision.taste_profile_revision_eval
+    recorded_synthesis = revision.taste_profile_synthesis
 
     assert_no_difference "Ratings::TasteProfileRevision.count" do
-      error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) { revision.taste_profile.publish_revision!(evaluation:) }
+      error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) { revision.taste_profile.publish_revision!(synthesis: recorded_synthesis) }
       assert_equal :already_applied, error.reason
     end
     assert_equal revision, current_revision
@@ -331,7 +331,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     another_rating_film = Ratings::RatingFilm.create!(user: @user, film: another_film)
     another_rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
 
-    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileRevisionEval.count" ] do
+    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileSynthesis.count" ] do
       assert_no_queries_match(/"taste_profile_revision_evals"/) do
         current = refresh { flunk "Unchanged evidence must skip synthesis" }
         assert_equal revision, current
@@ -476,8 +476,8 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
     revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
 
-    assert_equal [ added_id, retained_id ], revision.taste_profile_revision_eval.output.fetch("annotations").sole.fetch("citations").pluck("rating_id")
-    saved_basis = revision.taste_profile_revision_eval.output.dig("synthesis", "basis")
+    assert_equal [ added_id, retained_id ], revision.taste_profile_synthesis.output.fetch("annotations").sole.fetch("citations").pluck("rating_id")
+    saved_basis = revision.taste_profile_synthesis.output.dig("synthesis", "basis")
     assert_equal original.id, saved_basis.fetch("previous_profile_revision_id")
     assert_equal [ { "before_rating_id" => original_rating.id, "after_rating_id" => added_id } ], saved_basis.fetch("note_changes")
     assert_equal retained_id, saved_basis.fetch("retained_rating_ids").fetch(retained_id.to_s)
@@ -542,8 +542,8 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_empty revision.profile
     assert_empty revision.summary
     assert_empty revision.annotations
-    assert_equal [ support.id, revised.id ], revision.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
-    assert_equal "2", revision.taste_profile_revision_eval.output.dig("synthesis", "prompt", "version")
+    assert_equal [ support.id, revised.id ], revision.taste_profile_synthesis.output.fetch("evidence").pluck("rating_id")
+    assert_equal "2", revision.taste_profile_synthesis.output.dig("synthesis", "prompt", "version")
     assert_equal "Likes quiet dread.", previous.reload.profile
     assert_equal revision.id, Ratings::RatingQualityReassessmentRequest.find_by!(user: @user).taste_profile_revision_id
   end
@@ -573,9 +573,9 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     cleared = refresh { flunk "Removed evidence must not trigger synthesis" }
 
     assert_equal cleared, current_revision
-    assert_empty cleared.taste_profile_revision_eval.output.fetch("evidence")
+    assert_empty cleared.taste_profile_synthesis.output.fetch("evidence")
     assert_empty cleared.profile
-    assert_nil cleared.taste_profile_revision_eval.output.fetch("synthesis")
+    assert_nil cleared.taste_profile_synthesis.output.fetch("synthesis")
     assert_equal "Likes quiet dread.", original.reload.profile
     assert_equal cleared, refresh { flunk "Unchanged empty evidence must skip synthesis" }
   end
@@ -592,7 +592,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal original.taste_profile, revision.taste_profile
     assert_equal [ original, revision ], taste_profile.revisions.order(:id).to_a
     assert_equal original.profile, revision.profile
-    assert_equal [ support.id, replacement.id ], revision.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
+    assert_equal [ support.id, replacement.id ], revision.taste_profile_synthesis.output.fetch("evidence").pluck("rating_id")
     assert_equal revision, refresh { flunk "The changed evidence has already been examined" }
   end
 
@@ -602,7 +602,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     original = refresh { |**| synthesis }
     revise(rating, [ "New evidence" ])
 
-    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileRevisionEval.count" ] do
+    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileSynthesis.count" ] do
       error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
         refresh { |**| raise Timeout::Error, "private provider failure" }
       end
@@ -618,13 +618,13 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal original, current_revision
   end
 
-  test "failure applying the first revision leaves no parent or evaluation" do
+  test "failure applying the first revision leaves no parent or synthesis" do
     add_profile_evidence(@user)
     submit([ "Evidence" ])
     failure = -> { raise ActiveRecord::StatementInvalid, "injected revision persistence failure" }
     Ratings::TasteProfileRevision.set_callback(:create, :after, failure)
 
-    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileRevisionEval.count" ] do
+    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileSynthesis.count" ] do
       assert_raises(ActiveRecord::StatementInvalid) { refresh { |**| synthesis } }
     end
   ensure
@@ -639,7 +639,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     failure = -> { raise ActiveRecord::StatementInvalid, "injected profile persistence failure" }
     Ratings::TasteProfileRevision.set_callback(:create, :after, failure)
 
-    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileRevisionEval.count" ] do
+    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileSynthesis.count" ] do
       assert_raises(ActiveRecord::StatementInvalid) { refresh { |**| synthesis("New profile") } }
     end
     assert_equal original, current_revision
@@ -658,14 +658,14 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
     assert_not Ratings::TasteProfile.exists?(revision.taste_profile_id)
     assert_not Ratings::TasteProfileRevision.exists?(revision.id)
-    assert_not Ratings::TasteProfileRevisionEval.exists?(revision.taste_profile_revision_eval_id)
+    assert_not Ratings::TasteProfileSynthesis.exists?(revision.taste_profile_revision_eval_id)
   end
 
   test "a rating revised during synthesis invalidates the result" do
     add_profile_evidence(@user)
     rating = submit([ "Old evidence" ])
 
-    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileRevisionEval.count" ] do
+    assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileSynthesis.count" ] do
       error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
         refresh do |**|
           revise(rating, [ "New evidence" ])
@@ -685,7 +685,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     end
 
     assert_equal [ support.id, rating.id ], revision.annotations.sole.fetch("citations").pluck("rating_id")
-    assert_equal [ support.id, rating.id ], revision.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
+    assert_equal [ support.id, rating.id ], revision.taste_profile_synthesis.output.fetch("evidence").pluck("rating_id")
     assert_empty Ratings::TasteProfiling::ViewTasteProfile.call(user_id: @user.id).fetch(:changes)
     assert_equal revision, refresh { flunk "Identical notes must not trigger another synthesis" }
   end
@@ -706,13 +706,13 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal winner.taste_profile, Ratings::TasteProfile.sole
     assert_equal winner, Ratings::TasteProfileRevision.sole
     assert_equal "Competing profile", winner.profile
-    assert_equal winner.taste_profile_revision_eval, Ratings::TasteProfileRevisionEval.sole
+    assert_equal winner.taste_profile_synthesis, Ratings::TasteProfileSynthesis.sole
   end
 
   test "an inactive viewer cannot synthesize or record a profile" do
     submit([ "Guest evidence" ])
     travel Identity::UserGuest::EXPIRY_DURATION + 1.second do
-      assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileRevisionEval.count" ] do
+      assert_no_difference [ "Ratings::TasteProfile.count", "Ratings::TasteProfileRevision.count", "Ratings::TasteProfileSynthesis.count" ] do
         assert_raises(Identity::Errors::Unavailable) { refresh { flunk "Inactive viewer must skip synthesis" } }
       end
     end
@@ -735,15 +735,15 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal revision.taste_profile_id, root.attributes.fetch("taste_profile_id")
     assert_equal revision.id, root.attributes.fetch("taste_profile_revision_id")
     assert_equal revision.taste_profile_revision_eval_id, root.attributes.fetch("taste_profile_revision_eval_id")
-    assert_equal root.trace_id.unpack1("H*"), revision.taste_profile_revision_eval.output.fetch("trace_id")
+    assert_equal root.trace_id.unpack1("H*"), revision.taste_profile_synthesis.output.fetch("trace_id")
     assert_equal root.span_id, generation.parent_span_id
     assert_equal({ "input" => 12, "output" => 4 }, JSON.parse(generation.attributes.fetch("langfuse.observation.usage_details")))
     attributes = spans.values.map(&:attributes).to_json
     refute_includes attributes, "private original notes"
     refute_includes attributes, "private synthesized profile"
     refute_includes attributes, "private-provider-key"
-    refute_includes revision.taste_profile_revision_eval.inspect, "private original notes"
-    refute_includes revision.taste_profile_revision_eval.inspect, "private synthesized profile"
+    refute_includes revision.taste_profile_synthesis.inspect, "private original notes"
+    refute_includes revision.taste_profile_synthesis.inspect, "private synthesized profile"
     refute_includes revision.inspect, "private synthesized profile"
     refute_includes revision.inspect, "private original notes"
     %w[input output profile annotations notes].each do |attribute|

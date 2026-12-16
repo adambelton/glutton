@@ -147,7 +147,7 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
     saved_context = wikipedia_context(text: "Original evidence <script>quote</script>")
     saved_context["revision_id"] = 19
     saved_context["revision_url"] = "https://en.wikipedia.org/w/index.php?oldid=19"
-    evaluation = Registry::FilmQualityEval.create!(film: @film, output: {
+    assessment = Registry::FilmQualityAssessment.create!(film: @film, output: {
       "assessed_at" => Time.current.iso8601, "source" => { "wikipedia_context" => saved_context },
       "definitions" => [], "categories" => [], "question_policy" => "fixture", "selection_policy" => "fixture",
       "evidence_policy" => "fixture", "minimum_support" => 0.6, "model" => "fixture", "support" => { quality.id.to_s => 0.75 },
@@ -155,7 +155,7 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
       "input_tokens" => 0, "calculated_cost_usd" => 0, "calls" => [], "call_count" => 0,
       "selection_decisions" => [], "status" => "completed", "usage_complete" => true
     })
-    association = Registry::FilmQuality.create!(film: @film, quality:, film_quality_eval: evaluation)
+    association = Registry::FilmQuality.create!(film: @film, quality:, film_quality_assessment: assessment)
     get admin_film_path(@film)
     assert_response :success
     assert_select ".evidence-content" do
@@ -174,7 +174,7 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
       tmdb_data: { title: "Support-only film", release_date: nil, tmdb_metadata: { "details" => {} } },
       wikipedia_context: wikipedia_context(tmdb_id: 800003))
     result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: QualityAssessmentSources::Client.new)
-    assert_empty result.fetch(:film_quality_eval).output.fetch("evidence")
+    assert_empty result.fetch(:film_quality_assessment).output.fetch("evidence")
     get admin_film_path(film)
     assert_response :success
     assert_select ".evidence-content" do

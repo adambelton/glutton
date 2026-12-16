@@ -1,10 +1,12 @@
 module Registry
-  class FilmQualityEval < ApplicationRecord
+  class FilmQualityAssessment < ApplicationRecord
+    self.table_name = "film_quality_evals"
+
     belongs_to :film
-    has_many :film_qualities, dependent: :restrict_with_exception
+    has_many :film_qualities, foreign_key: :film_quality_eval_id, inverse_of: :film_quality_assessment, dependent: :restrict_with_exception
     attr_readonly :film_id, :input, :output
 
-    validate :evaluation_output
+    validate :assessment_output
 
     def self.record!(film:, assessment:)
       create!(film:, input: assessment.input, output: assessment.result)
@@ -35,7 +37,7 @@ module Registry
 
     private
 
-    def evaluation_output
+    def assessment_output
       errors.add(:output, :invalid) unless valid_output?
     end
 

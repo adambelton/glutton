@@ -1,8 +1,8 @@
 module Ratings
   module TasteProfiling
     class ViewTasteProfile
-      def self.call(user_id:, evaluation_id: nil, since: nil, rating_id: nil, requested_scope: nil)
-        new(user_id:).call(evaluation_id:, since:, rating_id:, requested_scope:)
+      def self.call(user_id:, assessment_id: nil, since: nil, rating_id: nil, requested_scope: nil)
+        new(user_id:).call(assessment_id:, since:, rating_id:, requested_scope:)
       end
 
       def self.inspect_saved(user_id:)
@@ -21,9 +21,9 @@ module Ratings
         @user_id = user_id
       end
 
-      def call(evaluation_id:, since:, rating_id:, requested_scope:)
+      def call(assessment_id:, since:, rating_id:, requested_scope:)
         revision = current_revision
-        movements, update = selected_update(evaluation_id:, since:, rating_id:)
+        movements, update = selected_update(assessment_id:, since:, rating_id:)
         { profile: revision&.profile, insufficient_evidence: revision&.insufficient_evidence?,
           quality_breakdown: quality_breakdown(movements, update:, requested_scope:), changes: changes(revision, current_notes) }
       end
@@ -47,7 +47,7 @@ module Ratings
 
       private
 
-      def selected_update(evaluation_id:, since:, rating_id:)
+      def selected_update(assessment_id:, since:, rating_id:)
         if rating_id.present?
           movements = QualityScoring::RatingQualityChanges.for_rating(user_id: @user_id, rating_id:)
           return [ movements, { rating_id: } ] unless movements.nil?
@@ -55,10 +55,10 @@ module Ratings
           return [ [], nil ]
         end
 
-        movements = QualityScoring::FlowQualityActivity.new(user_id: @user_id, since:).changes_for_evaluation(evaluation_id:)
+        movements = QualityScoring::FlowQualityActivity.new(user_id: @user_id, since:).changes_for_assessment(assessment_id:)
         return [ [], nil ] if movements.nil?
 
-        [ movements, { assessment: evaluation_id, since: since.iso8601(6) } ]
+        [ movements, { assessment: assessment_id, since: since.iso8601(6) } ]
       end
 
       def current_revision
@@ -72,7 +72,7 @@ module Ratings
       def saved_claims(revision)
         return [] unless revision.present? && revision.annotations.present?
 
-        evidence = revision.taste_profile_revision_eval.output.fetch("evidence").index_by { |note| note.fetch("rating_id") }
+        evidence = revision.taste_profile_synthesis.output.fetch("evidence").index_by { |note| note.fetch("rating_id") }
         revision.annotations.map do |annotation|
           citations = annotation.fetch("citations").map do |citation|
             rating_id = citation.fetch("rating_id")
@@ -143,7 +143,7 @@ module Ratings
         films = Registry::Film.where(id: film_ids).pluck(:id, :title, :release_date).to_h do |id, title, release_date|
           [ id, [ title, release_date ] ]
         end
-        historical_films = revision&.taste_profile_revision_eval&.output&.fetch("evidence", [])&.to_h do |row|
+        historical_films = revision&.taste_profile_synthesis&.output&.fetch("evidence", [])&.to_h do |row|
           [ row.fetch("film_id"), [ row.fetch("film_title"), saved_release_date(row) ] ]
         end || {}
 

@@ -43,7 +43,7 @@ module Registry
       def self.film(id:, page:)
         film = Film.find(id)
         associations = film.film_qualities.joins(quality: :quality_category)
-          .includes(:film_quality_eval, quality: :quality_category)
+          .includes(:film_quality_assessment, quality: :quality_category)
           .order("quality_categories.name", "qualities.name", "film_qualities.id")
         FilmDetail.new(film:, associations: CountedPage.load(associations, number: page, page_size: DETAIL_PAGE_SIZE))
       end

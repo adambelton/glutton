@@ -1,10 +1,12 @@
 module Ratings
-  class RatingQualityEval < ApplicationRecord
+  class RatingQualityAssessment < ApplicationRecord
+    self.table_name = "rating_quality_evals"
+
     belongs_to :rating
-    has_many :rating_qualities
+    has_many :rating_qualities, foreign_key: :rating_quality_eval_id, inverse_of: :rating_quality_assessment
     attr_readonly :rating_id, :input, :output
 
-    validate :evaluation_output
+    validate :assessment_output
 
     def self.record!(rating:, assessment:)
       create!(rating:, input: assessment.input, output: assessment.result)
@@ -31,7 +33,7 @@ module Ratings
       revision_id.nil? || (applied_revision_id.present? && applied_revision_id >= revision_id)
     end
 
-    def inherited_explicit_evaluation_id
+    def inherited_journal_assessment_id
       output["explicit_source_evaluation_id"]
     end
 
@@ -50,7 +52,7 @@ module Ratings
       return unless output.dig("question_policy", "questions").present?
 
       output.slice("notes", "qualities", "calls", "decisions", "question_policy", "minimum_support",
-        "configuration", "model", "usage").merge("explicit_source_evaluation_id" => inherited_explicit_evaluation_id || id)
+        "configuration", "model", "usage").merge("explicit_source_evaluation_id" => inherited_journal_assessment_id || id)
     end
 
     def profile_evidence_for_reassessment
@@ -66,7 +68,7 @@ module Ratings
 
     private
 
-    def evaluation_output
+    def assessment_output
       errors.add(:output, :invalid) unless valid_output?
     end
 

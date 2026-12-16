@@ -16,10 +16,10 @@ module AssessedRecommendationFilms
   end
 
   def apply_recommendation_assessment(rating:, quality:)
-    evaluation = Ratings::RatingQualityEval.create!(rating:, input: [], output: {
+    assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
       notes: {}, qualities: { quality.id.to_s => { name: quality.name, match_rule: nil, not_sufficient: nil } },
       calls: [], decisions: [ { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } ]
     })
-    rating.apply_quality_evaluation!(evaluation:)
+    rating.apply_quality_assessment!(assessment:)
   end
 end

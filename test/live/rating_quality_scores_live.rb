@@ -31,7 +31,7 @@ class RatingQualityScoresLiveTest < ActiveSupport::TestCase
   def evaluate(example, definitions, client)
     id, rating, quality, notes, profile = example.values_at("id", "rating", "quality", "notes", "profile")
     expectation = example.slice("score", "source").symbolize_keys
-    assessment = Ratings::QualityScoring::EvaluateRatingQualities.new(notes: { "1" => notes },
+    assessment = Ratings::QualityScoring::AssessRatingQualities.new(notes: { "1" => notes },
       qualities: { "1" => definitions.fetch(quality) }, rating_value: rating, profile_revision_id: (1 if profile.present?),
       profile:, trace_id: nil).call(client:)
     direct = assessment.result.fetch("decisions").sole.fetch("determination")

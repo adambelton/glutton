@@ -24,7 +24,7 @@ module Registry
         film = ImportFilm.call(tmdb_id: @tmdb_id, tmdb_client: @tmdb_client,
           wikidata_client: @wikidata_client, wikipedia_client: @wikipedia_client)
         unless film.has_source_context?
-          return { film:, film_qualities: [], film_quality_eval: nil, warnings: [ assignment_warning(film, :unready_film) ] }
+          return { film:, film_qualities: [], film_quality_assessment: nil, warnings: [ assignment_warning(film, :unready_film) ] }
         end
         tracer = ActivityMonitoring.ai_tracer(ActivityMonitoring::Scopes::REGISTRY, provider: @tracer_provider)
         client = @type_safe_client_class.new(tracer:, maximum_requests: @maximum_requests, maximum_cost_usd: @maximum_cost_usd, profile: :registry)

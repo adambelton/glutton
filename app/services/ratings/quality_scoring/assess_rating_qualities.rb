@@ -1,6 +1,6 @@
 module Ratings
   module QualityScoring
-    class EvaluateRatingQualities
+    class AssessRatingQualities
       attr_reader :input, :result
 
       def initialize(notes:, qualities:, rating_value:, profile_revision_id:, profile:, trace_id:, journal_evidence: nil,

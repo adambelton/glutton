@@ -44,20 +44,20 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     assert_equal 1, generations.size
     assert_equal 1, http.requests.size
     assert_equal 2, result.fetch(:film_qualities).size
-    assert_empty result.fetch(:film_quality_eval).output.fetch("evidence")
-    evaluation = result.fetch(:film_quality_eval).reload
-    assert_equal evaluation.id, root.attributes.fetch("film_quality_eval_id")
-    calls = evaluation.output.fetch("calls")
+    assert_empty result.fetch(:film_quality_assessment).output.fetch("evidence")
+    assessment = result.fetch(:film_quality_assessment).reload
+    assert_equal assessment.id, root.attributes.fetch("film_quality_eval_id")
+    calls = assessment.output.fetch("calls")
     generations.each_with_index do |generation, index|
-      assert_equal JSON.parse(generation.attributes.fetch("langfuse.observation.input")), evaluation.input.fetch(index).fetch("request")
+      assert_equal JSON.parse(generation.attributes.fetch("langfuse.observation.input")), assessment.input.fetch(index).fetch("request")
       assert_equal JSON.parse(generation.attributes.fetch("langfuse.observation.output")), calls[index].fetch("response")
     end
-    assert_equal root.trace_id.unpack1("H*"), result.fetch(:film_quality_eval).output.fetch("trace_id")
+    assert_equal root.trace_id.unpack1("H*"), result.fetch(:film_quality_assessment).output.fetch("trace_id")
     root_output = JSON.parse(root.attributes.fetch("langfuse.observation.output"))
     assert_empty root_output.keys & %w[selection_policy evidence_policy]
     assert_equal 0.6, root_output.fetch("minimum_support")
-    assert_equal result.fetch(:film_quality_eval).output.fetch("support"), root_output.fetch("support")
-    assert_equal result.fetch(:film_quality_eval).output.fetch("evidence"), root_output.fetch("evidence")
+    assert_equal result.fetch(:film_quality_assessment).output.fetch("support"), root_output.fetch("support")
+    assert_equal result.fetch(:film_quality_assessment).output.fetch("evidence"), root_output.fetch("evidence")
     generations.each do |span|
       assert_equal root.span_id, span.parent_span_id
       assert_equal root.trace_id, span.trace_id
@@ -84,10 +84,10 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
         client: client(http: Http.new(failure: Net::ReadTimeout.new("private-test-key private-response"))), tracer_provider: @provider)
     end
     assert_equal :timeout, error.reason
-    evaluation = film.film_quality_evals.sole
-    assert_equal "failed", evaluation.output.fetch("status")
-    assert_equal 1, evaluation.output.fetch("call_count")
-    assert_equal "timeout", evaluation.output.fetch("calls").sole.fetch("error").fetch("reason")
+    assessment = film.film_quality_assessments.sole
+    assert_equal "failed", assessment.output.fetch("status")
+    assert_equal 1, assessment.output.fetch("call_count")
+    assert_equal "timeout", assessment.output.fetch("calls").sole.fetch("error").fetch("reason")
     assert_empty film.reload.film_qualities
     @exporter.finished_spans.each do |span|
       assert_equal OpenTelemetry::Trace::Status::ERROR, span.status.code
@@ -105,14 +105,14 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     assert_raises(Registry::Errors::AssignmentFailed) do
       Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: limited, tracer_provider: @provider)
     end
-    evaluation = film.film_quality_evals.sole
+    assessment = film.film_quality_assessments.sole
     assert_empty http.requests
-    assert_empty evaluation.input
-    assert_equal 0, evaluation.output.fetch("call_count")
-    assert_equal "not_sent", evaluation.output.fetch("calls").sole.fetch("status")
+    assert_empty assessment.input
+    assert_equal 0, assessment.output.fetch("call_count")
+    assert_equal "not_sent", assessment.output.fetch("calls").sole.fetch("status")
   end
 
-  test "a rejected parsed response is retained with its failed evaluation" do
+  test "a rejected parsed response is retained with its failed assessment" do
     film = imported_assignment_film
     assessment_quality
     response = { "model" => "jev-1.14.0", "answers" => {}, "usage" => { "input_tokens" => 100, "output_tokens" => 10 } }
@@ -120,10 +120,10 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     assert_raises(Registry::Errors::AssignmentFailed) do
       Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: client(http:), tracer_provider: @provider)
     end
-    evaluation = film.film_quality_evals.sole
-    assert_equal response, evaluation.output.fetch("calls").sole.fetch("response")
-    assert_equal false, evaluation.output.fetch("usage_complete")
-    assert_equal "invalid_response", evaluation.output.fetch("error").fetch("reason")
+    assessment = film.film_quality_assessments.sole
+    assert_equal response, assessment.output.fetch("calls").sole.fetch("response")
+    assert_equal false, assessment.output.fetch("usage_complete")
+    assert_equal "invalid_response", assessment.output.fetch("error").fetch("reason")
     assert_empty film.reload.film_qualities
   end
 end

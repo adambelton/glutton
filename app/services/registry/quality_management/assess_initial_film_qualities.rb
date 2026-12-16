@@ -1,6 +1,6 @@
 module Registry
   module QualityManagement
-    class EvaluateInitialFilmQualities
+    class AssessInitialFilmQualities
       VERSIONS = %w[1].freeze
       CURRENT_VERSION = VERSIONS.last
 

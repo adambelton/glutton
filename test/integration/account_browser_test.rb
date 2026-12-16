@@ -82,7 +82,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     assert_select "#profile-quality-scores + p.muted", text: I18n.t("account.preference_evidence_explanation")
     assert_select ".profile-narrative a, .profile-annotation, .profile-evidence-list", count: 0
     assert_equal [ rating.id, support.id ], assessed.reload.annotations.sole.fetch("citations").pluck("rating_id")
-    assert_equal [ rating.id, support.id ], assessed.taste_profile_revision_eval.output.fetch("evidence").pluck("rating_id")
+    assert_equal [ rating.id, support.id ], assessed.taste_profile_synthesis.output.fetch("evidence").pluck("rating_id")
 
     candidate.revise_rating!(previous_rating_id: identical.id, value: "pretty_good", notes: "The quiet ending felt eerie.")
     get glutton_profile_path
@@ -155,8 +155,8 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     end
     assert_select ".profile-zero-totals:not([open]) .profile-quality-name", text: canceled.name
 
-    evaluation = Ratings::RatingQuality.where(rating: negative_rating).pick(:rating_quality_eval_id)
-    get glutton_profile_path(assessment: evaluation, since: 1.minute.ago.iso8601)
+    assessment = Ratings::RatingQuality.where(rating: negative_rating).pick(:rating_quality_eval_id)
+    get glutton_profile_path(assessment: assessment, since: 1.minute.ago.iso8601)
     assert_select '#profile-quality-scope option[selected][value="changed"]'
     assert_select "#profile-quality-results .scored-quality-breakdown > table .profile-quality-name", text: negatives.last.name, count: 1
     assert_select "#profile-quality-results .scored-quality-breakdown > table .profile-quality-name", count: 1
@@ -215,15 +215,15 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     since = 1.minute.ago
     replacement = first.rating_film.revise_rating!(previous_rating_id: first.id, value: "brilliant")
     Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: replacement.id)
-    evaluation = replacement.rating_quality_evals.sole
+    assessment = replacement.rating_quality_assessments.sole
     sign_in(user)
 
     get feedback_rating_path(flow_started_at: since.iso8601(6))
     assert_select ".rating-history-score-changes[data-live=true][href=?]",
-      glutton_profile_path(assessment: evaluation.id, since: since.iso8601(6), anchor: "profile-quality-scores"),
+      glutton_profile_path(assessment: assessment.id, since: since.iso8601(6), anchor: "profile-quality-scores"),
       text: I18n.t("ratings.activity.change_count.none")
 
-    get glutton_profile_path(assessment: evaluation.id, since: since.iso8601(6))
+    get glutton_profile_path(assessment: assessment.id, since: since.iso8601(6))
     assert_select '#profile-quality-scope option[selected][value="changed"]'
     assert_select "#profile-quality-results p", text: I18n.t("account.quality_breakdown.no_changes")
   end
@@ -234,12 +234,12 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     film = Registry::Film.create!(title: "Rated film")
     qualities.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
     rating = Ratings::RatingFilm.create!(user:, film:).submit_rating!(value:)
-    evaluation = Ratings::RatingQualityEval.create!(rating:, input: [], output: {
+    assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
       notes: {}, calls: [],
       qualities: qualities.to_h { |quality| [ quality.id.to_s, { name: quality.name, match_rule: nil, not_sufficient: nil } ] },
       decisions: qualities.map { |quality| { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } }
     })
-    rating.apply_quality_evaluation!(evaluation:)
+    rating.apply_quality_assessment!(assessment:)
     rating
   end
 
