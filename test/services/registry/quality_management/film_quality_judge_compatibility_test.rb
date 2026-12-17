@@ -93,8 +93,12 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
   test "provider status and delivery uncertainty do not trigger transport retries" do
     { 401 => :authentication, 403 => :authentication, 404 => :not_found, 413 => :too_large,
       429 => :rate_limited, 503 => :http_error }.each do |status, reason|
-      result = assert_rejected(raw_http("private upstream rejection", status:), reason)
-      refute_includes result.result.inspect, "private upstream rejection"
+      assessment = assert_rejected(raw_http("private upstream rejection", status:), reason)
+      refute_includes assessment.result.inspect, "private upstream rejection"
+      execution = Foundation::AI::Execution.find_by!(business_operation_id: assessment.result.fetch("business_operation_id"))
+      kind = status == 429 ? "rate_limit" : "provider_error"
+      assert_equal [ "failed", kind ], execution.values_at(:status, :failure_kind)
+      assert_equal [ "failed", "responded", kind ], execution.attempts.sole.values_at(:status, :delivery, :failure_kind)
     end
     {
       Net::ReadTimeout.new("private timeout") => :timeout,
