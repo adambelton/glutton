@@ -46,4 +46,4 @@ Community access and alert delivery remain disabled. Identity closure and restor
 
 Render auto-deploys the web and worker after main CI. Ratings policy reconciliation is an individually authorised operator action. [Release checks](operations/third_party_services.md#production-deployment-validation) · [Ratings reruns](assessment_reruns.md#assessment-policy-changes)
 
-Review the retired GitHub Actions production environment and any consumers before undertaking separate credential or configuration cleanup.
+The retired GitHub Actions production environment and its entries have been removed. The associated Render API key remains active pending a separate revocation decision. [Operational record](operations/third_party_services.md#retired-deployment-receipts)

@@ -104,7 +104,7 @@ The library is a candidate entry point for spoiler-labelled film information and
 
 **Exploratory.** Let viewing occasions carry their own memories and observations. A viewer could record multiple dated viewings, distinguish an initial watch from a rewatch and note an occasion's context, changed interpretation or newly noticed moment while leaving the overall film rating intact. Distinguish a film-level reaction from an occasion, an owned copy and a future viewing intention. Support chronological recall, rewatch insight and optional retrospectives. Decide ownership, retention and how to distinguish repeated observations by one person from independent corroboration before using these records as evidence.
 
-Give viewers a useful way to reflect without turning notes into a required questionnaire. Optional prompts can ask what produced a reaction, when it changed or what made one moment different. Preserve the viewer's own words. Explain any later collective use in the relevant workflow only once its processing and treatment of earlier journals have been agreed.
+A future conversational reflection experience could acknowledge the viewer’s earlier opinions after a rewatch and ask what changed in their interpretation, reaction or circumstances. Keep that exploration optional and preserve the viewer’s choice over any change to a saved rating. Give viewers a useful way to reflect without turning notes into a required questionnaire. Optional prompts can ask what produced a reaction, when it changed or what made one moment different. Preserve the viewer's own words. Explain any later collective use in the relevant workflow only once its processing and treatment of earlier journals have been agreed.
 
 ### Ownership of viewer activity
 
@@ -115,7 +115,7 @@ Anonymous previews are illustrative and create no identity or personal queue. A 
 ## 4. Domain vocabulary (product concepts, not prescribed code objects)
 
 - **Film:** A distinct cinematic work, with a stable external identity, credits and metadata; differentiate remakes and releases.
-- **Film source information:** Maintained narrative/context material, principally Wikipedia, with source identity and revision. Film owns current source context; no independent FilmAnalysis lifecycle is retained.
+- **Film source information:** Maintained narrative/context material, principally Wikipedia, with source identity and revision. Registry owns current catalogue source context and its provenance. The former Registry film-analysis implementation is retired. The [future Film Analysis domain](film_analysis_proposal.md#purpose-and-ownership) will own separately reviewed knowledge and publication.
 - **Quality:** A reusable characteristic potentially relevant to enjoyment or dislike: e.g. slow-burn storytelling, isolated environments, practical effects, demonic possession, oppressive atmosphere, folk ritual. Qualities are grouped into broad categories for classification, but need not appear as user-facing tags.
 - **Expression:** A viewer's original natural-language account of what they appreciated or disliked. Expressions may correspond to several qualities and can carry context that those qualities do not capture.
 - **Rating eligibility:** Ratings admits or suppresses candidates using its own state and events from Library. A dismissal remains in effect after new viewing evidence.
@@ -259,11 +259,11 @@ Test coverage (important characteristics captured), overlap (meaningful similari
 - Catalogue/admin delivery order: load the seed; view canonical films/categories/qualities; add manual editing; add manual TMDB/Wikipedia refresh; then wire JEV change checking with explicit application. No persistent suggestion queue is required initially.
 - A cycling rating interface with dismissal, direct Watchlist addition, four levels of personal enjoyment and one optional field for film notes.
 - A Library with Watchlist and Watched, pending-rating access and the ability to revisit ratings and notes.
-- Source-backed film information and qualities accessible with spoiler-labelled navigation and manual inaccuracy reporting; direct film qualities replace the independent analysis lifecycle.
-- JEV implicit and explicit quality scoring using the pre-submission taste profile, plus separate taste-profile assessment/building based **only on explicitly submitted expressions**; retain original text.
+- Provide source-backed film information and accepted Registry qualities with appropriate spoiler guidance and a route to report inaccuracies. These capabilities replaced the retired Registry analysis workflow. The independent [Film Analysis domain](film_analysis_proposal.md) remains planned work outside the foundational loop.
+- **Implemented Ratings scoring.** Assess the saved rating using direct journal evidence first, the latest published Glutton Profile available when assessment starts for unresolved qualities, and the overall rating as a fallback. Profile synthesis uses original journal notes and excludes rating values and inferred scores. [Ratings scoring and profile synthesis](ratings_scoring_design.md#rating-quality-assessment)
 - Positive and negative preference inference from recurring qualities across rated films, including for users who never submit expressions.
-- **Contextual reinterpretation of existing ratings** when the taste profile changes meaningfully, through periodic reassessment rather than compulsory recalculation after each expression; exact cadence and optional manual refresh remain open.
-- Baseline recommendations using current applied scores, Accept and Reject, and a Mark Watched shortcut. Show up to five positive and five negative quality signals on the viewer’s Glutton Profile to explain what shapes recommendations without revealing film details.
+- **Implemented contextual reinterpretation.** Journal changes record pending profile work. Production periodically dispatches pending refreshes, with an authorised self-refresh path. Profile publication queues reassessment of current ratings. [Refresh and reassessment](assessment_reruns.md#rating-edits-and-glutton-profile-refreshes)
+- **Implemented Recommendations.** Match uses current applied Ratings scores. The individual card supports Accept, Reject and a Library-owned Mark Watched shortcut. The Glutton Profile presents personal quality signals. Evaluating alternative preference signals and richer explanation or discovery remains separate work. [Current match and admission](recommendations_design.md#current-match-and-admission) · [Evaluation and exploration](recommendations_design.md#coverage-and-future-explanations)
 - A usable bulk-rating flow that does not require selecting tags.
 
 **Subsequent milestones**
@@ -363,7 +363,7 @@ Pairings should be interesting and relevant to the viewer. Explore films with si
 
 - **Horror Tournament.** Progress through a bracket of watched films to find personal favourites, including within a defined category.
 - **What Connects Them?** Identify experiential links between films that genres or existing labels can miss.
-- **The Odd One Out.** Explain what distinguishes one film from others in a group.
+- **The Odd One Out.** Invite viewers to explain what distinguishes one film from the others. Several interpretations can be valid when they emphasise different qualities or experiences. The activity has no predetermined correct answer.
 - **Perfect Double Bill.** Pair films with complementary experiences.
 - **Pick Your Qualities.** Choose between different horror experiences.
 - **Build Your Top Five.** Make a personal selection around a theme or experience.
