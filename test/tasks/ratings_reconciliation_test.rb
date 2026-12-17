@@ -9,8 +9,8 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
 
   RATING_JOB = Ratings::AssessRatingQualitiesJob
   PROFILE_JOB = Ratings::RefreshTasteProfilesJob
-  RATING_TASK = "ratings:reconcile_quality_assessments"
-  PROFILE_TASK = "ratings:reconcile_glutton_profiles"
+  RATING_TASK = "ratings:reconcile_quality_assessment_policies"
+  PROFILE_TASK = "ratings:reconcile_glutton_profile_policies"
 
   setup do
     @adapter = RATING_JOB.queue_adapter
@@ -18,6 +18,8 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     RATING_JOB.queue_adapter = :good_job
     PROFILE_JOB.queue_adapter = :good_job
     @user = Identity::UserGuest.create!
+    @other_viewers = []
+    @openai_client = Rails.application.config.x.openai_client
     @quality = quality_categories(:tone).qualities.create!(name: "Reconciliation fixture")
     @film_ids = []
     @existing_jobs = GoodJob::Job.ids
@@ -31,11 +33,13 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     @threads.each { |thread| thread.kill.join if thread.alive? }
     GoodJob::Job.where.not(id: @existing_jobs).delete_all
     @user.destroy_with_activity!
+    @other_viewers.each(&:destroy_with_activity!)
     Registry::FilmQuality.where(film_id: @film_ids).delete_all
     Registry::Film.where(id: @film_ids).delete_all
     @quality.destroy!
     RATING_JOB.queue_adapter = @adapter
     PROFILE_JOB.queue_adapter = @profile_adapter
+    Rails.application.config.x.openai_client = @openai_client
     Rake.application = @rake_application
   end
 
@@ -78,6 +82,49 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     assert_equal %i[already_queued queued], profiles.pluck(:sweep).sort
     assert_equal 1, profile_jobs.count
     assert_equal @user, Ratings::TasteProfileRefreshRequest.where(user: @user).sole.user
+  end
+
+  test "pending first profile evidence starts an immediate sweep on its own" do
+    add_evidence(@user, notes: "The gradual build worked.")
+    add_evidence(@user, notes: "The shadows held my attention.")
+    request = Ratings::TasteProfileRefreshRequest.find_by!(user: @user)
+    assert_nil Ratings::TasteProfile.find_by(user: @user)
+
+    calls = use_profile_provider
+    assert_equal "eligible=0 requested=0 sweep=queued\n", invoke(PROFILE_TASK)
+    assert_equal "eligible=0 requested=0 sweep=already_queued\n", invoke(PROFILE_TASK)
+    assert_empty calls
+    assert_equal request.generation, request.reload.generation
+
+    perform_profile_sweep(cron_key: nil)
+    assert_equal 1, calls.size
+    assert Ratings::TasteProfile.find_by!(user: @user).current_revision
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: @user)
+  end
+
+  test "retry queues surviving refresh requests after an immediate sweep enqueue failure" do
+    requests = fail_immediate_sweep
+    calls = use_profile_provider
+
+    assert_no_difference "Ratings::TasteProfileRefreshRequest.count" do
+      assert_equal "eligible=2 requested=0 sweep=queued\n", invoke(PROFILE_TASK)
+      assert_equal "eligible=2 requested=0 sweep=already_queued\n", invoke(PROFILE_TASK)
+    end
+    requests.each { |request| assert_equal request.generation, request.class.find(request.id).generation }
+    perform_profile_sweep(cron_key: nil)
+    assert_equal 2, calls.size
+    assert_empty Ratings::TasteProfileRefreshRequest.where(id: requests.map(&:id))
+  end
+
+  test "the scheduled sweep independently recovers a failed immediate enqueue" do
+    requests = fail_immediate_sweep
+    calls = use_profile_provider
+
+    cron = GoodJob::CronEntry.find(:ratings_taste_profile_refresh)
+    cron.enqueue(Time.current)
+    perform_profile_sweep(cron_key: cron.key)
+    assert_equal 2, calls.size
+    assert_empty Ratings::TasteProfileRefreshRequest.where(id: requests.map(&:id))
   end
 
   test "overlapping scoring entry points reuse the first accepted result" do
@@ -140,13 +187,14 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
   test "stale policies do not admit work for an expired viewer" do
     rating_under_previous_policy("Expired viewer")
     publish_profile_under_previous_policy
+    add_evidence(@user, notes: "Pending evidence for a viewer who expires.")
 
     travel Identity::UserGuest::EXPIRY_DURATION + 1.hour do
       assert_equal "eligible=0 enqueued=0\n", invoke(RATING_TASK)
       assert_equal "eligible=0 requested=0 sweep=not_needed\n", invoke(PROFILE_TASK)
     end
     assert_empty rating_jobs
-    refute Ratings::TasteProfileRefreshRequest.exists?(user: @user)
+    assert Ratings::TasteProfileRefreshRequest.exists?(user: @user)
   end
 
   test "compatible policies require no work and the release entry point is absent" do
@@ -160,10 +208,14 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
   private
 
   def invoke(name)
+    stdout, = capture_io { invoke_task(name) }
+    stdout
+  end
+
+  def invoke_task(name)
     task = Rake::Task[name]
     task.reenable
-    stdout, = capture_io { task.invoke }
-    stdout
+    task.invoke
   end
 
   def rating_jobs
@@ -172,6 +224,54 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
 
   def profile_jobs
     GoodJob::Job.where(job_class: PROFILE_JOB.name).where.not(id: @existing_jobs)
+  end
+
+  def perform_profile_sweep(cron_key:)
+    jobs = profile_jobs.unfinished.where(cron_key:)
+    assert_equal 1, jobs.count
+    assert_nil jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+  end
+
+  def use_profile_provider
+    calls = []
+    Rails.application.config.x.openai_client = taste_profile_openai_stub(lambda do |input:, **|
+      calls << input.fetch("note_changes").size
+      { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
+        "usage" => { "input" => 10, "output" => 2 } }
+    end)
+    calls
+  end
+
+  def fail_immediate_sweep
+    second_viewer = Identity::UserGuest.create!
+    @other_viewers << second_viewer
+    [ @user, second_viewer ].each { |viewer| publish_profile_under_previous_policy(viewer) }
+    accepted_revisions = [ @user, second_viewer ].map { |viewer| Ratings::TasteProfile.find_by!(user: viewer).current_revision }
+    add_evidence(second_viewer, notes: "A pending journal change.")
+    pending = Ratings::TasteProfileRefreshRequest.find_by!(user: second_viewer)
+    processing_job_id = SecureRandom.uuid
+    pending.begin_processing!(job_id: processing_job_id)
+    Rails.application.config.x.openai_client = taste_profile_openai_stub(->(**) { flunk "The command must only enqueue" })
+
+    adapter = PROFILE_JOB.queue_adapter.dup
+    adapter.define_singleton_method(:enqueue) { |_| raise ActiveJob::EnqueueError, "private queue failure" }
+    PROFILE_JOB.queue_adapter = adapter
+
+    stdout, stderr = capture_io do
+      error = assert_raises(SystemExit) { invoke_task(PROFILE_TASK) }
+      assert_equal 1, error.status
+    end
+    assert_empty stdout
+    assert_includes stderr, "Glutton Profile reconciliation failed (ActiveJob::EnqueueError)"
+    refute_includes stderr, "private queue failure"
+    assert_empty profile_jobs
+    fresh_request = Ratings::TasteProfileRefreshRequest.find_by!(user: @user)
+    assert_equal [ pending.generation, processing_job_id, pending.generation ],
+      pending.reload.values_at(:generation, :processing_job_id, :processing_generation)
+    accepted_revisions.each { |revision| assert_equal revision, revision.taste_profile.current_revision }
+    [ fresh_request, pending ]
+  ensure
+    PROFILE_JOB.queue_adapter = :good_job
   end
 
   def concurrently(&operation)
@@ -194,15 +294,19 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
   end
 
 
-  def publish_profile_under_previous_policy
-    @film_ids << add_profile_evidence(@user, notes: "The gradual build worked.").rating_film.film_id
-    @film_ids << add_profile_evidence(@user, notes: "The shadows held my attention.").rating_film.film_id
+  def add_evidence(viewer, notes:)
+    @film_ids << add_profile_evidence(viewer, notes:).rating_film.film_id
+  end
+
+  def publish_profile_under_previous_policy(viewer = @user)
+    add_evidence(viewer, notes: "The gradual build worked.")
+    add_evidence(viewer, notes: "The shadows held my attention.")
     client = taste_profile_openai_stub(lambda do |**|
       { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
         "usage" => { "input" => 10, "output" => 2 } }
     end)
     stub_const(Ratings::TasteProfiling::GenerateTasteProfile, :INSTRUCTIONS, "Previous synthesis policy") do
-      Ratings::TasteProfiling::ProcessProfileRefreshes.call(user_id: @user.id, client:)
+      Ratings::TasteProfiling::ProcessProfileRefreshes.call(user_id: viewer.id, client:)
     end
   end
 

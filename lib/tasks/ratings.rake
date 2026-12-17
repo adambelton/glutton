@@ -1,14 +1,14 @@
 namespace :ratings do
   desc "Queue eligible ratings with outdated assessment policies"
-  task reconcile_quality_assessments: [ :environment, :confirm_policy_reconciliation ] do
+  task reconcile_quality_assessment_policies: [ :environment, :confirm_policy_reconciliation ] do
     counts = Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
     puts "eligible=#{counts.fetch(:eligible)} enqueued=#{counts.fetch(:enqueued)}"
   rescue StandardError => error
     abort "Rating quality reconciliation failed (#{error.class.name}). Earlier records may have committed. Safe to rerun."
   end
 
-  desc "Request refreshes for eligible Glutton Profiles with an outdated synthesis policy"
-  task reconcile_glutton_profiles: [ :environment, :confirm_policy_reconciliation ] do
+  desc "Queue a sweep for outdated Glutton Profiles and eligible pending refreshes"
+  task reconcile_glutton_profile_policies: [ :environment, :confirm_policy_reconciliation ] do
     counts = Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!
     puts "eligible=#{counts.fetch(:eligible)} requested=#{counts.fetch(:requested)} sweep=#{counts.fetch(:sweep)}"
   rescue StandardError => error

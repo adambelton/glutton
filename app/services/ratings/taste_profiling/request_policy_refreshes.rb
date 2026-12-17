@@ -15,7 +15,8 @@ module Ratings
             counts[:requested] += 1 if TasteProfileRefreshRequest.request_unless_pending!(user_id: user.id)
           end
         end
-        counts.merge(sweep: counts[:eligible].positive? ? RefreshTasteProfilesJob.enqueue_sweep! : :not_needed)
+        pending = TasteProfileRefreshRequest.includes(:user).find_each.any? { |request| request.user.active? }
+        counts.merge(sweep: pending ? RefreshTasteProfilesJob.enqueue_sweep! : :not_needed)
       end
     end
   end

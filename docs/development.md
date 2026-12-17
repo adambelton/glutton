@@ -65,7 +65,7 @@ Increment 1B deployed on 16 December 2026 with a reversible metadata-only rename
 
 ### On-demand Ratings reconciliation
 
-Render deploys production from `main` after GitHub CI passes. Rails schema migrations use the existing `db:prepare` commands. Ratings policy reconciliation is an explicitly authorised operation. Run `ratings:reconcile_quality_assessments` or `ratings:reconcile_glutton_profiles` separately, with `RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1` in the intended worker shell. [Eligibility, counts and recovery](assessment_reruns.md#assessment-policy-changes)
+Render deploys production from `main` after GitHub CI passes. Rails schema migrations use the existing `db:prepare` commands. Ratings policy reconciliation is an explicitly authorised operation. Run `ratings:reconcile_quality_assessment_policies` or `ratings:reconcile_glutton_profile_policies` separately, with `RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1` in the intended worker shell. [Eligibility, counts and recovery](assessment_reruns.md#assessment-policy-changes)
 
 The [deployment validation checklist](operations/third_party_services.md#production-deployment-validation) covers the next authorised release. The [superseded feasibility investigation](tasks/production_deployment_feasibility.md) records the workflow dependency that prompted this change.
 

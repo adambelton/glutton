@@ -91,9 +91,26 @@ Use the existing implementations as behavioural reference points and remove a cu
 
 Registry opts into raw System One compatibility on an isolated native RubyLLM context. Glutton owns workload budgets, independent execution persistence, correlation and domain acceptance. RubyLLM owns model selection, provider rendering, typed conversion, instrumentation and native accounting. Keep the remaining wire extensions removable, and reassess them alongside dependency upgrades. [Compatibility boundaries and upgrade criteria](rubyllm_typesafe_compatibility.md)
 
+## Forward-only AI policy versions
+
+Assign a new version to every effective policy change. Released versions are immutable, and versions advance monotonically within each independently versioned policy. Versions are the authoritative identifiers for selection, reconciliation and compatibility under the Increment 4 contract. Keep the full effective policy snapshots for provenance, audit and historical verification. Use version identifiers for compatibility without adding a parallel fingerprint system. During Increments 3B and 3C, continue using the existing content comparisons and evidence reuse rules.
+
+| Version | Effective behaviour |
+| --- | --- |
+| V1 | Initial policy |
+| V2 | Revised policy |
+| V3 | Further revision |
+| V4 | Republished V2 behaviour |
+
+Restoring V2 behaviour after V3 is a new V4 release, even when its instructions and schema reproduce V2. Reconciliation to V4 may initially need new assessments or syntheses. Consider reusing compatible V2 results later if that preserves evidence compatibility, execution provenance and dependent results. Automatic historical restoration and policy-aware historical current-state selection are superseded options for Ratings.
+
+Version Registry film quality attribution, Ratings journal evidence, Ratings profile evidence, Glutton Profile synthesis and each future Film Analysis specialist policy independently. Each owner decides which accepted results and dependencies a policy change affects. Publishing a replacement Glutton Profile continues to initiate the appropriate rating quality reassessment.
+
+Keep emergency infrastructure and application rollback available. Preserve policy progression where recovery allows it. If recovering a release with policy changes, account explicitly for which policies the running processes can use, which work was admitted and which outcomes can safely be accepted. Investigate policy immutability, progression and publication safeguards in the corresponding increments.
+
 ## Domain-owned AI reconciliation
 
-Deploying a policy makes it available to current workflows. Historical reassessment requires explicit authorisation. A new policy may leave some or all previously accepted results compatible.
+Deploying a policy makes it available to current workflows. Historical reassessment requires explicit authorisation. An accepted result stays available until a valid replacement is accepted. The owning domain determines which previously accepted results need reconciliation.
 
 When an operator authorises asynchronous reconciliation of saved user results after a prompt or policy change, queue eligible work for the next available worker. A periodic sweep can recover pending work or handle routine background changes. It should not determine when the authorised operation starts. Preserve retry protection, evidence provenance and the owning domain’s acceptance rules.
 
@@ -114,7 +131,7 @@ Foundation owns reusable execution accounting and technical provenance. Introduc
 
 Persist proposed domain information separately from authoritative state. A proposal can refer to earlier executions or complete deterministically. Preserve enough lineage to identify failed, rejected and superseded work at the appropriate technical or domain boundary. Execution outcome and acceptance decision carry separate meanings. For example, provider success can lead to a valid proposal that has become stale by the time the owner attempts to apply it.
 
-Acceptance is an atomic owning-domain action. Verify current inputs and expected head under the owning lock, reject stale work and link each accepted state to its originating assessment or synthesis. Make duplicate submissions, retry after partial execution, supersession and policy changes explicit. Shared conventions do not require identical table structures or uniform editorial decision rules. Preserve the latest valid accepted state when work fails. Existing values, evidence records, historical identities and current read behavior survive migration. Historical execution or decision details that were never recorded remain unknown.
+Acceptance is an atomic owning-domain action. Verify current inputs and expected head under the owning lock, reject stale work and link each accepted state to its originating assessment or synthesis. Future publication safeguards must prevent superseded policies and incompatible concurrent work from overwriting newer accepted results. Keep chronological acceptance wherever it satisfies domain requirements. Make duplicate submissions, retry after partial execution, supersession and policy changes explicit. Shared conventions do not require identical table structures or uniform editorial decision rules. Preserve the latest valid accepted state when work fails. Existing values, evidence records, historical identities and current read behavior survive migration. Historical execution or decision details that were never recorded remain unknown.
 
 | Domain | Accepted-state direction |
 | --- | --- |
@@ -138,10 +155,10 @@ Increment 1A established the application terminology on the legacy schema. Incre
 | 1B. Coordinated physical storage rename | Replace the transitional mappings and verify dependencies, direct SQL, the trigger, recovery and reversible DDL in a single coordinated maintenance window. |
 | 2. Foundation AI, RubyLLM adoption and technical execution persistence | Verify native specialists with provider doubles, durable invocation and attempt boundaries, private content handling and shared OpenTelemetry. Preserve the existing production entry points and traces. |
 | 3A. Registry film quality assessment | Migrate first to a native judge and prove wire, failure, limits, evidence, acceptance and accounting parity. Deterministic and controlled local TypeSafe checks passed. Production rollout and smoke verification are pending. |
-| 3B. Ratings quality assessment | Migrate the journal and profile evidence judgments. Preserve answer reuse, the shared per-assessment budget, private evidence and atomic score application. Verify each active question and response contract. |
-| 3C. Profile synthesis | Migrate the strict OpenAI Responses request. Verify rendering, usage, refusals and incomplete replies, privacy, citations and publication. Retire legacy integrations when their last retained consumers have moved. |
-| 4. Domain assessment, synthesis and acceptance standardisation | Verify independent proposal persistence, zero/multiple/reused execution links, identifiable outcomes and atomic, freshness-checked acceptance. Exercise invalid responses, rejection, duplicate/superseded work and failure recovery without changing what viewers see. |
-| 5. Accepted-state versioning and provenance | Verify Registry quality-set currentness and history, and preserve Ratings score sets and profile revisions. Confirm current read results, historical origin references, rollback and unknown legacy fields. No reassignment is triggered by migration. |
+| 3B. Ratings quality assessment | Migrate the journal and profile evidence judgments. Preserve existing policy comparison, evidence reuse, provenance, chronological acceptance and reconciliation. Verify the shared per-assessment budget, private evidence, atomic score application and each active question and response contract. |
+| 3C. Profile synthesis | Migrate the strict OpenAI Responses request. Preserve existing policy comparison, evidence reuse, provenance, chronological acceptance and reconciliation, including dependent rating reassessment on publication. Verify rendering, usage, refusals, incomplete replies, privacy and citations. Retire legacy integrations when their last retained consumers have moved. |
+| 4. Domain assessment, synthesis and acceptance standardisation | Define the schema for dedicated policy version identifiers on applicable assessments and syntheses. Backfill from verified provenance and handle unknown historical versions explicitly. Introduce consistent version-based reconciliation queries and remove content comparisons that the version contract supersedes. Prefer conventional development and CI checks for released-policy immutability and forward progression. Verify independent proposals, reused execution links, identifiable outcomes and atomic, freshness-checked acceptance, including duplicate or superseded work and recovery. |
+| 5. Accepted-state versioning and provenance | Reassess accepted-state needs against actual domain requirements. Preserve chronological Ratings score sets and profile revisions. Consider historical reuse only when its value justifies the compatibility and provenance work. Automatic historical restoration, policy-aware historical selection and acceptance pointers are uncommitted for Ratings. Registry and Film Analysis may need explicit editorial acceptance. Verify current reads, historical origins and unknown legacy fields without triggering reassignment. |
 | 6. Conventional AI evaluation infrastructure | Run deterministic assertions and an approved, representative evaluation suite through its normal entry points. Verify data permissions, criteria, reproducibility, reported limitations and separation from domain acceptance. |
 | 7. Film Analysis and durable workflow orchestration | Establish durable domain contracts and build the shared run and step mechanics against the Film Analysis workflow before starting the four-film pilot. Apply pilot and rollout gates in the [Film Analysis proposal](film_analysis_proposal.md#validation-and-rollout). |
 
