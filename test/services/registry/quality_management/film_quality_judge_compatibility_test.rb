@@ -1,0 +1,149 @@
+require "test_helper"
+require_relative "../../../support/quality_assessment_sources"
+
+class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
+  include QualityAssessmentSources
+
+  setup do
+    @legacy = JSON.parse(file_fixture("registry_legacy_judgment.json").read)
+  end
+
+  test "native wire bytes and attribution match the captured legacy fixture" do
+    http = response_http(@legacy.fetch("response"))
+    assessment = with_assessment_http(http) { assess_fixture }
+    request = http.requests.sole
+    assert_equal @legacy.fetch("method"), request.method
+    assert_equal @legacy.fetch("endpoint"), "https://#{http.host}#{request.path}"
+    assert_equal "Bearer synthetic-key", request["Authorization"]
+    assert_equal "application/json", request["Content-Type"]
+    assert_equal "application/json", request["Accept"]
+    assert_equal @legacy.fetch("serialized_request"), request.body
+    assert_equal JSON.parse(request.body), assessment.input.sole.fetch("request")
+    assert_equal @legacy.fetch("response"), assessment.result.fetch("calls").sole.fetch("response")
+    assert_equal @legacy.fetch("outcome"), assessment.result.slice(*@legacy.fetch("outcome").keys)
+    assert_equal [ true, 443, 5, 60, 10, 0 ],
+      [ http.use_ssl, http.port, http.open_timeout, http.read_timeout, http.write_timeout, http.max_retries ]
+  end
+
+  test "invalid parsed provider answers are retained but cannot become support" do
+    reply = @legacy.fetch("response")
+    malformed_responses = [
+      reply.merge("answers" => reply.fetch("answers").except("quality_19")),
+      reply.deep_merge("answers" => { "unexpected" => { "type" => "noul", "noul" => 0.8 } }),
+      reply.deep_merge("answers" => { "quality_19" => { "type" => "choice" } }),
+      reply.deep_merge("answers" => { "quality_19" => { "noul" => "0.8" } }),
+      reply.deep_merge("answers" => { "quality_19" => { "noul" => 1.01 } }),
+      reply.deep_merge("answers" => { "quality_19" => { "noul" => -0.01 } }),
+      reply.except("usage"),
+      reply.merge("usage" => { "input_tokens" => 100 }),
+      reply.deep_merge("usage" => { "input_tokens" => -1 }),
+      reply.deep_merge("usage" => { "input_tokens" => "120" })
+    ]
+    malformed_responses.each do |response|
+      assessment = assert_rejected(response_http(response), :invalid_response)
+      assert_equal response, assessment.result.fetch("calls").sole.fetch("response")
+    end
+
+    mismatch = reply.merge("model" => "jev-latest")
+    assessment = assert_rejected(response_http(mismatch), :unsupported_model)
+    assert_equal mismatch, assessment.result.fetch("calls").sole.fetch("response")
+  end
+
+  test "duplicate and malformed JSON and excess response bytes fail before interpretation" do
+    body = JSON.generate(@legacy.fetch("response"))
+    duplicate_answer = body.sub('"noul":0.6', '"noul":0.1,"noul":0.6')
+    duplicate_key = body.sub('"quality_19":', '"quality_19":{},"quality_19":')
+    [ duplicate_answer, duplicate_key, body.chop, "" ].each do |bytes|
+      assessment = assert_rejected(raw_http(bytes), :invalid_response)
+      assert_not assessment.result.fetch("calls").sole.key?("response")
+    end
+    cap = Foundation::AI::TypeSafeRequest::CONFIGURATION.fetch("defaults").fetch("maximum_response_bytes")
+    assert_rejected(raw_http(body, headers: { "Content-Length" => (cap + 1).to_s }), :too_large)
+    assert_rejected(raw_http([ body, " " * cap ]), :too_large)
+  end
+
+  test "provider status and delivery uncertainty do not trigger transport retries" do
+    { 401 => :authentication, 403 => :authentication, 404 => :not_found, 413 => :too_large,
+      429 => :rate_limited, 503 => :http_error }.each do |status, reason|
+      result = assert_rejected(raw_http("private upstream rejection", status:), reason)
+      refute_includes result.result.inspect, "private upstream rejection"
+    end
+    {
+      Net::ReadTimeout.new("private timeout") => :timeout,
+      SocketError.new("private transport") => :transport
+    }.each do |failure, reason|
+      http = TmdbHttp::Connection.new(response: nil, failure:)
+      assessment = assert_rejected(http, reason)
+      operation_id = assessment.result.fetch("business_operation_id")
+      attempt = Foundation::AI::Execution.find_by!(business_operation_id: operation_id).attempts.sole
+      assert_equal "unknown", attempt.delivery
+      assert_nil attempt.input_tokens
+      assert_nil attempt.cost_usd
+    end
+  end
+
+  test "an elapsed deadline stops a response that stays inside the read timeout" do
+    http = response_http(@legacy.fetch("response"))
+    http.define_singleton_method(:start) do |&block|
+      sleep 0.15
+      super(&block)
+    end
+    judge = Registry::QualityManagement::FilmQualityJudge
+    settings = judge.workload_settings(maximum_requests: nil, maximum_cost_usd: nil).merge("request_timeout_seconds" => 0.02)
+    policy = Foundation::AI::TypeSafeRequest.new(settings:)
+    error = assert_raises(Foundation::AI::TypeSafeRequest::Error) do
+      with_assessment_http(http) do
+        policy.run do |context|
+          judge.judge("Synthetic deadline probe", questions: { signal: { type: :probability } }, context:)
+        end
+      end
+    end
+    assert_equal :timeout, error.reason
+    assert_equal 60, http.read_timeout
+  end
+
+  test "configured call and request byte ceilings reject before dispatch" do
+    http = TmdbHttp::Connection.new(response: nil)
+    error = assert_raises(Registry::Errors::AssignmentFailed) do
+      with_assessment_http(http) { assess_fixture(maximum_requests: 0) }
+    end
+    assert_equal :request_limit, error.reason
+    source = @legacy.fetch("source").merge("title" => "x" * 524_289)
+    error = assert_raises(Registry::Errors::AssignmentFailed) do
+      with_assessment_http(http) { assess_fixture(source:) }
+    end
+    assert_equal :too_large, error.reason
+    assert_empty http.requests
+  end
+
+  private
+
+  def assessment_for(source: @legacy.fetch("source"))
+    Registry::QualityManagement::AssessInitialFilmQualities.new(source:, definitions: @legacy.fetch("definitions"),
+      categories: @legacy.fetch("categories"))
+  end
+
+  def assess_fixture(source: @legacy.fetch("source"), **limits)
+    assessment_for(source:).call(**limits)
+  end
+
+  def response_http(response)
+    raw_http(JSON.generate(response))
+  end
+
+  def raw_http(body, status: 200, headers: {})
+    response = TmdbHttp::Response.new(code: status, body:, headers:)
+    TmdbHttp::Connection.new(response:)
+  end
+
+  def assert_rejected(http, reason)
+    assessment = assessment_for
+    error = assert_raises(Registry::Errors::AssignmentFailed) { with_assessment_http(http) { assessment.call } }
+    assert_equal reason, error.reason
+    assert_equal 1, http.requests.size
+    assert_empty assessment.result.fetch("support")
+    assert_empty assessment.result.fetch("selected_quality_ids")
+    assert_equal false, assessment.result.fetch("usage_complete")
+    assessment
+  end
+end

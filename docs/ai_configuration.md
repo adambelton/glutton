@@ -1,10 +1,10 @@
-# OpenAI and Langfuse configuration
+# AI provider and telemetry configuration
 
 Owner: Foundation / observability.
 
 Rails configures the official OpenAI Ruby client and an isolated OpenTelemetry provider for Langfuse. No requests run at boot. The former generated-analysis runner is retired; current quality matching uses supplied source context and JEV. Only explicitly instrumented operations are exported, not Rails requests, SQL or arbitrary HTTP traffic.
 
-For native specialists, see the [Foundation provider defaults and execution boundary](ai_maintainer_reference.md#running-a-specialist) and the [application OpenTelemetry exporter](ai_maintainer_reference.md#native-tracing-and-exporters). The settings below describe the existing production clients and legacy Langfuse traces.
+For native specialists, see the [Foundation provider defaults and execution boundary](ai_maintainer_reference.md#running-a-specialist) and the [application OpenTelemetry exporter](ai_maintainer_reference.md#native-tracing-and-exporters). Registry initializes its native specialist and bounded TypeSafe context on demand. Ratings and the connectivity diagnostic use the legacy clients and Langfuse traces.
 
 ## Environment
 
@@ -12,6 +12,7 @@ Set secrets in `.env.development` locally (already ignored by Git), or through t
 
 | Variable | Purpose |
 | --- | --- |
+| `TYPESAFE_API_KEY` | TypeSafe organization inference key used by native Registry and legacy Ratings judgments. |
 | `OPENAI_API_KEY` | OpenAI project API key. |
 | `OPENAI_MODEL` | Required by the diagnostic command; choose explicitly. It is not a default analysis-model choice. |
 | `LANGFUSE_BASE_URL` | Langfuse origin, e.g. `https://cloud.langfuse.com`; match the project's region or deployment. |
@@ -26,7 +27,11 @@ The OpenAI client uses a 60-second timeout and zero automatic retries so a diagn
 
 Dependencies locked for this implementation: `openai` 0.113.0, `opentelemetry-sdk` 1.13.1, `opentelemetry-exporter-otlp` 0.37.0. Ruby uses native OpenTelemetry because the official Langfuse language SDKs cover Python and JS/TS.
 
-Ratings and Registry supply their assessment tags to TypeSafe generation spans. Each generation records the Rails environment, model and usage. Ratings keeps notes text and provider bodies out of trace attributes. Registry retains its existing opt-in payload capture.
+## Registry TypeSafe judgments
+
+`Registry::QualityManagement::FilmQualityJudge` declares `jev-1.14.0` and provider `typesafe`. Its isolated context sends HTTPS to `api.typesafe.ai/v1/systemone`. The common settings supply $0.042 per million input tokens and the default 64-request and $0.02 allowance. Each assessment asks one bundle of questions. Operator loads can supply explicit call and cost allocations. Requests are capped at 512 KiB and successful response bodies at 8 MiB. The transport uses 5s connect, 10s write, 60s read and 90s elapsed limits with zero retries in both Faraday and Net::HTTP.
+
+Registry tracing uses the shared metadata-only OpenTelemetry pipeline with `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` or the existing Honeycomb configuration. Catalogue request and response evidence is retained in the Registry assessment. Ratings continues to emit metadata-only legacy Langfuse spans. [Transport and evidence details](ai_maintainer_reference.md#registry-native-judgments)
 
 ## Existing legacy integration
 

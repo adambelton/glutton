@@ -2,7 +2,7 @@ require "test_helper"
 require_relative "../support/quality_assessment_sources"
 
 class RegistryBrowserTest < ActionDispatch::IntegrationTest
-  include FilmImportSources
+  include QualityAssessmentSources
 
   setup do
     @user = registered_user(superuser: true)
@@ -173,7 +173,7 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
     film = Registry::Film.new(tmdb_id: 800003).import!(
       tmdb_data: { title: "Support-only film", release_date: nil, tmdb_metadata: { "details" => {} } },
       wikipedia_context: wikipedia_context(tmdb_id: 800003))
-    result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: QualityAssessmentSources::Client.new)
+    result = assign(film_id: film.id)
     assert_empty result.fetch(:film_quality_assessment).output.fetch("evidence")
     get admin_film_path(film)
     assert_response :success

@@ -12,13 +12,21 @@ module TmdbHttp
       @headers[header]
     end
 
+    def message
+      "Synthetic HTTP response"
+    end
+
+    def each_header(&block)
+      @headers.each(&block)
+    end
+
     def read_body
       Array(body).each { |chunk| yield chunk.to_s }
     end
   end
 
   class Connection
-    attr_accessor :use_ssl, :open_timeout, :read_timeout, :write_timeout, :max_retries
+    attr_accessor :use_ssl, :open_timeout, :read_timeout, :write_timeout, :max_retries, :verify_mode, :cert_store
     attr_reader :requests, :host, :port
 
     def initialize(response:, failure: nil)

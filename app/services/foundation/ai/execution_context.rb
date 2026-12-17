@@ -41,6 +41,15 @@ module Foundation
           error.timeout? ? FailureKinds::TIMEOUT : FailureKinds::CONNECTION
         when Faraday::ConnectionFailed then FailureKinds::CONNECTION
         when RubyLLM::RateLimitError then FailureKinds::RATE_LIMIT
+        when TypeSafeRequest::Error
+          case error.reason
+          when :configuration, :budget_exceeded, :request_limit then FailureKinds::PREFLIGHT
+          when :timeout then FailureKinds::TIMEOUT
+          when :rate_limited then FailureKinds::RATE_LIMIT
+          when :unsupported_model, :invalid_response then FailureKinds::INVALID_RESPONSE
+          when :too_large then error.response ? FailureKinds::INVALID_RESPONSE : FailureKinds::PREFLIGHT
+          else FailureKinds::PROVIDER_ERROR
+          end
         when RubyLLM::CancelledError then FailureKinds::CANCELLED
         when RubyLLM::Error then FailureKinds::PROVIDER_ERROR
         else FailureKinds::INVOCATION_ERROR
@@ -199,6 +208,8 @@ module Foundation
         def observe(attempt, entry, error:, observed_usage:, raw_response:)
           tokens = entry.succeeded? || observed_usage ? entry.tokens : RubyLLM::Tokens.new
           cost = entry.cost.total if entry.succeeded? || observed_usage
+          policy = TypeSafeRequest.current
+          cost ||= policy.input_cost(tokens.input) if policy && !tokens.input.nil?
           cost_source = tokens.reported_cost.nil? ? ExecutionAttempt::CostSources::ESTIMATED : ExecutionAttempt::CostSources::REPORTED unless cost.nil?
           response = error.response if error.respond_to?(:response)
           response ||= raw_response

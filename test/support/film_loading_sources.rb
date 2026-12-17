@@ -21,17 +21,11 @@ module FilmLoadingSources
       end
     end
 
-    def initialize(context_builder:, zero_ids: [], import_failure_ids: [], wikipedia_failure_ids: [], assessment_failure_ids: [], unexpected_ids: [], tracer_provider: nil)
+    def initialize(context_builder:, zero_ids: [], import_failure_ids: [], wikipedia_failure_ids: [], assessment_failure_ids: [], unexpected_ids: [])
       @context_builder, @zero_ids, @import_failure_ids = context_builder, zero_ids, import_failure_ids
       @wikipedia_failure_ids, @assessment_failure_ids, @unexpected_ids = wikipedia_failure_ids, assessment_failure_ids, unexpected_ids
-      @tracer_provider = tracer_provider
       @source_requests, @assessment_requests = [], []
-      http = Http.new(sources: self)
-      @type_safe_client_class = Class.new do
-        define_singleton_method(:new) do |**limits|
-          TypeSafeClient.new(token: "private-loading-test-key", http_class: http, **limits)
-        end
-      end
+      @http = Http.new(sources: self)
     end
 
     def movie(tmdb_id:)
@@ -69,9 +63,11 @@ module FilmLoadingSources
     end
 
     def call(tmdb_id:, maximum_requests:, maximum_cost_usd:)
+      Fiber[:registry_test_http] = @http
       Registry::CatalogueMaintenance::LoadFilm.call(tmdb_id:, maximum_requests:, maximum_cost_usd:,
-        tmdb_client: self, wikidata_client: self, wikipedia_client: self,
-        type_safe_client_class: @type_safe_client_class, tracer_provider: @tracer_provider)
+        tmdb_client: self, wikidata_client: self, wikipedia_client: self)
+    ensure
+      Fiber[:registry_test_http] = nil
     end
 
     private

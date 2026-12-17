@@ -4,16 +4,13 @@ module Registry
       extend Monitoring::Instrumentation
       instrument_operations :call
 
-      TRACE_NAME = "assign-initial-film-qualities".freeze
-      TRACE_TAGS = [ "registry", "initial-assignment" ].freeze
-
-      def self.call(film_id:, client: nil, tracer_provider: ActivityMonitoring.ai_tracer_provider)
-        new(film_id:, client:, tracer_provider:).call
+      def self.call(film_id:, maximum_requests: nil, maximum_cost_usd: nil)
+        new(film_id:, maximum_requests:, maximum_cost_usd:).call
       end
 
-      def initialize(film_id:, client:, tracer_provider:)
-        @film_id, @tracer_provider = film_id, tracer_provider
-        @client = client || TypeSafeClient.new(tracer: ActivityMonitoring.ai_tracer(ActivityMonitoring::Scopes::REGISTRY, provider: tracer_provider), profile: :registry)
+      def initialize(film_id:, maximum_requests:, maximum_cost_usd:)
+        @film_id = film_id
+        @maximum_requests, @maximum_cost_usd = maximum_requests, maximum_cost_usd
       end
 
       def call
@@ -24,38 +21,31 @@ module Registry
         source = { "title" => film.title, "tmdb_id" => film.tmdb_id, "tmdb_metadata" => film.tmdb_metadata,
           "wikidata_id" => film.wikidata_id, "wikipedia_context" => film.wikipedia_context }.deep_dup
         definitions, categories = capture_vocabulary
-        result = nil
-        ActivityMonitoring.trace_ai_workflow(TRACE_NAME, scope: ActivityMonitoring::Scopes::REGISTRY, provider: @tracer_provider, tags: TRACE_TAGS,
-          input: { source:, definitions:, categories: }) do |root|
-          assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:,
-            trace_id: root.trace_id)
-          assessment_error = nil
-          begin
-            assessment.call(client: @client)
-          rescue StandardError => error
-            assessment_error = error
-          end
-          film_quality_assessment = Film.transaction do
-            FilmQualityAssessment.record!(film: Film.lock.find(@film_id), assessment:)
-          end
-          root.set_attribute("film_quality_eval_id", film_quality_assessment.id)
-          raise assessment_error if assessment_error
-
-          assigned_film = Film.transaction do
-            film = Film.lock.find(@film_id)
-            # These short table locks also protect against vocabulary membership phantoms.
-            Film.connection.execute("LOCK TABLE quality_categories, qualities IN SHARE MODE")
-            unless capture_vocabulary == [ definitions, categories ]
-              raise Errors::AssignmentFailed.new(reason: :stale_inputs)
-            end
-            film.apply_initial_qualities!(assessment: film_quality_assessment)
-            film
-          end
-          assessment_output = film_quality_assessment.output
-          root.set_output(assessment_output.except("source", "definitions", "categories", "calls").merge("film_id" => assigned_film.id, "film_quality_eval_id" => film_quality_assessment.id))
-          result = { film: assigned_film, film_qualities: assigned_film.film_qualities.to_a, film_quality_assessment: }
+        span = OpenTelemetry::Trace.current_span.context
+        assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:, trace_id: (span.hex_trace_id if span.valid?))
+        assessment_error = nil
+        begin
+          assessment.call(maximum_requests: @maximum_requests, maximum_cost_usd: @maximum_cost_usd)
+        rescue StandardError => error
+          assessment_error = error
         end
-        result
+        film_quality_assessment = Film.transaction do
+          FilmQualityAssessment.record!(film: Film.lock.find(@film_id), assessment:)
+        end
+        OpenTelemetry::Trace.current_span.set_attribute("film_quality_eval_id", film_quality_assessment.id)
+        raise assessment_error if assessment_error
+
+        assigned_film = Film.transaction do
+          film = Film.lock.find(@film_id)
+          # These short table locks also protect against vocabulary membership phantoms.
+          Film.connection.execute("LOCK TABLE quality_categories, qualities IN SHARE MODE")
+          unless capture_vocabulary == [ definitions, categories ]
+            raise Errors::AssignmentFailed.new(reason: :stale_inputs)
+          end
+          film.apply_initial_qualities!(assessment: film_quality_assessment)
+          film
+        end
+        { film: assigned_film, film_qualities: assigned_film.film_qualities.to_a, film_quality_assessment: }
       rescue ActiveRecord::RecordNotFound
         raise Errors::AssignmentFailed.new(reason: :film_missing), cause: nil
       end

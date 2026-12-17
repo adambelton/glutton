@@ -7,11 +7,13 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
   TMDB_IDS = (8_910_001..8_910_010).freeze
 
   setup do
+    @existing_execution_ids = registry_executions.ids
     @quality = assessment_quality(name: "Batch loading quality")
     @sources = loading_sources
   end
 
   teardown do
+    registry_executions.where.not(id: @existing_execution_ids).delete_all
     # Delete only disposable batch fixtures; do not simulate model mutations.
     film_ids = Registry::Film.where(tmdb_id: TMDB_IDS).ids
     Registry::FilmQuality.where(film_id: film_ids).delete_all

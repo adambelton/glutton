@@ -13,7 +13,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     client = Client.new(support: { "quality_#{first.id}" => 0.6, "quality_#{second.id}" => 0.8, "quality_#{below.id}" => 0.59 })
     result = nil
     assert_no_difference [ "Library::LibraryFilm.count", "Ratings::Rating.count", "DomainEvents::DomainEvent.count", "Registry::Quality.count" ] do
-      result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:)
+      result = assign(film_id: film.id, client:)
       assert_equal film, result.fetch(:film)
     end
     assert_equal [ first.id, second.id ].sort, film.reload.quality_ids.sort
@@ -44,7 +44,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     assert_equal "Do the supplied film evidence support First in this film?", client.requests.first.dig(:questions, "quality_#{first.id}", "instructions")
     timestamp = film.updated_at
     error = assert_raises(Registry::Errors::AssignmentFailed) do
-      Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: Object.new)
+      assign(film_id: film.id)
     end
     assert_equal :already_assigned, error.reason
     assert_equal timestamp, film.reload.updated_at
@@ -54,12 +54,12 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     film = imported_assignment_film
     assessment_quality
     client = Client.new(default_support: 0.1)
-    result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:)
+    result = assign(film_id: film.id, client:)
     assert_not client.requests.first.fetch(:state).key?("tmdb_overview")
     assert_empty film.reload.film_qualities
     assert_equal [], result.fetch(:film_quality_assessment).output.fetch("selected_quality_ids")
     assert_equal 1, client.requests.size
-    second = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:)
+    second = assign(film_id: film.id, client:)
     assert_empty second.fetch(:film_qualities)
     assert_equal 2, client.requests.size
     assert_equal 2, film.film_quality_assessments.count
@@ -72,16 +72,16 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
       tmdb_data: { title: "TMDB-only film", release_date: nil, tmdb_metadata: { "details" => { "overview" => "A house is haunted by an evil spirit." } } },
       wikidata_id: nil, wikipedia_context: {}
     )
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: unready.id, client: Object.new) }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: unready.id) }
     assert_equal :unready_film, error.reason
     film = imported_assignment_film
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: Object.new) }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id) }
     assert_equal :invalid_vocabulary, error.reason
     Registry::Quality.create!(name: "Missing definition", quality_category: quality_categories(:tone))
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: Object.new) }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id) }
     assert_equal :invalid_vocabulary, error.reason
     film.destroy!
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: Object.new) }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id) }
     assert_equal :film_missing, error.reason
   end
 
@@ -89,7 +89,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     film = imported_assignment_film
     quality = assessment_quality
     link = Registry::FilmQuality.create!(film:, quality:)
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: Object.new) }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id) }
     assert_equal :already_assigned, error.reason
     assert_equal link.id, film.reload.film_qualities.sole.id
   end
@@ -105,7 +105,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
         changed = true
       end
     end)
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:) }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id, client:) }
     assert_equal :stale_inputs, error.reason
     assert_equal 1, film.film_quality_assessments.count
     assert_empty film.reload.film_qualities
@@ -121,7 +121,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
         added = true
       end
     end)
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:) }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id, client:) }
     assert_equal :stale_inputs, error.reason
   end
 
@@ -135,7 +135,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
         inserted = true
       end
     end)
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:) }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id, client:) }
     assert_equal :already_assigned, error.reason
     assert_equal 1, film.film_qualities.count
   end
@@ -150,7 +150,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
         removed = true
       end
     end)
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:) }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id, client:) }
     assert_equal :film_missing, error.reason
     assert_not Registry::Film.exists?(id: film.id)
     assert_equal 0, Registry::FilmQuality.count
@@ -159,8 +159,8 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
   test "a support request failure cannot apply any assignment" do
     film = imported_assignment_film
     assessment_quality
-    client = Client.new(before_answer: -> { raise Registry::Errors::AssignmentFailed.new(reason: :timeout) })
-    error = assert_raises(Registry::Errors::AssignmentFailed) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:) }
+    client = Client.new(before_answer: -> { raise Net::ReadTimeout })
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id, client:) }
     assert_equal :timeout, error.reason
     assessment = film.film_quality_assessments.sole
     assert_equal "failed", assessment.output.fetch("status")
@@ -176,8 +176,10 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     film = imported_assignment_film
     assessment_quality
     source = film_source_snapshot(film:).merge("title" => "Older title")
-    assessment = Registry::QualityManagement::AssessInitialFilmQualities.new(source:, definitions: quality_definition_snapshots,
-      categories: quality_category_snapshots).call(client: Client.new)
+    assessment = assess_with do
+      Registry::QualityManagement::AssessInitialFilmQualities.new(source:, definitions: quality_definition_snapshots,
+        categories: quality_category_snapshots).call
+    end
     assessment = Registry::FilmQualityAssessment.record!(film:, assessment:)
     error = assert_raises(Registry::Errors::AssignmentFailed) { film.apply_initial_qualities!(assessment:) }
     assert_equal :stale_inputs, error.reason
@@ -188,7 +190,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     film = imported_assignment_film
     assessment_quality
     client = Client.new(before_answer: -> { raise "private-test-key private-provider-response" })
-    assert_raises(RuntimeError) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:) }
+    assert_raises(Foundation::Errors::InvocationFailed) { assign(film_id: film.id, client:) }
     assessment = film.film_quality_assessments.sole
     assert_equal "failed", assessment.output.fetch("status")
     assert_equal "unexpected_failure", assessment.output.fetch("error").fetch("reason")
@@ -204,7 +206,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     high = Registry::QualityCategory.create!(name: "High weight", weight: 100, maximum_qualities: 1)
     zero_quality = assessment_quality(category: zero, name: "Zero weighted quality")
     high_quality = assessment_quality(category: high, name: "High weighted quality")
-    result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: Client.new(default_support: 0.6))
+    result = assign(film_id: film.id, client: Client.new(default_support: 0.6))
     assert_equal [ zero_quality.id, high_quality.id ].sort, film.reload.quality_ids.sort
     assert result.fetch(:film_quality_assessment).output.fetch("categories").none? { |category| category.key?("weight") }
   end
@@ -222,7 +224,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     Registry::FilmQuality.set_callback(:create, :after, callback)
     assert_difference "Registry::FilmQualityAssessment.count", 1 do
       assert_no_difference "Registry::FilmQuality.count" do
-        assert_raises(ActiveRecord::StatementInvalid) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: Client.new) }
+        assert_raises(ActiveRecord::StatementInvalid) { assign(film_id: film.id, client: Client.new) }
       end
     end
     assert_equal "completed", film.film_quality_assessments.sole.output.fetch("status")
