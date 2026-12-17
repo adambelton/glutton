@@ -4,13 +4,13 @@ module Registry
       extend Monitoring::Instrumentation
       instrument_operations :call
 
-      def self.call(film_id:, maximum_requests: nil, maximum_cost_usd: nil)
-        new(film_id:, maximum_requests:, maximum_cost_usd:).call
+      def self.call(film_id:, workload_settings: FilmQualityJudge::WORKLOAD_SETTINGS)
+        new(film_id:, workload_settings:).call
       end
 
-      def initialize(film_id:, maximum_requests:, maximum_cost_usd:)
+      def initialize(film_id:, workload_settings:)
         @film_id = film_id
-        @maximum_requests, @maximum_cost_usd = maximum_requests, maximum_cost_usd
+        @workload_settings = workload_settings
       end
 
       def call
@@ -25,14 +25,14 @@ module Registry
         assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:, trace_id: (span.hex_trace_id if span.valid?))
         assessment_error = nil
         begin
-          assessment.call(maximum_requests: @maximum_requests, maximum_cost_usd: @maximum_cost_usd)
+          assessment.call(workload_settings: @workload_settings)
         rescue StandardError => error
           assessment_error = error
         end
         film_quality_assessment = Film.transaction do
           FilmQualityAssessment.record!(film: Film.lock.find(@film_id), assessment:)
         end
-        OpenTelemetry::Trace.current_span.set_attribute("film_quality_eval_id", film_quality_assessment.id)
+        OpenTelemetry::Trace.current_span.set_attribute(ActivityMonitoring::Attributes::FILM_QUALITY_ASSESSMENT_ID, film_quality_assessment.id)
         raise assessment_error if assessment_error
 
         assigned_film = Film.transaction do

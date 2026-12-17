@@ -31,6 +31,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
       reply.merge("answers" => reply.fetch("answers").except("quality_19")),
       reply.deep_merge("answers" => { "unexpected" => { "type" => "noul", "noul" => 0.8 } }),
       reply.deep_merge("answers" => { "quality_19" => { "type" => "choice" } }),
+      reply.deep_merge("answers" => { "quality_19" => { "type" => "refusal" } }),
       reply.deep_merge("answers" => { "quality_19" => { "noul" => "0.8" } }),
       reply.deep_merge("answers" => { "quality_19" => { "noul" => 1.01 } }),
       reply.deep_merge("answers" => { "quality_19" => { "noul" => -0.01 } }),
@@ -47,6 +48,33 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     mismatch = reply.merge("model" => "jev-latest")
     assessment = assert_rejected(response_http(mismatch), :unsupported_model)
     assert_equal mismatch, assessment.result.fetch("calls").sole.fetch("response")
+  end
+
+  test "rejected judgments retain validated usage and price only the verified model" do
+    reply = @legacy.fetch("response")
+    [
+      [ reply.merge("model" => "unverified-model"), :unsupported_model, nil ],
+      [ reply.deep_merge("answers" => { "quality_19" => { "noul" => 1.5 } }), :invalid_response, 0.00000504 ],
+      [ reply.merge("answers" => reply.fetch("answers").except("quality_19")), :invalid_response, 0.00000504 ],
+      [ reply.except("usage"), :invalid_response, nil ]
+    ].each do |response, reason, cost|
+      assessment = assert_rejected(response_http(response), reason)
+      execution = Foundation::AI::Execution.find_by!(business_operation_id: assessment.result.fetch("business_operation_id"))
+      assert_equal %w[failed invalid_response], execution.values_at(:status, :failure_kind)
+      attempt = execution.attempts.sole
+      assert_equal %w[failed responded invalid_response], attempt.values_at(:status, :delivery, :failure_kind)
+      assert_equal [ 120, 5 ], attempt.values_at(:input_tokens, :output_tokens) if response.key?("usage")
+      assert_nil attempt.input_tokens unless response.key?("usage")
+      if cost
+        assert_in_delta cost, attempt.cost_usd, 0.000000001
+        assert_equal "estimated", attempt.cost_source
+      else
+        assert_nil attempt.cost_usd
+        assert_nil attempt.cost_source
+      end
+      assert_equal 0, assessment.result.fetch("input_tokens")
+      assert_equal 0, assessment.result.fetch("calculated_cost_usd")
+    end
   end
 
   test "duplicate and malformed JSON and excess response bytes fail before interpretation" do
@@ -89,16 +117,16 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
       super(&block)
     end
     judge = Registry::QualityManagement::FilmQualityJudge
-    settings = judge.workload_settings(maximum_requests: nil, maximum_cost_usd: nil).merge("request_timeout_seconds" => 0.02)
+    settings = judge::WORKLOAD_SETTINGS.merge("request_timeout_seconds" => 0.02)
     policy = Foundation::AI::TypeSafeRequest.new(settings:)
-    error = assert_raises(Foundation::AI::TypeSafeRequest::Error) do
+    error = assert_raises(RubyLLM::ConnectionError) do
       with_assessment_http(http) do
         policy.run do |context|
           judge.judge("Synthetic deadline probe", questions: { signal: { type: :probability } }, context:)
         end
       end
     end
-    assert_equal :timeout, error.reason
+    assert error.timeout?
     assert_equal 60, http.read_timeout
   end
 
@@ -124,7 +152,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
   end
 
   def assess_fixture(source: @legacy.fetch("source"), **limits)
-    assessment_for(source:).call(**limits)
+    assessment_for(source:).call(workload_settings: Registry::QualityManagement::FilmQualityJudge::WORKLOAD_SETTINGS.merge(limits.stringify_keys))
   end
 
   def response_http(response)
@@ -132,6 +160,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
   end
 
   def raw_http(body, status: 200, headers: {})
+    headers = { "Content-Type" => "application/json" }.merge(headers)
     response = TmdbHttp::Response.new(code: status, body:, headers:)
     TmdbHttp::Connection.new(response:)
   end

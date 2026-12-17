@@ -51,6 +51,7 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     spans = @exporter.finished_spans
     native = spans.select { |span| span.name.start_with?("judgment ") }.sole
     operation = spans.find { |span| span.name == "Registry::QualityManagement::AssignInitialFilmQualities#call" }
+    assert_equal assessment.id, operation.attributes.fetch(ActivityMonitoring::Attributes::FILM_QUALITY_ASSESSMENT_ID)
     assert_equal operation.trace_id, native.trace_id
     assert_equal native.hex_trace_id, assessment.output.fetch("trace_id")
     assert_equal native.hex_trace_id, execution.trace_id
@@ -126,7 +127,8 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     http = TmdbHttp::Connection.new(response: nil)
     error = assert_raises(Registry::Errors::AssignmentFailed) do
       with_assessment_http(http) do
-        Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: @film.id, maximum_cost_usd: 0.00001)
+        workload_settings = Judge::WORKLOAD_SETTINGS.merge("maximum_cost_usd" => 0.00001)
+        Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: @film.id, workload_settings:)
       end
     end
     assert_equal :budget_exceeded, error.reason

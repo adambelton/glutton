@@ -22,8 +22,9 @@ module Registry
         unless film.has_source_context?
           return { film:, film_qualities: [], film_quality_assessment: nil, warnings: [ assignment_warning(film, :unready_film) ] }
         end
-        result = QualityManagement::AssignInitialFilmQualities.call(film_id: film.id,
-          maximum_requests: @maximum_requests, maximum_cost_usd: @maximum_cost_usd)
+        workload_settings = QualityManagement::FilmQualityJudge::WORKLOAD_SETTINGS.merge(
+          "maximum_requests" => @maximum_requests, "maximum_cost_usd" => @maximum_cost_usd.to_f)
+        result = QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, workload_settings:)
         warnings = result.fetch(:film_qualities).empty? ? [ assignment_warning(film, :no_qualities) ] : []
         result.merge(warnings:)
       end

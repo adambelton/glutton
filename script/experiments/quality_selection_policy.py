@@ -70,7 +70,7 @@ def main():
     inputs = {
         'vocabulary.json': BASE / 'vocabulary.json',
         # Keep the report key and pin the question policy independently of the active version.
-        'initial_quality_assessment.json': ROOT / 'app/services/registry/quality_management/evaluate_initial_film_qualities_v1.json',
+        'initial_quality_assessment.json': ROOT / 'app/services/registry/quality_management/assess_initial_film_qualities_v1.json',
         'examples.json': BASE / 'examples.json',
     }
     vocabulary = read(inputs['vocabulary.json'])['qualities']

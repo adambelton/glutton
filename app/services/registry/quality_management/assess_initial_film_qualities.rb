@@ -8,15 +8,15 @@ module Registry
 
       def initialize(source:, definitions:, categories:, trace_id: nil)
         @source, @definitions, @categories = source, definitions, categories
-        @contract = JSON.parse(File.read(File.join(__dir__, "evaluate_initial_film_qualities_v#{CURRENT_VERSION}.json"))).merge("version" => CURRENT_VERSION)
+        @contract = JSON.parse(File.read(File.join(__dir__, "assess_initial_film_qualities_v#{CURRENT_VERSION}.json"))).merge("version" => CURRENT_VERSION)
         @trace_id = trace_id
         @calls, @support, @selected_quality_ids = [], {}, []
         @selection_decisions = []
         @input = []
       end
 
-      def call(maximum_requests: nil, maximum_cost_usd: nil)
-        @configuration = FilmQualityJudge.workload_settings(maximum_requests:, maximum_cost_usd:)
+      def call(workload_settings: FilmQualityJudge::WORKLOAD_SETTINGS)
+        @configuration = workload_settings
         @business_operation_id = SecureRandom.uuid
         @policy = Foundation::AI::TypeSafeRequest.new(settings: @configuration)
         available_state = {
@@ -85,18 +85,12 @@ module Registry
           native_type = { "noul" => :probability }.fetch(question.fetch("type"))
           question.merge("type" => native_type)
         end
-        provider_failure = nil
         @policy.run do |context|
-          execution.run do
-            FilmQualityJudge.judge(state, questions: dynamic_questions, context:)
-          rescue Foundation::AI::TypeSafeRequest::Error => error
-            provider_failure = error.reason
-            raise
-          end
+          execution.run { FilmQualityJudge.judge(state, questions: dynamic_questions, context:) }
         end
       rescue Foundation::Errors::InvocationFailed => error
-        reason = provider_failure || { "preflight" => :configuration, "timeout" => :timeout,
-          "connection" => :transport, "rate_limit" => :rate_limited,
+        reason = @policy.reason || { "preflight" => :configuration, "timeout" => :timeout,
+          "connection" => :transport, "rate_limit" => :rate_limited, "invalid_response" => :invalid_response,
           "provider_error" => :http_error }[error.message]
         raise unless reason
 
