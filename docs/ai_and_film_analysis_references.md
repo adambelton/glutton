@@ -1,6 +1,6 @@
 # AI and Film Analysis reference index
 
-Start with the [implementation roadmap](implementation_plan.md#ai-standardisation-and-film-analysis). The next increment is terminology and naming standardisation. The repository proposals contain the agreed direction and prerequisites. A new developer can scope that increment from the repository without reconstructing decisions from reviews or experiments.
+Start with the [implementation roadmap](implementation_plan.md#ai-standardisation-and-film-analysis). Increment 1 terminology and storage are deployed. Increment 2 supplies `Foundation::AI` and native RubyLLM integration for review. Use the architecture plan for the Increment 3 parity gate before migrating existing workloads.
 
 ## Maintained repository references
 

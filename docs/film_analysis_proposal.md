@@ -72,7 +72,7 @@ Screen every form independently against the whole film. A **defining** form cont
 
 ## Eleven isolated specialist responsibilities
 
-Create one specialist class per responsibility. Each has narrow decision authority, versioned instructions and structured input and output. Give every task its own analytical context and scoped evidence packet, even when the same model can perform several roles. Concurrency can change scheduling, but does not combine role contexts or authorization. Use Foundation AI and the appropriate RubyLLM capability for production-backed invocation.
+Create one specialist class per responsibility. Each has narrow decision authority, versioned instructions and structured input and output. Give every task its own analytical context and scoped evidence packet, even when the same model can perform several roles. Concurrency can change scheduling, but does not combine role contexts or authorization. Use `Foundation::AI` execution context with native `RubyLLM::Agent` and `RubyLLM::Judge` specialists for production-backed invocation. Film Analysis owns evidence, schemas and publication decisions. Use the overall business operation UUID across related specialist contexts. A single specialist operation can contain several AI executions. Introduce explicit system-authorised capture and access only after deciding how to authorise and retain Film Analysis research, evidence and editorial content. This content belongs to the system and never to a placeholder user account. [Foundation AI](ai_maintainer_reference.md#foundation-ai)
 
 | Specialist | Authoritative inputs | Output and decision boundary |
 | --- | --- | --- |
@@ -90,7 +90,9 @@ Create one specialist class per responsibility. Each has narrow decision authori
 
 ## Deterministic hybrid workflow
 
-Foundation supplies shared mechanics for scheduling, bounded concurrency, recovery, attempt telemetry and exact-version verification. Film Analysis defines its workflow graph, input readiness, role dependencies, editorial holds, correction routing and acceptance. Build only the shared mechanics exercised by the workflow. The hybrid path must carry forward into production without a second set of domain contracts.
+Build durable workflow orchestration alongside Film Analysis. Shared workflow mechanics should record overall workflow runs and individual step runs, connect dependency and readiness checks with GoodJob dispatch, and preserve progress, validation outcomes, input and output provenance, interruption and selective recovery. Foundation AI separately records logical executions and physical provider attempts. A step can run deterministically or use one or more model invocations. The step's own checks establish whether it has completed successfully.
+
+Film Analysis owns its graph, role dependencies, editorial holds, correction routing, validation and accepted outcomes. Build the shared mechanics from what this workflow exercises. The hybrid path must carry forward into production with the same domain contracts. [Foundation ownership and provisional workflow models](ai_architecture_standardisation.md#durable-workflow-orchestration-alongside-film-analysis)
 
 ```mermaid
 flowchart TD
@@ -122,6 +124,12 @@ Verify research source readiness before evidence curation and curated evidence r
 - **Recovery and stale inputs.** Distinguish a retried task or model attempt from a new proposal. Define duplicate delivery and idempotent effects at submission, scheduling and promotion boundaries. Check current dependency versions and expected heads before approval or publication. A superseded approval may be replayable for audit while remaining ineligible for current publication.
 - **Corrections and invalidation.** Route findings to the earliest owner capable of supplying the missing support. Track changed chronology, sources, claims, scope, paragraphs and approvals by exact version. Selectively reopen affected work where dependency impact is provable and record the proof and any reviewer confirmation. If cut, interpretation, scope or authority changes and impact remains uncertain, reopen conservatively. Compare representative selective revalidation against a full check.
 - **Operational evidence.** Record ready/queue/start/finish times, tool and slot waits, blocked/rerun causes, correction and acceptance events, role settings and measured usage and cost. Separate Codex allowance and unmeasured consumption from provider-reported usage, and compare cost and time per accepted brief. Keep trace privacy and reporting outside editorial authority.
+
+## Model and executor selection
+
+Evaluate which responsibilities suit deterministic Ruby, judgment models, generative models or specialist research capabilities. Consider JEV for classification, evidence assessment, semantic validation, information preservation and conditional routing. Test whether a judgment can establish when generative reasoning is needed and narrow what a later specialist receives. Reconsider Perplexity for source discovery and evidence collection. During local Codex-led editorial work, compare RubyLLM-backed specialists and judges with Codex-assisted execution under the same submission contracts.
+
+Choose models and allocate responsibilities after comparing quality, reliability, evidence fidelity, cost and execution duration on representative cases. These are candidates for evaluation. Provider selection and responsibility allocation belong to Film Analysis implementation.
 
 ## Validation and rollout
 

@@ -22,7 +22,9 @@ module ActivityMonitoring
     CONNECTION_CHECK = "glutton.ai.connection-check".freeze
     ACTIVE_JOB = OpenTelemetry::Instrumentation::ActiveJob.name
 
-    ALL = [ OPERATIONS, ACTIVE_JOB ].freeze
+    RUBY_LLM = "ruby_llm".freeze
+
+    ALL = [ OPERATIONS, ACTIVE_JOB, RUBY_LLM ].freeze
   end
 
   module Attributes
@@ -38,12 +40,25 @@ module ActivityMonitoring
     PROFILE_REFRESH_REQUESTED = "profile_refresh.requested".freeze
     EVENT_ID = "event.id".freeze
     CORRELATION_ID = "correlation.id".freeze
+    AI_EXECUTION_ID = "glutton.ai.execution.id".freeze
+    AI_BUSINESS_OPERATION_ID = "glutton.ai.business_operation.id".freeze
     SUBSCRIBER = "subscriber".freeze
     DELIVERY_ID = "delivery.id".freeze
     DELIVERY_COUNT = "delivery.count".freeze
     DELIVERY_AGE_MS = "delivery.age_ms".freeze
     ATTEMPT = "attempt".freeze
     OVERDUE = "glutton.overdue".freeze
+
+    GEN_AI = OpenTelemetry::SemConv::Incubating::GEN_AI
+    RUBY_LLM_REDACTED_ATTRIBUTES = [
+      GEN_AI::GEN_AI_RESPONSE_MODEL,
+      GEN_AI::GEN_AI_RESPONSE_FINISH_REASONS,
+      GEN_AI::GEN_AI_TOOL_CALL_ID,
+      GEN_AI::GEN_AI_TOOL_DESCRIPTION,
+      GEN_AI::GEN_AI_AGENT_DESCRIPTION,
+      GEN_AI::GEN_AI_CONVERSATION_ID
+    ].freeze
+    private_constant :GEN_AI
   end
 
   module Operations
@@ -96,6 +111,10 @@ module ActivityMonitoring
           span.attributes = (original.attributes || {}).merge(OpenTelemetry::SemConv::ERROR::ERROR_TYPE => exception_type)
           span.total_recorded_attributes += 1 unless original.attributes&.key?(OpenTelemetry::SemConv::ERROR::ERROR_TYPE)
         end
+        if span.instrumentation_scope.name == Scopes::RUBY_LLM
+          span.attributes = span.attributes.to_h.except(*Attributes::RUBY_LLM_REDACTED_ATTRIBUTES)
+          span.total_recorded_attributes = span.attributes.size
+        end
         span.events = nil
         span.status = OpenTelemetry::Trace::Status.error if span.status.code == OpenTelemetry::Trace::Status::ERROR
         span
@@ -116,13 +135,8 @@ module ActivityMonitoring
     attr_accessor :operation_tracer
 
     def configure
-      key = ENV["HONEYCOMB_API_KEY"]
-      return if key.blank?
-
-      host = HONEYCOMB_HOSTS.fetch(ENV.fetch("HONEYCOMB_REGION"))
-      exporter = Exporter.new(endpoint: "https://#{host}/v1/traces",
-        headers: { "x-honeycomb-team" => key }, compression: "gzip")
-      environment = ENV.fetch("HONEYCOMB_ENVIRONMENT")
+      environment = ENV.fetch("HONEYCOMB_ENVIRONMENT", Rails.env.to_s)
+      exporter = application_exporter
       resource = OpenTelemetry::SDK::Resources::Resource.create(
         OpenTelemetry::SemConv::SERVICE::SERVICE_NAME => "glutton-#{environment}",
         OpenTelemetry::SemConv::DEPLOYMENT::DEPLOYMENT_ENVIRONMENT_NAME => environment,
@@ -131,13 +145,27 @@ module ActivityMonitoring
       OpenTelemetry::SDK.configure do |config|
         config.resource = resource
         config.propagators = [ OpenTelemetry::Trace::Propagation::TraceContext.text_map_propagator ]
-        config.add_span_processor(Processor.new(exporter))
-        config.use(Scopes::ACTIVE_JOB, span_naming: :job_class, propagation_style: :child)
+        processor = exporter ? Processor.new(exporter) : OpenTelemetry::SDK::Trace::SpanProcessor.new
+        config.add_span_processor(processor)
+        config.use(Scopes::ACTIVE_JOB, span_naming: :job_class, propagation_style: :child) if exporter
       end
       provider = OpenTelemetry.tracer_provider
-      self.operation_tracer = provider.tracer(Scopes::OPERATIONS)
+      self.operation_tracer = provider.tracer(Scopes::OPERATIONS) if exporter
       at_exit { provider.shutdown(timeout: 5) }
     end
+
+    def application_exporter
+      endpoint = ENV["OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"].presence
+      return Exporter.new(endpoint:, timeout: 5) if endpoint
+
+      key = ENV["HONEYCOMB_API_KEY"]
+      return if key.blank?
+
+      host = HONEYCOMB_HOSTS.fetch(ENV.fetch("HONEYCOMB_REGION"))
+      Exporter.new(endpoint: "https://#{host}/v1/traces",
+        headers: { "x-honeycomb-team" => key }, compression: "gzip", timeout: 5)
+    end
+    private :application_exporter
 
     def start_operation(name, domain:)
       return unless operation_tracer

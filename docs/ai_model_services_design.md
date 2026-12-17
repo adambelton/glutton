@@ -1,6 +1,6 @@
 # AI model services design
 
-This document describes the implemented AI service patterns. Domain assessments and syntheses use their agreed application names and map to the legacy tables during Increment 1A. The [AI standardisation plan](ai_architecture_standardisation.md) governs the agreed terminology, Foundation execution infrastructure and migration sequence. The [maintainer reference](ai_maintainer_reference.md) describes current configuration and operations. The [Film Analysis proposal](film_analysis_proposal.md) covers its separate domain and workflow.
+This document describes the implemented AI service patterns. Domain assessments and syntheses use their agreed application and storage names. New native RubyLLM specialists use the technical execution boundary in `Foundation::AI`. The [AI standardisation plan](ai_architecture_standardisation.md) governs the agreed terminology, Foundation execution infrastructure and migration sequence. The [maintainer reference](ai_maintainer_reference.md) describes current configuration and operations. The [Film Analysis proposal](film_analysis_proposal.md) covers its separate domain and workflow.
 
 AI workflows assess or synthesise versioned evidence and may persist a proposed result. The owning domain defines whether and how it becomes authoritative.
 
