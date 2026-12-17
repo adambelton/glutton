@@ -98,6 +98,8 @@ Capture source and private evidence at the owning domain boundary. Call the conf
 
 Production uses `film_quality_assessments`, `rating_quality_assessments` and `taste_profile_syntheses` with their matching provenance columns. The score-source trigger and the Ratings history query use the renamed identifiers. The [catalogue extractor](../script/film_knowledge/README.md) uses the same physical schema and preserves the SQLite output contract. Stored evidence retains its original JSON keys, IDs and inherited assessment links.
 
+For Registry diagnosis, follow `film_qualities.film_quality_assessment_id` to the saved `FilmQualityAssessment`. Read the assessment's `output.business_operation_id` and look up the same ID on `Foundation::AI::Execution` (`ai_executions.business_operation_id`). Its `attempts` association provides provider delivery, failure and usage state. Optional trace context and model metadata help correlate the run in Honeycomb. Imported or historical links can lack an assessment or operation ID. Missing metadata represents unknown provenance, not failed execution or zero calls. Prefer record IDs, state and aggregate usage in a read-only investigation. Avoid logging entire input or output fields. [Registry assessment](../app/services/registry/quality_management/assess_initial_film_qualities.rb) · [Foundation execution record](../app/models/foundation/ai/execution.rb)
+
 ## 6. Operations and troubleshooting
 
 | Start with | What to check | What the records can establish |
@@ -118,7 +120,7 @@ bin/rails -T ai
 bin/rails test test/lib/ai_configuration_test.rb test/services/provider_request_test.rb test/services/type_safe_client_test.rb
 bin/rails test test/services/registry/quality_management/assign_initial_film_qualities_test.rb test/jobs/registry/assign_initial_film_qualities_job_test.rb
 bin/rails test test/services/ratings/quality_scoring/score_rating_qualities_test.rb test/jobs/ratings/reassess_rating_qualities_job_test.rb
-bin/rails test test/services/ratings/taste_profiling/refresh_taste_profile_test.rb test/jobs/ratings/refresh_taste_profiles_job_test.rb test/integration/activity_monitoring_test.rb
+bin/rails test test/services/ratings/taste_profiling/refresh_taste_profile_test.rb test/jobs/ratings/refresh_taste_profile_job_test.rb test/integration/activity_monitoring_test.rb
 ```
 
 - `bin/rails -T ai` lists the configured diagnostic task and leaves provider credentials and connectivity untested. For a read-only configuration check, inspect the checked-in settings, confirm which credential names are present without printing their values, and use config tests for endpoint/timeout behavior.
@@ -130,7 +132,7 @@ bin/rails test test/services/ratings/taste_profiling/refresh_taste_profile_test.
 
 ## 7. Legacy and proposed workflows
 
-The former OpenAI catalogue generator, remote prompt-fetch workflow and draft publication path are retired. Later re-attribution of an accepted quality set and editor approval remain [Registry work](film_quality_requirements.md#admin-review-and-source-maintenance). The separate [Film Analysis plan](film_analysis_proposal.md) owns its future workflow. Recommendations ranks current applied scores without invoking a model.
+The former OpenAI catalogue generator, remote prompt-fetch workflow and draft publication path are retired. Later re-attribution of an accepted quality set and editor approval remain [Registry work](film_quality_requirements.md#admin-review-and-source-maintenance). The separate [Film Analysis plan](film_analysis_proposal.md) owns its future workflow. [Recommendations](recommendations_design.md#current-match-and-admission) ranks current applied scores without invoking a model.
 
 ## Foundation AI
 

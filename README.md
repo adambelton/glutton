@@ -1,13 +1,13 @@
 # Glutton
 
-Glutton helps horror viewers understand what they enjoy and find films through the qualities and experiences they value. Ratings, notes, Glutton Profiles and library activity are private. Guests can try the core workflow and keep their activity by confirming an account.
+Glutton helps horror viewers understand what they enjoy and find films through the qualities and experiences they value. Ratings, notes, Glutton Profiles and library activity are private. Anonymous previews are read-only. Viewers can start a guest session, then keep that activity by confirming an account or discard it under the guest closure rules.
 
 The app uses Rails, PostgreSQL, Phlex, Tailwind, Hotwire and GoodJob.
 
 ## Project guides
 
 - [Product identity](docs/glutton-product-identity.md) and [product requirements](docs/product_brief.md)
-- [Application architecture](docs/architecture_brief.md) and [domain event contracts](docs/domain_events.md)
+- [Application architecture](docs/architecture_brief.md) and [domain event contracts](docs/domain_events.md) · [Recommendations](docs/recommendations_design.md)
 - [Development and verification](docs/development.md) and [agent instructions](AGENTS.md)
 - [Operational resources](docs/operations/third_party_services.md) and [AI maintainer reference](docs/ai_maintainer_reference.md)
 - [Implementation plan](docs/implementation_plan.md) and [historical archive reference](docs/ai_and_film_analysis_references.md#private-documentation-archive)

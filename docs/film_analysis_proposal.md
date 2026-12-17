@@ -33,6 +33,8 @@ The architecture preference is for **Film Analysis to own brief composition, val
 
 Use persistent database records from the first hybrid implementation. Codex-assisted work and future automated runs must submit, validate, review and accept through the same contracts and domain actions. Local files can carry bounded handoffs and rendered outputs. They do not establish current workflow state, authority or eligibility. The exact relational and structured-document design, revision membership representation and boundary for retained source bytes are decisions for implementation.
 
+The [independent knowledge commitment](product_brief.md#independent-film-knowledge) concerns human-stewarded factual and narrative reference. Keep attribution, source and edition boundaries and rights with accepted evidence. The narrower commitment to appropriate reuse does not expose private observations, collective experiential intelligence or third-party assets outside their permissions. Registry can consume the published representation or separately consider its evidence for quality attribution under a defined, authorised read. Acceptance in Film Analysis does not mutate Registry’s canonical identity or accepted qualities. The interface, publication and persistence design remain decisions within their owning work. Structured public contribution and distribution are deferred.
+
 ## Editorial and evidence standard
 
 ### Establish the film and research baseline

@@ -34,6 +34,8 @@ These capabilities should reinforce one another. Understanding a preference can 
 - **Sustainable ownership.** Concentrate independent development and operating effort on film knowledge, personal preference modelling and discovery. Keep complexity and costs proportionate to the value those capabilities deliver.
 - **Accessible discovery.** Welcome casual viewers and longtime horror enthusiasts. Help people act on their curiosity without requiring specialist terminology, extensive film knowledge or a journal.
 
+A purposeful short session can be a success. Glutton may communicate progress or belonging through a shared interest in horror, using reliable non-identifying context. That shared identity does not require hosted interaction, a public activity record or a social obligation.
+
 ## Film knowledge and personal preference
 
 Personal film observations have two product purposes. They help Glutton understand an individual's horror preferences and develop collective knowledge of films and the experiential relationships between them. Personal observations are the primary source of user-contributed film knowledge. Comparisons, selections and other reflective activities may add evidence when interpreted in context. They supersede the former reliance on public Film Debriefs. Existing classifications and any accepted knowledge from earlier contributions are retained.
@@ -69,6 +71,12 @@ Useful personal tools help people express themselves. Some choose to share the r
 Established horror communities, creators, reviewers, podcasts, publications, film clubs and festivals are places where useful artefacts can reach relevant audiences. Creator outreach, Reciprocal Referrals and editorial initiatives support that purpose by introducing people to capabilities or outputs they can use. Reciprocal Referrals currently supports referral capture, signup attribution and administration. The former public badges are disabled. How to offer reciprocal value in personal discovery remains open. The strategy should work independently of paid advertising, continuous founder-led promotion and internal social engagement. Social interaction takes place wherever viewers choose to share.
 
 Credit Glutton and give interested recipients a clear way to find it while preserving the artefact's usefulness in its destination. Use a self-contained format when the recipient can benefit from it as shared. Viewers choose what to share and when. [Artefact design](product_brief.md#selective-sharing) · [Prioritisation criteria](product_brief.md#73-evaluating-prospective-capabilities)
+
+#### Promotional imagery and attribution
+
+Use appropriately licensed photographs or stock, product screenshots, or human-designed graphics for Glutton promotion. Do not use generative AI imagery for promotional content. Respect the destination community's rules and credit photographers and other creators, including where attribution is optional. Use film media in artefacts only within its rights and attribution boundaries. This policy concerns imagery and provenance. Analytical AI and composition of shareable outputs from rights-cleared assets are separate activities.
+
+Use recognisable Glutton branding as attribution. Recognition can grow without an immediate click or a trackable acquisition. Creator outreach, Reciprocal Referrals and editorial activity remain complementary approaches under their own approvals. Specific channels, integrated links or new marketing activities need separate agreement.
 
 ### Evaluating growth
 

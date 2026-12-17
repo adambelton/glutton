@@ -9,7 +9,7 @@ Glutton is a server-rendered Rails application with PostgreSQL, Hotwire and Good
 | Registry | Canonical film identity, metadata and media, source provenance, and accepted quality associations and vocabulary. [Registry rules](film_quality_requirements.md) |
 | Library | The viewer's canonical Watchlist or Watched relationship. Derive rating display from Ratings. |
 | Ratings | Rating admissions, submissions and revisions, private notes, applied quality scores, Glutton Profile and reassessment. [Scoring](ratings_scoring_design.md) · [Ratings browser contract](ratings_targeted_entry.md) |
-| Recommendations | Recommendation eligibility, ranking, presentation and response history. Acceptance publishes a fact that Library can act on. |
+| Recommendations | [Match, eligibility, ranking, queue, responses and evidence](recommendations_design.md). Acceptance publishes a fact that Library can act on. |
 | Identity | Account and session state, guest registration, credentials, access, closure and restore replay. |
 | Community | Retained and disabled. Owns member participation, posts, discussions and moderation. [Retained lifecycle](community_niche_requests_architecture.md) |
 | Foundation | Shared event delivery and recovery, technical AI execution and diagnostics. Domain owners retain evidence, proposals and acceptance. |
@@ -22,6 +22,8 @@ Current Registry qualities, the viewer's original notes, accepted preference sco
 Rails controllers validate HTTP shape and organise responses. Application services load entities, establish freshness and coordinate rules, locks and transactions. Models own domain actions and permission rules. A transition service between model types can coordinate the source and destination. The source declares the actions it supports. Trust declared collaborator roles at internal boundaries and validate uncertainty where it enters. The [engineering requirements](../AGENTS.md#object-roles-and-behaviour) apply to code and tests.
 
 For guest registration, GET resolves confirmation access without attachment. The completion coordinator locks the source user before the pending registration and revalidates the token. Identity models preserve short stored STI labels, and session resumption checks current ownership and activity. A cookie expiry conveys the session's browser duration. It does not impose a registered server-side TTL.
+
+Identity verifies credentials and issues sessions under the same account lock used by password recovery. Keep that boundary across credential changes and session invalidation. Identity owns stored conduct receipts, account closure and restore replay. Retained Community owns its participation decisions under current access rules.
 
 ### Service organisation and naming
 
@@ -84,6 +86,8 @@ When a page action can return to different places, use an optional `return_to` w
 - Ask the owning model whether an action can be offered, then enforce the rule again against current state when the action runs. Use the same model predicates for shared rules and preserve each action's specific failures. In the retained Community UI, a public profile uses `CommunityUser#can_block_member?` for its Block control. The block write checks posting access and the target under the account locks.
 - Use a named interface when different models supply the same information to an operation. A concern can make that shared role visible on each model. Resolve optional records at the query or helper that consumes them. Document what a missing value means and fail explicitly when a model omits a required accessor. `Blockable#member_id_for_blocking` allows an unattributed curation to return nil and requires an explicit implementation from models with a different ownership accessor.
 
+Home composes viewer-owned previews and actions through each domain's read or application operation. A preview shows possible next work without silently admitting or responding to a candidate. Collection views use context to help people filter and manage a set. Focused views keep navigation and progress near the immediate decision. Reference views use context to clarify the subject or next step. Arrange the presentation around the viewer's goal while delegating writes to the owning domain.
+
 #### Required locks, cross-domain reads and collaborators
 
 - **Required lock.** The transaction owner acquires the lock and holds it through the dependent work. Pass the freshly locked record to the operation with an explicit lock precondition. A `load_user:` callback can silently substitute an ordinary read and obscure who guarantees the lock. `ChooseInitialRatingFilms` and `ReplenishRatingQueue` each lock the account in their own transaction and pass the active account to the Ratings queue operation.
@@ -97,6 +101,8 @@ Library, Ratings and Recommendations coordinate through durable events. The sour
 [Domain events](domain_events.md) owns the publication and subscription map, schemas, ordering, recovery and retention. Library publishes Watchlist and Watched transitions, including removals. Initial Ratings submission publishes `RatingSubmitted`. Recommendations publishes `RecommendationAccepted`. Rating revisions, dismissals and rejections remain local. An explicit Library shortcut delegates the requested mutation to Library. Follow-up effects use the agreed events.
 
 Ratings preserves its own history and distinguishes known watched awaiting rating from unknown films needing a seen/unseen prompt. Consumers retain provenance and never erase a saved rating due to a delayed contradictory Library event. Completed-rating handling is a system workflow with explicitly defined duplicate/reconciliation behaviour; it does not change public user-action failure semantics. No subscriber recreates a source action just because it received the resulting fact.
+
+Events can arrive after the viewer has acted elsewhere. Recheck current ownership and state before reacting. A late contradictory viewing event cannot undo the viewer's saved rating. Recommendation admission and match have their own [read and queue contract](recommendations_design.md#current-match-and-admission).
 
 ## Transactions, locks and freshness
 
@@ -118,3 +124,5 @@ Test domain-owned mutations through public entry points. Include authorisation, 
 ## Catalogue source boundary
 
 Registry uses TMDB for identity, metadata and media references and stores verified provider provenance under Glutton-owned film IDs. Its source adapter validates required identity fields and handles optional provider data behind named readers. Current film-quality assessments use independently sourced Wikipedia narrative. Keep TMDB content out of model inputs and retain the replacement path if access changes. The [dated content review](operations/third_party_content_review.md) owns the provider and rights decisions.
+
+Keep licensed art replaceable and provide a usable fallback when no asset is available. Verify trailer identity, language and supported embed before displaying it. Preserve attribution and distinguish a provider reference from confirmed availability in a particular territory.
