@@ -6,6 +6,19 @@ module Foundation
       IDENTIFIER = /\A[a-zA-Z0-9][a-zA-Z0-9_.:\/-]{0,127}\z/
       UUID = /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i
 
+      module FailureKinds
+        PREFLIGHT = "preflight".freeze
+        TIMEOUT = "timeout".freeze
+        CONNECTION = "connection".freeze
+        RATE_LIMIT = "rate_limit".freeze
+        CANCELLED = "cancelled".freeze
+        PROVIDER_ERROR = "provider_error".freeze
+        INVOCATION_ERROR = "invocation_error".freeze
+        INVALID_RESPONSE = "invalid_response".freeze
+        INTERRUPTED = "interrupted".freeze
+      end
+      private_constant :FailureKinds
+
       def self.current
         OpenTelemetry::Context.value(SCOPE)
       end
@@ -22,15 +35,15 @@ module Foundation
 
       def self.failure_kind(error)
         case error
-        when RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, ArgumentError then "preflight"
-        when Faraday::TimeoutError, Timeout::Error then "timeout"
+        when RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, ArgumentError then FailureKinds::PREFLIGHT
+        when Faraday::TimeoutError, Timeout::Error then FailureKinds::TIMEOUT
         when RubyLLM::ConnectionError
-          error.timeout? ? "timeout" : "connection"
-        when Faraday::ConnectionFailed then "connection"
-        when RubyLLM::RateLimitError then "rate_limit"
-        when RubyLLM::CancelledError then "cancelled"
-        when RubyLLM::Error then "provider_error"
-        else "invocation_error"
+          error.timeout? ? FailureKinds::TIMEOUT : FailureKinds::CONNECTION
+        when Faraday::ConnectionFailed then FailureKinds::CONNECTION
+        when RubyLLM::RateLimitError then FailureKinds::RATE_LIMIT
+        when RubyLLM::CancelledError then FailureKinds::CANCELLED
+        when RubyLLM::Error then FailureKinds::PROVIDER_ERROR
+        else FailureKinds::INVOCATION_ERROR
         end
       end
 
@@ -85,7 +98,7 @@ module Foundation
           if @requested_model.present?
             create_execution(rejected: true)
           end
-          raise Errors::InvocationFailed, "preflight", cause: nil
+          raise Errors::InvocationFailed, FailureKinds::PREFLIGHT, cause: nil
         end
       end
 
@@ -108,7 +121,7 @@ module Foundation
           result = yield
           invocation.verify_persistence!
           invocation.persist do
-            execution.finish!(status: "succeeded")
+            execution.finish!(status: Execution::SUCCEEDED)
           end
           result
         rescue Errors::ExecutionUnavailable
@@ -116,7 +129,7 @@ module Foundation
         rescue StandardError => error
           invocation.verify_persistence!
           invocation.persist do
-            status = invocation.attempted? ? "failed" : "rejected"
+            status = invocation.attempted? ? Execution::FAILED : Execution::REJECTED
             execution.finish!(status:, failure_kind: self.class.failure_kind(error))
           end
           raise
@@ -138,7 +151,7 @@ module Foundation
             raise Errors::ExecutionUnavailable, "AI execution owner unavailable" if owner.nil?
           end
           started_at = Time.current
-          rejection = rejected ? { status: "rejected", failure_kind: "preflight", completed_at: started_at } : {}
+          rejection = rejected ? { status: Execution::REJECTED, failure_kind: FailureKinds::PREFLIGHT, completed_at: started_at } : {}
           execution = Execution.create!(**@metadata, **rejection, business_operation_id: @business_operation_id, user: @user, started_at:,
             requested_provider: @requested_provider, requested_model: @requested_model, resolved_provider:, resolved_model:,
             trace_id: (span.hex_trace_id if span.valid?), span_id: (span.hex_span_id if span.valid?))
@@ -186,20 +199,20 @@ module Foundation
         def observe(attempt, entry, error:, observed_usage:, raw_response:)
           tokens = entry.succeeded? || observed_usage ? entry.tokens : RubyLLM::Tokens.new
           cost = entry.cost.total if entry.succeeded? || observed_usage
-          cost_source = tokens.reported_cost.nil? ? "estimated" : "reported" unless cost.nil?
+          cost_source = tokens.reported_cost.nil? ? ExecutionAttempt::COST_ESTIMATED : ExecutionAttempt::COST_REPORTED unless cost.nil?
           response = error.response if error.respond_to?(:response)
           response ||= raw_response
           responded = entry.succeeded? || response.present?
           failure_kind = if !entry.succeeded? && response&.status.to_i.between?(200, 299)
-            "invalid_response"
+            FailureKinds::INVALID_RESPONSE
           elsif entry.cancelled? && error.nil?
-            "interrupted"
+            FailureKinds::INTERRUPTED
           elsif !entry.succeeded?
             ExecutionContext.failure_kind(error)
           end
 
           persist do
-            attempt.observe!(status: entry.status.to_s, delivery: (responded ? "responded" : "unknown"),
+            attempt.observe!(status: entry.status.to_s, delivery: (responded ? ExecutionAttempt::DELIVERY_RESPONDED : ExecutionAttempt::DELIVERY_UNKNOWN),
               failure_kind:, tokens:, cost:, cost_source:, **provider_identifiers(response))
           end
         end
