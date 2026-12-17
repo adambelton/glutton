@@ -236,7 +236,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
 
   test "scheduled jobs export enqueues, idle runs, overdue work and failures" do
     tracer = @provider.tracer(ActivityMonitoring::Scopes::ACTIVE_JOB)
-    jobs = [ DispatchDomainEventsJob, Ratings::RefreshTasteProfilesJob, ReportWorkerHealthJob ]
+    jobs = [ DispatchDomainEventsJob, Ratings::DispatchPendingProfileRefreshesJob, ReportWorkerHealthJob ]
     jobs.each do |job|
       attributes = { OpenTelemetry::SemConv::Incubating::CODE::CODE_NAMESPACE => job.name }
       tracer.in_span("enqueue #{job.name}", kind: :producer, attributes:) { }
@@ -244,7 +244,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     end
     job_attribute = OpenTelemetry::SemConv::Incubating::CODE::CODE_NAMESPACE
     user = Identity::UserGuest.create!
-    Ratings::TasteProfileRefreshRequest.mark_pending!(user_id: user.id)
+    Ratings::TasteProfileRefreshRequest.request_or_supersede!(user_id: user.id)
     travel ReportWorkerHealthJob::OVERDUE_AFTER + 1.minute do
       tracer.in_span("overdue backlog", kind: :consumer, attributes: { job_attribute => ReportWorkerHealthJob.name }) do
         ReportWorkerHealthJob.perform_now

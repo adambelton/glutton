@@ -148,7 +148,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
     assert_empty jobs.unfinished
   end
 
-  test "post-deploy queueing reads across database batches and enqueues individual ratings" do
+  test "policy reconciliation reads across database batches and enqueues individual ratings" do
     ratings = [ submit(expressions: [ "The dread worked." ]) ]
     other_film = Registry::Film.create!(title: "Second film")
     Registry::FilmQuality.create!(film: other_film, quality: @quality)

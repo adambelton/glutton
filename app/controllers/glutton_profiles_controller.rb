@@ -1,6 +1,5 @@
 class GluttonProfilesController < ApplicationController
   before_action :require_account_access
-  before_action :require_superuser, only: :refresh
 
   def show
     assessment = params[:assessment]
@@ -14,14 +13,11 @@ class GluttonProfilesController < ApplicationController
   end
 
   def refresh
-    job = Ratings::RefreshTasteProfilesJob.new(current_user.id)
-    if job.enqueue
-      redirect_to glutton_profile_path, status: :see_other, notice: t("account.refresh_queued")
-    elsif job.enqueue_error.present?
-      redirect_to glutton_profile_path, status: :see_other, alert: t("account.refresh_failed")
-    else
-      redirect_to glutton_profile_path, status: :see_other, notice: t("account.refresh_already_queued")
-    end
+    outcome = Ratings::TasteProfiling::RefreshOwnTasteProfile.enqueue!(user_id: current_user.id)
+    notice = outcome == :queued ? t("account.refresh_queued") : t("account.refresh_already_queued")
+    redirect_to glutton_profile_path, status: :see_other, notice:
+  rescue Identity::Errors::SuperuserRequired
+    head :forbidden
   rescue ActiveJob::EnqueueError
     redirect_to glutton_profile_path, status: :see_other, alert: t("account.refresh_failed")
   end
@@ -41,9 +37,5 @@ class GluttonProfilesController < ApplicationController
   def require_account_access
     response.headers["Cache-Control"] = "no-store"
     head :forbidden unless current_user.can_view_account?
-  end
-
-  def require_superuser
-    head :forbidden unless current_user.superuser?
   end
 end

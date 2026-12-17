@@ -1,6 +1,10 @@
 module Ratings
   module QualityScoring
     class AssessmentJobs
+      def self.unfinished_for?(rating_id)
+        for_ratings([ rating_id.to_s ]).unfinished.exists?
+      end
+
       def self.states_for(rating_ids)
         return {} if rating_ids.empty?
 
