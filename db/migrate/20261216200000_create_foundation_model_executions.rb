@@ -2,11 +2,13 @@ class CreateFoundationModelExecutions < ActiveRecord::Migration[8.1]
   def change
     create_table :ai_executions, id: :uuid do |t|
       t.references :user, foreign_key: { on_delete: :cascade }
-      t.uuid :operation_id, null: false, index: true
+      t.uuid :business_operation_id, null: false, index: true
       t.string :specialist, null: false
-      t.string :operation, null: false
-      t.string :requested_provider, null: false
-      t.string :requested_model, null: false
+      t.string :specialist_operation, null: false
+      t.string :requested_provider
+      t.string :requested_model
+      t.string :resolved_provider
+      t.string :resolved_model
       t.string :configuration_version
       t.string :instruction_version
       t.string :schema_version
@@ -17,6 +19,10 @@ class CreateFoundationModelExecutions < ActiveRecord::Migration[8.1]
       t.string :trace_id
       t.string :span_id
       t.index :started_at, where: "status = 'running'", name: "index_ai_executions_running"
+      t.check_constraint <<~SQL.squish, name: "ai_executions_resolution"
+        (resolved_provider IS NOT NULL AND resolved_model IS NOT NULL)
+        OR (resolved_provider IS NULL AND resolved_model IS NULL AND status IN ('running', 'rejected') AND requested_model IS NOT NULL)
+      SQL
       t.check_constraint <<~SQL.squish, name: "ai_executions_lifecycle"
         (status = 'running' AND completed_at IS NULL AND failure_kind IS NULL)
         OR (status = 'succeeded' AND completed_at IS NOT NULL AND failure_kind IS NULL)

@@ -34,34 +34,44 @@ module Foundation
         end
       end
 
-      def initialize(user:, operation_id:, specialist:, operation:, provider:, model:,
+      def initialize(user:, business_operation_id:, specialist:, specialist_operation:,
         configuration_version: nil, instruction_version: nil, schema_version: nil, capture_content: false, capture_input: nil)
         @user = user
-        @operation_id = operation_id
-        @metadata = { specialist:, operation:, configuration_version:, instruction_version:, schema_version: }.compact
-        unless UUID.match?(operation_id) && [ *@metadata.values, provider, model ].all? { |value| IDENTIFIER.match?(value) }
+        @business_operation_id = business_operation_id
+        @specialist = specialist
+        @metadata = { specialist: specialist.name, specialist_operation:, configuration_version:, instruction_version:, schema_version: }.compact
+        unless UUID.match?(business_operation_id) && specialist.name.present? && @metadata.values.all? { |value| IDENTIFIER.match?(value) }
           raise ArgumentError, "AI execution metadata requires a UUID and static identifiers"
         end
         if capture_content && (user.nil? || capture_input.nil?)
           raise ArgumentError, "AI content capture requires an owner and explicit input"
         end
-        @provider, @model = provider, model
         @capture_input = capture_input if capture_content
       end
 
-      # Failed local preflight is recorded even if RubyLLM never opens an invocation.
+      # Forward yielded options to the native API when overriding the specialist's selection.
       # A domain validates and applies the returned result after this call.
-      def run(preflight: nil, &block)
-        dup.run_operation(preflight:, &block)
+      def run(preflight: nil, provider: nil, model: nil, &block)
+        selection = { provider:, model: }.compact
+        if selection.any? && !(selection.size == 2 && IDENTIFIER.match?(provider.to_s) && IDENTIFIER.match?(model))
+          raise ArgumentError, "AI model overrides require exact provider and model identifiers"
+        end
+
+        dup.run_operation(preflight:, selection:, &block)
       end
 
       protected
 
-      def run_operation(preflight:)
+      def run_operation(preflight:, selection:)
         self.class.require_autocommit!
+        @override = selection.transform_values(&:to_s) if selection.any?
+        declared = @override || @specialist.model
+        @requested_provider = declared[:provider].to_s if declared[:provider].is_a?(String) || declared[:provider].is_a?(Symbol)
+        @requested_model = declared[:model] if declared[:model].is_a?(String)
+
         OpenTelemetry::Context.with_value(SCOPE, self) do
           preflight&.call
-          yield.tap { raise Errors::ExecutionUnavailable if @unavailable }
+          yield(**selection).tap { raise Errors::ExecutionUnavailable if @unavailable }
         rescue Errors::ExecutionUnavailable
           raise
         rescue StandardError => error
@@ -72,7 +82,9 @@ module Foundation
           end
 
           # Validation and model resolution may fail before RubyLLM opens an invocation.
-          create_execution(provider: @provider, model: @model).finish!(status: "rejected", failure_kind: "preflight")
+          if @requested_model.present?
+            create_execution(rejected: true)
+          end
           raise Errors::InvocationFailed, "preflight", cause: nil
         end
       end
@@ -84,7 +96,11 @@ module Foundation
 
         self.class.require_autocommit!
         @invocation_started = true
-        execution = create_execution(provider:, model:)
+        resolved_provider = provider.to_s
+        mismatch = @override.present? && @override != { provider: resolved_provider, model: }
+        execution = create_execution(resolved_provider:, resolved_model: model, rejected: mismatch)
+        raise ArgumentError, "Resolved AI selection differs from the requested override" if mismatch
+
         invocation = Invocation.new(execution)
         previous = Fiber[INVOCATION]
         Fiber[INVOCATION] = invocation
@@ -114,15 +130,17 @@ module Foundation
 
       private
 
-      def create_execution(provider:, model:)
+      def create_execution(resolved_provider: nil, resolved_model: nil, rejected: false)
         span = OpenTelemetry::Trace.current_span.context
         Execution.transaction do
           if @user.present?
             owner = Identity::User.lock.find_by(id: @user.id, deletion_replay_id: @user.deletion_replay_id)
             raise Errors::ExecutionUnavailable, "AI execution owner unavailable" if owner.nil?
           end
-          execution = Execution.create!(**@metadata, operation_id: @operation_id, user: @user, started_at: Time.current,
-            requested_provider: provider, requested_model: model,
+          started_at = Time.current
+          rejection = rejected ? { status: "rejected", failure_kind: "preflight", completed_at: started_at } : {}
+          execution = Execution.create!(**@metadata, **rejection, business_operation_id: @business_operation_id, user: @user, started_at:,
+            requested_provider: @requested_provider, requested_model: @requested_model, resolved_provider:, resolved_model:,
             trace_id: (span.hex_trace_id if span.valid?), span_id: (span.hex_span_id if span.valid?))
           if @capture_input
             ExecutionContent.create!(execution:, input: @capture_input)
@@ -144,7 +162,7 @@ module Foundation
 
           span = OpenTelemetry::Trace.current_span
           span.set_attribute("glutton.ai.execution.id", @execution.id)
-          span.set_attribute("glutton.ai.operation.id", @execution.operation_id)
+          span.set_attribute("glutton.ai.business_operation.id", @execution.business_operation_id)
           return if @span_recorded
 
           persist do

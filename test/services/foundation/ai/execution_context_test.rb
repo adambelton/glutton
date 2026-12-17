@@ -17,6 +17,11 @@ module Foundation
         end
       end
 
+      class AdaptiveSummary < Summarize
+        inputs :select_model
+        model(provider: :openai, protocol: :chat_completions) { select_model.call }
+      end
+
       class CheckSignal < RubyLLM::Judge
         model JUDGE_MODEL, provider: :typesafe, assume_model_exists: true
       end
@@ -43,7 +48,7 @@ module Foundation
 
       setup do
         @owner = Identity::UserGuest.create!
-        @operation_id = SecureRandom.uuid
+        @business_operation_id = SecureRandom.uuid
         @previous_provider = OpenTelemetry.tracer_provider
         @provider = OpenTelemetry::SDK::Trace::TracerProvider.new
         OpenTelemetry.tracer_provider = @provider
@@ -53,7 +58,7 @@ module Foundation
 
       teardown do
         with_response(nil)
-        Execution.where(operation_id: @operation_id).delete_all
+        Execution.where(business_operation_id: @business_operation_id).delete_all
         Identity::User.find_by(id: @owner.id)&.destroy_with_activity! if @owner
         @provider.shutdown
         OpenTelemetry.tracer_provider = @previous_provider
@@ -74,6 +79,9 @@ module Foundation
 
         assert_equal({ "summary" => PRIVATE_TEXT }, JSON.parse(result.content))
         assert_equal "succeeded", execution.status
+        assert_equal Summarize.name, execution.specialist
+        assert_equal [ "openai", CHAT_MODEL, "openai", CHAT_MODEL ],
+          execution.values_at(:requested_provider, :requested_model, :resolved_provider, :resolved_model)
         assert_equal [ 15, 4, "estimated" ], execution.attempts.sole.values_at(:input_tokens, :output_tokens, :cost_source)
         assert_operator execution.attempts.sole.cost_usd, :>, 0
         assert_equal %w[req_example chatcmpl-example], execution.attempts.sole.values_at(:provider_request_id, :provider_response_id)
@@ -81,7 +89,7 @@ module Foundation
         spans = @exporter.finished_spans
         chat = spans.select { |span| span.name.start_with?("chat ") }.sole
         assert_equal execution.id, chat.attributes["glutton.ai.execution.id"]
-        assert_equal @operation_id, chat.attributes["glutton.ai.operation.id"]
+        assert_equal @business_operation_id, chat.attributes["glutton.ai.business_operation.id"]
         assert_equal execution.trace_id, chat.hex_trace_id
         assert_equal execution.span_id, chat.hex_span_id
         assert_equal spans.find { |span| span.name == "synthetic operation" }.trace_id, chat.trace_id
@@ -131,10 +139,121 @@ module Foundation
         assert_equal "preflight", error.message
         assert_nil error.cause
         assert_equal "rejected", execution.status
+        assert_equal [ "openai", CHAT_MODEL, nil, nil ],
+          execution.values_at(:requested_provider, :requested_model, :resolved_provider, :resolved_model)
         assert_empty execution.attempts
 
         ApplicationRecord.transaction do
           assert_raises(Errors::ExecutionUnavailable) { context.run { flunk "dispatched inside a transaction" } }
+        end
+      end
+
+      test "an agent uses a single explicit override for dispatch and preflight" do
+        alternate = "gpt-4.1-nano"
+        with_response do |request|
+          assert_equal alternate, JSON.parse(request.body).fetch("model")
+          [ 200, chat_reply(model: alternate) ]
+        end
+        context.run(provider: :openai, model: alternate) do |**selection|
+          Summarize.new(context: llm, protocol: :chat_completions, **selection).ask(PRIVATE_TEXT)
+        end
+        assert_equal [ alternate, alternate, alternate ],
+          [ execution.requested_model, execution.resolved_model, execution.attempts.sole.model ]
+
+        missing_model = "model-unavailable-for-synthetic-test"
+        rejected_id = SecureRandom.uuid
+        with_response { flunk "dispatched with an unresolved selection" }
+        assert_raises(Errors::InvocationFailed) do
+          context(business_operation_id: rejected_id).run(provider: :openai, model: missing_model) do |**selection|
+            Summarize.new(context: llm, **selection).ask(PRIVATE_TEXT)
+          end
+        end
+        rejected = execution_for(rejected_id)
+        assert_equal [ "rejected", "openai", missing_model, nil ],
+          rejected.values_at(:status, :requested_provider, :requested_model, :resolved_model)
+        assert_empty rejected.attempts
+      ensure
+        Execution.where(business_operation_id: rejected_id).delete_all if rejected_id
+      end
+
+      test "a judge override is forwarded once and records the actual selection" do
+        alternate = "jev-synthetic-override"
+        with_response do |request|
+          assert_equal alternate, JSON.parse(request.body).fetch("model")
+          [ 200, judgment_reply.merge(model: alternate) ]
+        end
+
+        result = context(specialist: CheckSignal).run(provider: :typesafe, model: alternate) do |**selection|
+          CheckSignal.judge({ "message" => PRIVATE_TEXT }, context: llm, questions: signal_questions, **selection)
+        end
+        assert_in_delta 0.82, result[:signal_a].probability
+        assert_equal [ alternate, alternate, alternate ],
+          [ execution.requested_model, execution.resolved_model, execution.attempts.sole.model ]
+      end
+
+      test "an override that was not forwarded is rejected before provider dispatch" do
+        with_response { flunk "dispatched despite selection mismatch" }
+        assert_raises(Errors::InvocationFailed) do
+          context.run(provider: :openai, model: "gpt-4.1-nano") { Summarize.new(context: llm).ask(PRIVATE_TEXT) }
+        end
+        assert_equal [ "rejected", "gpt-4.1-nano", CHAT_MODEL ],
+          execution.values_at(:status, :requested_model, :resolved_model)
+        assert_empty execution.attempts
+      end
+
+      test "native dynamic selection is resolved once and early failures do not invent a model" do
+        selections = 0
+        with_response { [ 200, chat_reply ] }
+        context(specialist: AdaptiveSummary).run do
+          select_model = -> { selections += 1; CHAT_MODEL }
+          AdaptiveSummary.new(context: llm, select_model:).ask(PRIVATE_TEXT)
+        end
+        assert_equal 1, selections
+        assert_equal [ nil, CHAT_MODEL ], execution.values_at(:requested_model, :resolved_model)
+
+        with_response { flunk "dispatched after unresolved preflight" }
+        assert_no_difference "Execution.count" do
+          assert_raises(Errors::InvocationFailed) do
+            context(specialist: AdaptiveSummary).run do
+              select_model = -> { raise ArgumentError, PRIVATE_TEXT }
+              AdaptiveSummary.new(context: llm, select_model:).ask(PRIVATE_TEXT)
+            end
+          end
+        end
+      end
+
+      test "distinct specialists can share business correlation and retain their own operations" do
+        with_response { |request| [ 200, request.url.path == "/v1/systemone" ? judgment_reply : chat_reply ] }
+        run_agent
+        run_judge
+
+        executions = Execution.where(business_operation_id: @business_operation_id)
+        assert_equal [ [ CheckSignal.name, "verify_signal" ], [ Summarize.name, "summarize" ] ],
+          executions.order(:specialist).pluck(:specialist, :specialist_operation)
+        assert_equal 2, ExecutionAttempt.where(execution: executions).count
+      end
+
+      test "system-owned execution supports accounting with content capture unavailable" do
+        operation = { user: nil, business_operation_id: @business_operation_id, specialist: Summarize,
+          specialist_operation: "summarize" }
+        assert_raises(ArgumentError) do
+          ExecutionContext.new(**operation, capture_content: true, capture_input: { "text" => PRIVATE_TEXT })
+        end
+
+        with_response { [ 200, chat_reply ] }
+        ExecutionContext.new(**operation).run { Summarize.new(context: llm).ask(PRIVATE_TEXT) }
+        assert_nil execution.user_id
+        assert_equal "succeeded", execution.status
+        assert_nil ExecutionContent.find_by(execution:)
+      end
+
+      test "unscoped native agent and judge return results without Foundation persistence" do
+        with_response { |request| [ 200, request.url.path == "/v1/systemone" ? judgment_reply : chat_reply ] }
+        client = llm
+        assert_no_difference [ "Execution.count", "ExecutionAttempt.count", "ExecutionContent.count" ] do
+          assert_equal PRIVATE_TEXT, JSON.parse(Summarize.new(context: client).ask(PRIVATE_TEXT).content).fetch("summary")
+          result = CheckSignal.judge({ "message" => PRIVATE_TEXT }, context: client, questions: signal_questions)
+          assert_in_delta 0.82, result[:signal_a].probability
         end
       end
 
@@ -178,7 +297,7 @@ module Foundation
           agent.with_fallbacks(alternate)
         end
         assert_equal "succeeded", execution.status
-        assert_equal CHAT_MODEL, execution.requested_model
+        assert_equal [ CHAT_MODEL, CHAT_MODEL ], execution.values_at(:requested_model, :resolved_model)
         assert_equal [ CHAT_MODEL, alternate ], execution.attempts.order(:started_at).pluck(:model)
       end
 
@@ -196,7 +315,7 @@ module Foundation
         run_agent { |agent| agent.with_tools(Lookup) }
 
         assert_equal 2, calls
-        executions = Execution.where(operation_id: @operation_id).includes(:attempts)
+        executions = Execution.where(business_operation_id: @business_operation_id).includes(:attempts)
         assert_equal 2, executions.size
         assert_equal [ 1, 1 ], executions.map { |record| record.attempts.size }
         assert_equal 1, executions.pluck(:trace_id).uniq.size
@@ -227,6 +346,18 @@ module Foundation
         assert_no_history
       ensure
         Execution.singleton_class.remove_method(:create!)
+      end
+
+      test "failure to persist an attempt stops provider dispatch" do
+        reject_insert = -> { raise ActiveRecord::ConnectionNotEstablished }
+        ExecutionAttempt.set_callback(:create, :before, reject_insert)
+        with_response { flunk "dispatched before the attempt was persisted" }
+
+        assert_raises(Errors::ExecutionUnavailable) { run_agent(retries: 1) }
+        assert_equal "running", execution.status
+        assert_empty execution.attempts
+      ensure
+        ExecutionAttempt.skip_callback(:create, :before, reject_insert)
       end
 
       test "post-dispatch accounting failure preserves pending history and prevents retry or fallback" do
@@ -309,16 +440,16 @@ module Foundation
       test "independent job threads cannot share invocation identity or totals" do
         arrived = Queue.new
         release = Queue.new
-        operation_ids = Array.new(2) { SecureRandom.uuid }
-        threads = operation_ids.map.with_index do |operation_id, index|
+        business_operation_ids = Array.new(2) { SecureRandom.uuid }
+        threads = business_operation_ids.map.with_index do |business_operation_id, index|
           Thread.new do
             Rails.application.executor.wrap do
               with_response do
-                arrived << execution_for(operation_id).id
+                arrived << execution_for(business_operation_id).id
                 release.pop
                 [ 200, chat_reply.merge(usage: { prompt_tokens: 15 + index, completion_tokens: 4 }) ]
               end
-              context(operation_id:).run { Summarize.new(context: llm).ask(PRIVATE_TEXT) }
+              context(business_operation_id:).run { Summarize.new(context: llm).ask(PRIVATE_TEXT) }
             end
           end
         end
@@ -327,10 +458,10 @@ module Foundation
           2.times { release << true }
           threads.each(&:value)
         end
-        assert_equal [ 15, 16 ], operation_ids.map { |id| execution_for(id).attempts.sole.input_tokens }
+        assert_equal [ 15, 16 ], business_operation_ids.map { |id| execution_for(id).attempts.sole.input_tokens }
       ensure
         threads&.each { |thread| thread.kill.join if thread.alive? }
-        Execution.where(operation_id: operation_ids).delete_all
+        Execution.where(business_operation_id: business_operation_ids).delete_all
       end
 
       test "available processing continues when the application exporter reports failure" do
@@ -357,7 +488,7 @@ module Foundation
         assert_raises(Errors::InvocationFailed) { run_agent }
 
         refute_includes output.string, PRIVATE_TEXT
-        executions = Execution.where(operation_id: @operation_id)
+        executions = Execution.where(business_operation_id: @business_operation_id)
         refute_includes executions.map { |record| [ record.attributes, record.attempts.map(&:attributes) ] }.inspect, PRIVATE_TEXT
         refute_includes @exporter.finished_spans.map { |span| [ span.name, span.attributes, span.events ] }.inspect, PRIVATE_TEXT
       ensure
@@ -384,23 +515,26 @@ module Foundation
       end
 
       def run_judge(capture_input: nil)
-        context(provider: "typesafe", model: JUDGE_MODEL, capture_input:).run do
-          questions = %i[signal_a].index_with { { type: :probability, instructions: "Is signal A present?" } }
-          CheckSignal.judge({ "message" => PRIVATE_TEXT }, questions:, context: llm)
+        context(specialist: CheckSignal, specialist_operation: "verify_signal", capture_input:).run do
+          CheckSignal.judge({ "message" => PRIVATE_TEXT }, questions: signal_questions, context: llm)
         end
       end
 
-      def context(provider: "openai", model: CHAT_MODEL, capture_input: nil, operation_id: @operation_id)
-        ExecutionContext.new(user: @owner, operation_id:, specialist: "Synthetic",
-          operation: "verify", provider:, model:, capture_content: capture_input.present?, capture_input:)
+      def signal_questions
+        { signal_a: { type: :probability, instructions: "Is signal A present?" } }
+      end
+
+      def context(specialist: Summarize, specialist_operation: "summarize", capture_input: nil, business_operation_id: @business_operation_id)
+        ExecutionContext.new(user: @owner, business_operation_id:, specialist:, specialist_operation:,
+          capture_content: capture_input.present?, capture_input:)
       end
 
       def execution
-        execution_for(@operation_id)
+        execution_for(@business_operation_id)
       end
 
-      def execution_for(operation_id)
-        Execution.where(operation_id:).sole
+      def execution_for(business_operation_id)
+        Execution.where(business_operation_id:).sole
       end
 
       def with_response(default = nil, &block)
@@ -408,7 +542,7 @@ module Foundation
       end
 
       def assert_no_history
-        assert_empty Execution.where(operation_id: @operation_id)
+        assert_empty Execution.where(business_operation_id: @business_operation_id)
       end
 
       def chat_reply(model: CHAT_MODEL, message: { role: "assistant", content: { summary: PRIVATE_TEXT }.to_json }, finish: "stop")

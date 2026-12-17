@@ -55,9 +55,24 @@ RubyLLM 2.2.3 is pinned and provides the native `RubyLLM::Agent` and `RubyLLM::J
 
 ## Technical execution persistence
 
-`Foundation::AI::Execution` is one logical model invocation, `ExecutionAttempt` is one observed provider attempt, and `ExecutionContent` is optional private payload storage. The caller supplies an opaque operation UUID so multiple executions can correlate with a single specialist operation. A fallback stays under the same execution. Each later model round after tool activity creates another execution. Retry after domain validation requires a new execution. Business proposal and acceptance lifecycles remain with the domain.
+`Foundation::AI::Execution` is one logical model invocation, `ExecutionAttempt` is one observed provider attempt, and `ExecutionContent` is optional private payload storage. The caller supplies a `business_operation_id` UUID that can span jobs and several specialists. `specialist_operation` names the work of one specialist. The transient `ExecutionContext` scopes that specialist’s technical execution without storing coordination state. A fallback stays under the same execution. Each later model round after tool activity creates another execution. Retry after domain validation requires a new execution. Business proposal and acceptance lifecycles remain with the domain.
 
-The admission and finalisation writes require an autocommit boundary. Foundation persists the execution and reserves each attempt before dispatch. The user foreign key cascades through attempts and content, including after restore and account deletion replay. Capture is disabled by default. Content requires an explicit workload decision and an owner. Production retention and Film Analysis capture requirements are deferred.
+The admission and finalisation writes require an autocommit boundary. Foundation persists the execution and reserves each attempt before dispatch. The user foreign key cascades through attempts and content, including after restore and account deletion replay. Capture is disabled by default. The current content interface requires an explicit workload decision and a user owner. The schema allows system-owned content. Its authorisation and retention will be designed alongside Film Analysis.
+
+## Durable workflow orchestration alongside Film Analysis
+
+| Level | Responsibility |
+| --- | --- |
+| Workflow run | Coordination state of the overall business workflow |
+| Workflow step run | Lifecycle state of one specialist or deterministic unit of work |
+| AI execution | One logical model invocation |
+| AI execution attempt | One observed physical provider attempt |
+
+A step may require zero, one or several AI executions. A successful execution only establishes a technical outcome. Step completion depends on business validation and the workflow's readiness and output contracts.
+
+Film Analysis is the first identified use case that justifies durable workflow orchestration. Develop it alongside Film Analysis from demonstrated requirements. Consider a separate `Foundation::Workflows` namespace and provisional `WorkflowRun` and `WorkflowStepRun` models. Shared mechanics should cover durable lifecycle, business correlation, dependencies and readiness, input and output provenance, validation outcomes, progress, interruption, recovery, selective re-execution and GoodJob dispatch. The infrastructure must support deterministic steps independently of AI. Film Analysis owns the workflow definition, specialist responsibilities, business rules and accepted outcomes.
+
+Foundation AI remains independently usable. Existing film quality assessment, rating quality assessment and profile synthesis can adopt Foundation AI while retaining their domain persistence and lifecycle. A future step can associate its invocations with the workflow's business correlation and add a step-specific provenance link once that contract exists. Increment 2 adds neither workflow persistence nor orchestration.
 
 ## Increment 3 behavioural parity
 
@@ -101,7 +116,7 @@ Increment 1A established the application terminology on the legacy schema. Incre
 | 4. Domain assessment, synthesis and acceptance standardisation | Verify independent proposal persistence, zero/multiple/reused execution links, identifiable outcomes and atomic, freshness-checked acceptance. Exercise invalid responses, rejection, duplicate/superseded work and failure recovery without changing what viewers see. |
 | 5. Accepted-state versioning and provenance | Verify Registry quality-set currentness and history, and preserve Ratings score sets and profile revisions. Confirm current read results, historical origin references, rollback and unknown legacy fields. No reassignment is triggered by migration. |
 | 6. Conventional AI evaluation infrastructure | Run deterministic assertions and an approved, representative evaluation suite through its normal entry points. Verify data permissions, criteria, reproducibility, reported limitations and separation from domain acceptance. |
-| 7. Film Analysis implementation | Establish durable domain contracts and the hybrid workflow before starting the four-film pilot. Apply pilot and rollout gates in the [Film Analysis proposal](film_analysis_proposal.md#validation-and-rollout). |
+| 7. Film Analysis and durable workflow orchestration | Establish durable domain contracts and build the shared run and step mechanics against the Film Analysis workflow before starting the four-film pilot. Apply pilot and rollout gates in the [Film Analysis proposal](film_analysis_proposal.md#validation-and-rollout). |
 
 Before each increment, create the appropriate [working record](task_template.md), name the owning domain or supporting area, record the nearest existing entry point and intentional differences, and set acceptance criteria and rollback boundaries. As each increment completes, update the [AI maintainer reference](ai_maintainer_reference.md) to reflect implemented behavior and the [implementation plan](implementation_plan.md#ai-standardisation-and-film-analysis) to show the next step.
 

@@ -8,7 +8,7 @@ module Foundation
           scope = ExecutionContext.current
           return super unless scope
 
-          scope.invoke(provider: @provider.slug, model: @model.id) do
+          scope.invoke(provider: provider.slug, model: model_id) do
             super.tap do |result|
               ExecutionContext.invocation.record_output { result.content }
             end
@@ -29,6 +29,8 @@ module Foundation
           end
         end
 
+        # RubyLLM may infer zero for some failures. Save whether usage was observed
+        # before it normalizes the attempt, along with the delivery error.
         def fail_attempt(entry, error)
           if @foundation_attempts&.key?(entry)
             (@foundation_failures ||= {})[entry] = [ error, entry.usage_available? ]
@@ -38,6 +40,7 @@ module Foundation
           @foundation_failures&.delete(entry)
         end
 
+        # finish receives the entry, while only succeed sees the response identifiers.
         def succeed(result)
           @foundation_response = result.raw if @foundation_attempts.present? && result.respond_to?(:raw)
           super
