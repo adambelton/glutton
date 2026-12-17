@@ -73,7 +73,7 @@ Each check uses one effective policy. Its answers can come from different reques
 
 A future optimization could compare individual questions across policy versions. For each quality, it would rerun changed questions only where a different answer could affect the result, while retaining the provenance of any reused answers. Today's invalidation works at the policy level.
 
-GoodJob tracks individual rating jobs. The existing scheduled profile processor consumes pending profile requests, including those an operator requested. Applied scores link to their `RatingQualityAssessment`. A queued job or pending request does not indicate accepted replacement results. [Ratings enqueuer](../app/services/ratings/quality_scoring/enqueue_rating_quality_reassessments.rb) · [Profile request service](../app/services/ratings/taste_profiling/request_policy_refreshes.rb)
+GoodJob tracks individual rating jobs. When separate job paths reach the same rating, a PostgreSQL session lock serializes scoring and the next job checks the accepted result before deciding whether it needs a model call. The existing scheduled profile processor consumes pending profile requests, including those an operator requested. Applied scores link to their `RatingQualityAssessment`. A queued job or pending request does not indicate accepted replacement results. [Ratings enqueuer](../app/services/ratings/quality_scoring/enqueue_rating_quality_reassessments.rb) · [Profile request service](../app/services/ratings/taste_profiling/request_policy_refreshes.rb)
 
 ## Initial film quality assignment
 

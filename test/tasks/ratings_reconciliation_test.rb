@@ -70,6 +70,43 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     assert_equal @user, Ratings::TasteProfileRefreshRequest.where(user: @user).sole.user
   end
 
+  test "overlapping scoring entry points reuse the first accepted result" do
+    rating = rating_under_previous_policy("Concurrent scoring")
+    provider_started, release_provider, second_pid = Queue.new, Queue.new, Queue.new
+    requests = Queue.new
+    client = Object.new
+    client.define_singleton_method(:configuration) { { "model" => "jev-1.14.0" } }
+    client.define_singleton_method(:answer) do |questions:, **|
+      requests << true
+      provider_started << true
+      release_provider.pop
+      { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
+        "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
+    end
+    score = -> { Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil) }
+    @threads << Thread.new(&score)
+    Timeout.timeout(5) { provider_started.pop }
+
+    @threads << Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do |connection|
+        second_pid << connection.select_value("SELECT pg_backend_pid()")
+        score.call
+      end
+    end
+    pid = Timeout.timeout(5) { second_pid.pop }
+    Timeout.timeout(5) do
+      query = "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid = #{Integer(pid)} AND locktype = 'advisory' AND NOT granted)"
+      sleep 0.01 until ActiveRecord::Base.connection.select_value(query)
+    end
+    release_provider << true
+
+    accepted, duplicate = Timeout.timeout(5) { @threads.map(&:value) }
+    assert_equal accepted, rating.rating_quality_assessments.order(:id).last
+    assert_nil duplicate
+    assert_equal 2, rating.rating_quality_assessments.count
+    assert_equal 1, requests.size
+  end
+
   test "an interrupted enqueue rolls back the pending job and the command can be retried" do
     rating = rating_under_previous_policy("Interrupted work")
     previous = rating.rating_quality_assessments.sole

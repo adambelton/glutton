@@ -5,7 +5,17 @@ module Ratings
       TRACE_TAGS = [ "ratings", "quality-assessment" ].freeze
 
       def self.call(rating_id:, client: nil, tracer_provider: ActivityMonitoring.ai_tracer_provider)
-        new(rating_id:, client:, tracer_provider:).call
+        Rating.with_connection do |connection|
+          # Single-rating and profile-publication jobs can score the same rating.
+          # A session lock serializes them without a transaction around provider I/O.
+          key = ActiveRecord::Relation::QueryAttribute.new("lock_key", "ratings.quality_scoring:#{rating_id}", ActiveRecord::Type::String.new)
+          connection.exec_query("SELECT pg_advisory_lock(hashtextextended($1, 0))::text", "Rating assessment lock", [ key ])
+          begin
+            new(rating_id:, client:, tracer_provider:).call
+          ensure
+            connection.exec_query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", "Rating assessment unlock", [ key ])
+          end
+        end
       end
 
       def initialize(rating_id:, client:, tracer_provider:)
