@@ -2,7 +2,7 @@
 
 Registry's extraction is one PostgreSQL SELECT. It uses one statement snapshot for every row and control total. Run it over the existing verified TLS connection to Glutton Production. The client needs SELECT on films, qualities, quality_categories, film_qualities, film_quality_assessments and the Rails schema migration version. Python 3.9+, its standard SQLite library with JSON functions, and psql with CSV output are sufficient. Rails and the development database are independent of this workflow.
 
-Use the extractor belonging to the deployed schema. Run the Increment 1A extractor while production uses the legacy names. Switch to this file only after the [Increment 1B cutover](../../docs/operations/ai_storage_cutover.md) is verified. The exported evaluation records and SQLite contract retain their existing names.
+Match the extractor to the deployed PostgreSQL schema. The current extractor reads the assessment tables and preserves the published SQLite snapshot fields for existing consumers.
 
 ## Create or refresh
 

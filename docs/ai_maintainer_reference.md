@@ -1,12 +1,12 @@
 # How Glutton uses AI today
 
-Maintainer reference for `main` at `0de7f149`, 16 December 2026.
+Maintainer reference for the running Registry, Ratings and Foundation AI workflows.
 
 Update this guide when each implementation increment is complete. The [AI standardisation plan](ai_architecture_standardisation.md) and [Film Analysis proposal](film_analysis_proposal.md) describe agreed future work. The [reference index](ai_and_film_analysis_references.md) identifies the authority for each document.
 
 Glutton uses AI to judge whether sources support film qualities, interpret what a viewer's private journal or Glutton Profile says about a quality, and synthesize recurring preferences into a profile. Rails decides which qualities to accept, how to calculate scores, when to publish a profile, and what Recommendations shows. A model response supplies evidence or a proposal. The owning domain validates it and applies changes.
 
-**How to read this guide.** Workflows and settings below were verified in code and migrations. Linked tests show which edge cases the repository exercises. Vendor documentation explains provider contracts and dependency defaults. All examples are fictional and simplified. This assessment inspected source, without running tests, reading application data or live traces, or calling a provider.
+Linked code and tests describe the implemented contracts. Live verification is scoped to the workload and environment described under [Increment 3A verification](#increment-3a-verification).
 
 ## 1. What runs and why
 
@@ -17,7 +17,7 @@ Glutton uses AI to judge whether sources support film qualities, interpret what 
 | Glutton Profile synthesis | Turn recurring patterns across private journals into an explainable profile. Scheduled evidence dispatch, authorised policy reconciliation and superuser self-refresh queue the same individual job | OpenAI receives film context tied to the notes and, for an incremental refresh, prior claims and surviving evidence with journal changes. It returns a narrative, conclusions with citations, and a short preview | Ratings verifies citations and source freshness, publishes an immutable revision, and requests score reassessment. It can skip a call or publish a cleared revision under deterministic rules |
 | OpenAI connectivity diagnostic | Operator-initiated check of the configured OpenAI client and Langfuse instrumentation | A fixed synthetic v1 prompt requests a small response from the model specified by `OPENAI_MODEL` | The diagnostic checks for a completed response reading `OK` and emits a trace. It creates no film, rating, or profile assessment records. Its result alone does not prove hosted trace ingestion |
 
-Recommendations ranks and displays matches by arithmetic over existing scores. It does not make a model call when opening a recommendation, dashboard or film page. TMDB, Wikidata and Wikipedia provide source data through ordinary clients. TypeSafe/Jev and OpenAI are the model integrations in the current application paths. The retired OpenAI catalogue-analysis generator and remote prompt-fetch CLI, the later film-brief experiment, and the Perplexity spike are outside the deployed baseline. The retirement record says historical Langfuse prompts and traces can remain in the hosted project. The current code does not fetch or fall back to those prompts. Existing experimental fixtures and research are distinct from active runtime features. Later re-attribution of an already accepted film set, automated editorial review and Film Analysis are proposed. [Current implementation plan](implementation_plan.md) · [Retired catalogue analysis](prompts/film_analysis/README.md) · [Registry review proposal](film_quality_review_workflow.md) · [Match calculation](../app/services/recommendations/candidate_selection/calculate_recommendation_match.rb) · [Diagnostic](../lib/ai_connection_check.rb)
+Recommendations ranks and displays matches by arithmetic over existing scores. It does not make a model call when opening a recommendation, dashboard or film page. TMDB, Wikidata and Wikipedia provide source data through ordinary clients. TypeSafe/Jev and OpenAI are the model integrations in the current application paths. [Current implementation plan](implementation_plan.md) · [Registry admin review](film_quality_requirements.md#admin-review-and-source-maintenance) · [Match calculation](../app/services/recommendations/candidate_selection/calculate_recommendation_match.rb) · [Diagnostic](../lib/ai_connection_check.rb)
 
 ## 2. Three workflows you can explain end to end
 
@@ -92,80 +92,11 @@ Recommendations ranks and displays matches by arithmetic over existing scores. I
 
 ## 5. Data and execution flow
 
-### Domain responsibilities and shared infrastructure
-
-```mermaid
-flowchart LR
-    RE["Registry attribution"] --> RJ["Native FilmQualityJudge and Foundation"]
-    RJ --> JEV
-    RJ -.-> OT["Shared OpenTelemetry"]
-    RA["Ratings evidence assessment"] --> TS["TypeSafeClient"]
-    TS --> HTTP["ProviderRequest"]
-    HTTP --> JEV["TypeSafe API runs Jev"]
-    PR["Ratings profile synthesis"] --> OA["Configured OpenAI SDK"]
-    DIA["Operator connectivity check"] --> OA
-    OA --> GPT["OpenAI Responses"]
-    RE --> RM["Registry owns accepted film qualities"]
-    RA --> SM["Ratings owns applied score sets"]
-    PR --> PM["Ratings owns published profile revisions"]
-    J["Active Job / GoodJob"] --> RE
-    J --> RA
-    J --> PR
-    PM --> J
-    RA -.-> LF["AI workflow and generation spans to Langfuse"]
-    PR -.-> LF
-    DIA -.-> LF
-```
-
-### How configuration becomes a request
-
-```mermaid
-flowchart LR
-    E["Server environment and development Dotenv"] --> O["Rails initializer configures SDK client and OTLP exporter"]
-    E --> T["TypeSafe constructor reads credential"]
-    C["TypeSafe JSON defaults"] --> M["Merge workload profile then explicit limits"]
-    M --> T
-    Q["Versioned Registry or Ratings question policy + domain evidence"] --> JR["Typed question request"]
-    T --> JR
-    E --> F["Foundation RubyLLM configuration"]
-    C --> F
-    F --> JR
-    S["Synthesis JSON, v2 prompt/schema, approved private evidence"] --> OR["Bounded strict-schema Responses request"]
-    O --> OR
-    D["Diagnostic v1 text and OPENAI_MODEL"] --> DR["Small operator-initiated Responses request"]
-    O --> DR
-```
-
-### How evidence becomes accepted state
-
-```mermaid
-flowchart LR
-    F["Initial import or retry"] --> FJ["Native Jev support and durable attempt"] --> FE["Commit film assessment"] --> FC["Recheck source and vocabulary"] --> FA["Accept initial links"]
-    R["Submitted rating or reassessment"] --> RJ["Jev judgments, reuse or baseline"] --> RC["Validate and recheck rating"] --> RA["Commit assessment with score set"]
-    P["Pending private journal change"] --> PJ["OpenAI synthesis or deterministic empty result"] --> PC["Validate citations and recheck owner"] --> PA["Commit synthesis with revision and reassessment"]
-    FA --> READ["Authorized shared reads"]
-    RA --> READ
-    PA --> READ
-    PA --> R
-```
-
-### What Langfuse observes
-
-```mermaid
-flowchart LR
-    D["Domain orchestration starts workflow span"] --> G["Provider generation span"]
-    G --> A["Model, usage, error class and permitted payload fields"]
-    D --> R["Set persisted assessment, synthesis or revision ID when available"]
-    A --> O["Dedicated OpenTelemetry provider and batch exporter"]
-    R --> O
-    O --> L["Langfuse"]
-    D --> DB["Separate Rails transaction establishes accepted state"]
-    N["General request/job spans, where enabled"] --> H["Separate Honeycomb operations tracing"]
-```
+Capture source and private evidence at the owning domain boundary. Call the configured provider outside the application transaction. Before applying, reacquire the applicable lock and recheck the source snapshot, effective policy and accepted result. Registry persists a proposal separately from application, Ratings applies a complete score set atomically with its assessment, and a successful Glutton Profile publication commits its synthesis, revision and dependent reassessment request together. The [AI model services design](ai_model_services_design.md#lifecycle-and-failure-handling) explains the intentional differences.
 
 ### Storage and compatibility
 
-Production Increment 1A uses the existing PostgreSQL tables and foreign keys through explicit Rails mappings. The prepared Increment 1B code uses conventional Rails mappings on the renamed storage. Use the extractor and application build matching the deployed schema. [Coordinated cutover](operations/ai_storage_cutover.md) The [standardisation plan](ai_architecture_standardisation.md#naming-standardisation-and-storage-compatibility) lists the mappings and retained contracts. Historical evidence keeps its original JSON keys and IDs, including inherited assessment links. Existing Langfuse attributes and catalogue snapshot consumers keep their published names.
+Production uses `film_quality_assessments`, `rating_quality_assessments` and `taste_profile_syntheses` with their matching provenance columns. The score-source trigger and the Ratings history query use the renamed identifiers. The [catalogue extractor](../script/film_knowledge/README.md) uses the same physical schema and preserves the SQLite output contract. Stored evidence retains its original JSON keys, IDs and inherited assessment links.
 
 ## 6. Operations and troubleshooting
 
@@ -197,45 +128,9 @@ bin/rails test test/services/ratings/taste_profiling/refresh_taste_profile_test.
 
 [Diagnostic task](../lib/tasks/ai.rake) · [Development workflow and opt-in live checks](development.md) · [Operational reruns](assessment_reruns.md) · [Configuration and exporter checks](../test/lib/ai_configuration_test.rb)
 
-## 7. What is consistent and what differs
+## 7. Legacy and proposed workflows
 
-| Concern | Shared convention | Deliberate difference or gap |
-| --- | --- | --- |
-| Assessment and acceptance | The owning domain constructs and validates a proposal. A model-owned action accepts the result under freshness rules | Registry's assessment is committed separately. Ratings scoring commits the assessment and full score set together. Profile synthesis commits the synthesis, revision and reassessment work together. These differences serve useful recovery or product invariants |
-| Assessment history and revision ownership | Domain rows preserve provenance appropriate to the accepted result | Registry holds assessment history but no versioned accepted quality sets. Ratings preserves applied score sets against immutable-in-workflow rating revisions. A profile revision is explicit, read-only and owns accepted text |
-| Prompts and model settings | Versioned assets live with their domain code. Relevant non-secret settings and response data are stored with saved assessments and syntheses | TypeSafe uses a central model pin and per-workload guardrails. Profile synthesis uses its own JSON configuration and Responses schema. The diagnostic uses an environment-selected model and its own prompt |
-| Provider integration and observability | Timeouts, bounded requests, sanitized errors and AI spans exist | TypeSafe uses custom typed HTTP transport with budget enforcement. OpenAI uses its SDK. Exported payloads vary intentionally by data sensitivity. No common record covers every physical call, unsuccessful attempt or provider invoice |
-| Failure and retry | Rejected work preserves accepted state | Registry can retain failed assessments and retry unassigned films. Ratings may have no assessment for provider failure or rolled-back work. Profile refresh can retain a pending request and retry next pass. Duplicate application protections are stronger than physical-call deduplication |
-
-**Possible maintenance task.** Standardize the documentation and test contract for execution results and acceptance across Registry and Ratings. Define common terms for logical request, provider attempt, assessment, synthesis, evaluation, applied result and trace correlation; publish which failures and settings each workflow records; require stubbed checks for privacy, freshness, retries and apply behavior. Start with conventions and a shared metadata contract only where two workflows demonstrably need the same fields. Preserve each domain's existing transactions, retention and revision rules. This is a proposed future task, separate from current delivery.
-
-## 8. Glossary
-
-| Term | Meaning in Glutton today |
-| --- | --- |
-| **AI service** | An application capability using a model, such as Registry's quality assessment or Ratings' profile synthesis. It includes domain evidence and validation in addition to the provider call |
-| **Agent** | A term used in editorial experiments and future designs. The implemented paths above are controlled assessment operations with configured inputs and calls, without an autonomous tool loop |
-| **Provider** | The external API integration serving inference, currently TypeSafe for Jev and OpenAI for generative synthesis |
-| **Model** | The requested inference model selected by configuration or by the diagnostic. Also a Rails term for a domain record, distinguished by context |
-| **Prompt / question policy** | Versioned instructions or typed questions and criteria kept beside the domain assessment. A policy can also carry deterministic interpretation thresholds |
-| **Assessment** | A domain operation that examines evidence, yielding a proposal or deterministic result. It can complete without a provider call |
-| **Synthesis** | A coherent proposal built from evidence. `TasteProfileSynthesis` retains the proposed profile and its provenance, and `TasteProfileRevision` holds the published profile |
-| **Evaluation** | Measurement of AI capability performance against defined criteria |
-| **Accepted information** | The current film associations, applied rating-quality scores or published profile revision that application reads treat as authoritative |
-| **Revision** | A successor record preserving a previous rating or profile. Registry's film-quality associations themselves have no accepted-set revision record |
-| **Evidence** | The authorized input and provenance used for a judgment. Examples are a Wikipedia source revision, a rating journal excerpt, a published profile revision, or the originating assessment for a reused judgment |
-| **Structured output** | Machine-readable provider responses. TypeSafe returns typed answer entries. OpenAI profile synthesis returns JSON against a schema and the application checks its content and evidence |
-| **Jev / JEV** | TypeSafe's judgment model Glutton asks about evidence and preferences |
-| **TypeSafe** | The System One API provider and the protocol implemented by Glutton's client for Jev |
-| **Langfuse** | The external destination for Glutton's AI telemetry, integrated through OpenTelemetry. It does not publish or authorize domain results |
-
-## 9. Evidence and verification limits
-
-- **Verified in the repository.** These workflows, request settings, guards, persistence contracts and job wiring are present at the stated commit. The architecture diagrams show those paths. [Domain and AI service rules](ai_model_services_design.md) · [Deployment and workflow documentation](development.md)
-- **Established by test assertions.** The linked cases exercise source changes and zero-match attribution, scoring rollback and supersession, profile citation validation and stale results, and redacted operation/AI trace separation. The Increment 1A Rails and browser suites exercised these regression cases with stubbed provider responses. [Registry assessment storage tests](../test/models/registry/film_quality_assessment_test.rb) · [Rating assessment tests](../test/models/ratings/rating_quality_assessment_test.rb) · [Monitoring tests](../test/integration/activity_monitoring_test.rb)
-- **Documented intent.** Later re-attribution and editorial approval of an already accepted film set are documented designs. They cannot be operated through the initial-assignment retry. [Registry workflow proposal](film_quality_review_workflow.md)
-- **Provider and runtime boundaries.** Official references confirm the request families and supported concepts. Effective tenant settings, current provider availability, real model quality, provider billing and end-to-end hosted ingestion were not verified against live services. [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [TypeSafe quick start](https://docs.typesafe.ai/introduction/quickstart.md) · [Langfuse OTLP](https://langfuse.com/integrations/native/opentelemetry)
-
+The former OpenAI catalogue generator, remote prompt-fetch workflow and draft publication path are retired. Later re-attribution of an accepted quality set and editor approval remain [Registry work](film_quality_requirements.md#admin-review-and-source-maintenance). The separate [Film Analysis plan](film_analysis_proposal.md) owns its future workflow. Recommendations ranks current applied scores without invoking a model.
 
 ## Foundation AI
 
@@ -326,17 +221,8 @@ The provider-independent Foundation context persists each attempt reserved befor
 
 Ratings still uses `TypeSafeClient` for journal and profile questions and its live operator test. The configured OpenAI SDK still serves profile synthesis and the OpenAI connectivity diagnostic. `ProviderRequest` still serves TypeSafe legacy calls and the non-AI Registry source clients. Retire the legacy TypeSafe execution path after 3B and diagnostic verification. Retire the OpenAI path after 3C and its diagnostic review. The Ratings migration needs its own fixtures for both phases, budget sharing and reused answers. Keep any reused wire boundary scoped to the active workload and verify the existing Ratings privacy contract.
 
-### Controlled live verification
+### Increment 3A verification
 
-After architectural review and separate approval, make two calls through the normal native Registry assignment entry point with synthetic films in a disposable non-production database. Use the approved non-production TypeSafe key. Send only a synthetic title, Wikipedia-shaped synthetic paragraphs and a small synthetic quality vocabulary, with one request per film. Confirm endpoint acceptance, exact echoed model, typed probability answers, the system execution and single attempt, usage/cost and absence of execution content. Verify correlation and payload redaction in the already-approved non-production OTLP destination. Attribute differences between independent responses to separate judgments and assess them only for contract validity. Remove the disposable local data after recording metadata-only results.
+The Registry migration passed deterministic request/response parity and the deployed assignment and concurrency regressions (16 runs, 147 assertions). Two controlled local calls exercised zero-match handling. An isolated *Black Swan* replay applied 24 qualities with assessment provenance, reproduced every selected association from the returned probabilities and deployed policy, and rejected repeat entry before dispatch. The historical assessment applied 23, with 21 in common. The old question and evidence wording differed, so that comparison combines policy differences and judgment variability.
 
-At 4,000 input tokens per call, the posted Jev 1.14 rate of $0.042 per million input tokens gives a total estimate of $0.000336 for two calls. Target payloads below 8 KiB and pass a $0.001 per-call preflight allowance with zero transport retries. Report the actual input counts and estimate afterward. Actual provider billing and hosted ingestion require separate verification. [TypeSafe models and pricing](https://docs.typesafe.ai/go/models.md)
-
-On 17 December 2026 the normal Registry command accepted two live `jev-1.14.0` judgments in the local development catalogue at reviewed code `f38eaa5b`. Both films were unassigned. Each completed one call with 235 typed probability answers and persisted a system-owned execution and attempt. Both replies yielded zero supported qualities, matching the prior assessments and the existing threshold and category rules. Neither film gained accepted links.
-
-| Film | Assessment | Requests | Input tokens | Output tokens | Estimated USD |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| The Communion Girl | 4835 | 1 | 20,046 | 4,596 | 0.000841932 |
-| The Wrath | 4836 | 1 | 19,579 | 4,596 | 0.000822318 |
-
-Direct database reads matched the business and technical usage and costs. The second call admitted 96,388 request bytes, reserved $0.008268624 against the $0.02 allowance before dispatch, and reconciled to $0.000822318. The in-memory OpenTelemetry exporter correlated the operation, judgment and execution without emitting assessment content. Foundation did not capture content. The combined local estimate was $0.001664250. Production rollout, hosted trace receipt and live creation of accepted links are separate verification evidence.
+Production Admin import of *The Holy Boy* on #216 exercised verified Wikipedia context, one successful GoodJob assignment, 25 accepted links from one assessment and a matching responded Foundation attempt. Honeycomb correlated controller, import, enqueue, processing, assignment and native judgment on a single trace. The inspected spans contained metadata and no events, model payloads, source paragraphs or credentials. The four calls totalled approximately US$0.00367 using reported usage and configured rates. Provider invoices, broader model quality, and hosted tracing for other workloads were outside this verification. [Verification evidence](https://github.com/adambelton/glutton/pull/217) · [Hosted trace](https://ui.eu1.honeycomb.io/glutton/environments/production/datasets/glutton-production/result/ck-zdCKL6de4/trace/91-ghZEuqrJb)

@@ -1,6 +1,6 @@
 # Model assessment reruns
 
-This guide describes implemented rerun behavior. Legacy physical names and provenance fields still refer to the same stored domain proposals. The [AI standardisation plan](ai_architecture_standardisation.md#agreed-terminology) reserves evaluation for performance measurement and specifies the compatibility migration.
+This guide describes Ratings reconciliation, ordinary recovery and Registry initial-assignment retries. The [AI maintainer reference](ai_maintainer_reference.md) describes the execution paths, and the [AI plan](ai_architecture_standardisation.md#forward-only-ai-policy-versions) governs future policy identifiers.
 
 ## The two Ratings assessments
 
@@ -14,7 +14,7 @@ A rating quality assessment has two evidence checks, each with its own Jev quest
 1. The **journal evidence check** asks what the viewer wrote about this film’s qualities.
 2. The **profile evidence check** uses the published Glutton Profile to judge the qualities the journal leaves unresolved.
 
-A **background job** runs the work in GoodJob. A job can run several assessments, such as a scheduled job that refreshes profiles for multiple viewers. An **AI execution** is one logical model invocation. An evidence check can reuse saved answers and skip an invocation. A **question** is an individual typed judgment within a Jev request. Domain assessment and synthesis models retain proposals and evidence under their own lifecycles.
+A **background job** runs the work in GoodJob. A scheduled dispatcher can admit individual profile jobs. Each individual profile job handles one viewer. An **AI execution** is one logical model invocation. An evidence check can reuse saved answers and skip an invocation. A **question** is an individual typed judgment within a Jev request. Domain assessment and synthesis models retain proposals and evidence under their own lifecycles.
 
 The overall rating supplies the baseline for qualities neither check resolves. It needs no model request. Publishing a Glutton Profile revision can trigger rating quality reassessments, which use the published profile as an input. [Rating quality assessment](ratings_scoring_design.md#rating-quality-assessment) · [TypeSafe System One API](https://docs.typesafe.ai/api/system-one.md)
 
@@ -115,6 +115,6 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 
 ## Evidence and prompt checks
 
-Use `RatingQualityAssessment`, `TasteProfileSynthesis` and `FilmQualityAssessment` to see what was assessed. Saved assessments and syntheses retain their original evidence and prompt provenance. GoodJob shows job delivery and failures. Langfuse provides diagnostic traces when configured. [AI model services design](ai_model_services_design.md)
+Use `RatingQualityAssessment`, `TasteProfileSynthesis` and `FilmQualityAssessment` to see what was assessed. Saved assessments and syntheses retain their original evidence and prompt provenance. GoodJob shows job delivery and failures. Use Honeycomb for Registry native traces and the configured legacy telemetry path for remaining Ratings or diagnostic operations. [AI model services design](ai_model_services_design.md)
 
 The [synthetic rating-quality benchmark](development.md#rating-quality-prompt-benchmark) exercises candidate questions using synthetic notes. It checks expected scores and evidence sources without updating saved rating scores. `bin/rails ai:check` checks OpenAI connectivity and trace export with a diagnostic request. Recommendation ranking uses saved quality scores and runs without a model call. [AI configuration](ai_configuration.md) · [Recommendation scoring](ratings_scoring_design.md#recommendation-scoring)

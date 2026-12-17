@@ -9,7 +9,7 @@ Glutton is a personal horror discovery platform. It helps people understand what
 
 Private ratings and film observations, the Glutton Profile, personalised recommendations, and the Watchlist and Watched views are the available foundation. The [product brief](product_brief.md#72-areas-for-product-discovery) describes ways Glutton could develop that foundation. The [implementation plan](implementation_plan.md) records what is available, disabled or agreed for delivery.
 
-Glutton should help viewers express their knowledge, preferences and experiences in the places they already create and share. The resulting content can be useful outside Glutton without a hosted copy. Social interaction belongs outside Glutton. The former direction of hosting collaborative horror discovery and discussion has been retired. The [historical Community brief](glutton-community-discovery.md) and [retained architecture](community_niche_requests_architecture.md) document the previous design and the implementation retained for lifecycle and maintenance purposes.
+Glutton should help viewers express their knowledge, preferences and experiences in the places they already create and share. The resulting content can be useful outside Glutton without a hosted copy. Social interaction belongs outside Glutton. The former direction of hosting collaborative horror discovery and discussion has been retired. The [historical Community brief](community_niche_requests_architecture.md) and [retained architecture](community_niche_requests_architecture.md) document the previous design and the implementation retained for lifecycle and maintenance purposes.
 
 ## Complementary capabilities
 
