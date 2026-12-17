@@ -121,7 +121,7 @@ module Foundation
           result = yield
           invocation.verify_persistence!
           invocation.persist do
-            execution.finish!(status: Execution::SUCCEEDED)
+            execution.finish!(status: Execution::Statuses::SUCCEEDED)
           end
           result
         rescue Errors::ExecutionUnavailable
@@ -129,7 +129,7 @@ module Foundation
         rescue StandardError => error
           invocation.verify_persistence!
           invocation.persist do
-            status = invocation.attempted? ? Execution::FAILED : Execution::REJECTED
+            status = invocation.attempted? ? Execution::Statuses::FAILED : Execution::Statuses::REJECTED
             execution.finish!(status:, failure_kind: self.class.failure_kind(error))
           end
           raise
@@ -151,7 +151,7 @@ module Foundation
             raise Errors::ExecutionUnavailable, "AI execution owner unavailable" if owner.nil?
           end
           started_at = Time.current
-          rejection = rejected ? { status: Execution::REJECTED, failure_kind: FailureKinds::PREFLIGHT, completed_at: started_at } : {}
+          rejection = rejected ? { status: Execution::Statuses::REJECTED, failure_kind: FailureKinds::PREFLIGHT, completed_at: started_at } : {}
           execution = Execution.create!(**@metadata, **rejection, business_operation_id: @business_operation_id, user: @user, started_at:,
             requested_provider: @requested_provider, requested_model: @requested_model, resolved_provider:, resolved_model:,
             trace_id: (span.hex_trace_id if span.valid?), span_id: (span.hex_span_id if span.valid?))
@@ -199,7 +199,7 @@ module Foundation
         def observe(attempt, entry, error:, observed_usage:, raw_response:)
           tokens = entry.succeeded? || observed_usage ? entry.tokens : RubyLLM::Tokens.new
           cost = entry.cost.total if entry.succeeded? || observed_usage
-          cost_source = tokens.reported_cost.nil? ? ExecutionAttempt::COST_ESTIMATED : ExecutionAttempt::COST_REPORTED unless cost.nil?
+          cost_source = tokens.reported_cost.nil? ? ExecutionAttempt::CostSources::ESTIMATED : ExecutionAttempt::CostSources::REPORTED unless cost.nil?
           response = error.response if error.respond_to?(:response)
           response ||= raw_response
           responded = entry.succeeded? || response.present?
@@ -212,7 +212,7 @@ module Foundation
           end
 
           persist do
-            attempt.observe!(status: entry.status.to_s, delivery: (responded ? ExecutionAttempt::DELIVERY_RESPONDED : ExecutionAttempt::DELIVERY_UNKNOWN),
+            attempt.observe!(status: entry.status.to_s, delivery: (responded ? ExecutionAttempt::DeliveryOutcomes::RESPONDED : ExecutionAttempt::DeliveryOutcomes::UNKNOWN),
               failure_kind:, tokens:, cost:, cost_source:, **provider_identifiers(response))
           end
         end
