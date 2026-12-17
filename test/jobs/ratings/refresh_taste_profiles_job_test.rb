@@ -60,15 +60,13 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     Rails.application.config.x.openai_client = taste_profile_openai_stub(synthesizer)
 
     cron.enqueue(tick)
-    travel 15.minutes
-    cron.enqueue(tick + 15.minutes)
     assert_equal "ratings_assessment", cron.jobs.sole.queue_name
     assert_nil perform_next(cron).unhandled_error
     assert Ratings::TasteProfileRefreshRequest.exists?(user:)
     assert_equal :queued, Ratings::TasteProfiling::ReadRatingFeedback.call(user_id: user.id, since: tick, rating_ids: []).fetch(:summary_state)
 
     travel 15.minutes
-    cron.enqueue(tick + 30.minutes)
+    cron.enqueue(tick + 15.minutes)
     assert_nil perform_next(cron).unhandled_error
     assert_equal 2, calls
     refute Ratings::TasteProfileRefreshRequest.exists?(user:)
@@ -117,12 +115,14 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     assert Ratings::TasteProfileRefreshRequest.exists?(user: other)
   end
 
-  test "an operator can queue one immediate follow-up while a scheduled sweep is running" do
+  test "an operator can queue an immediate sweep while a scheduled sweep and a delayed retry exist" do
     viewer = Identity::UserGuest.create!
     2.times { add_profile_evidence(viewer) }
     calls = 0
     Rails.application.config.x.openai_client = taste_profile_openai_stub(lambda do |**|
       calls += 1
+      assert_equal :queued, Job.enqueue_sweep!
+      assert profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).retried?
       assert_equal :queued, Job.enqueue_sweep!
       assert_equal :already_queued, Job.enqueue_sweep!
       { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
@@ -131,17 +131,74 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
 
     cron = GoodJob::CronEntry.find(:ratings_taste_profile_refresh)
     cron.enqueue(Time.current)
+    assert_equal :already_queued, Job.enqueue_sweep!
     assert_nil perform_next(cron).unhandled_error
-    immediate = GoodJob::Job.where(job_class: Job.name, cron_key: nil).unfinished
-    assert_equal 1, immediate.count
-    assert_nil immediate.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    assert_nil profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    travel 1.minute do
+      assert_nil profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    end
     assert_equal 1, calls
-    assert_empty immediate
+    assert_empty profile_jobs.unfinished
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
+  end
+
+  test "an operator sweep starts before a future scheduled bulk job" do
+    viewer = Identity::UserGuest.create!
+    2.times { add_profile_evidence(viewer) }
+    calls = 0
+    Rails.application.config.x.openai_client = taste_profile_openai_stub(lambda do |**|
+      calls += 1
+      { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
+        "usage" => { "input" => 10, "output" => 2 } }
+    end)
+    Job.set(wait: 15.minutes).perform_later
+
+    assert_equal :queued, Job.enqueue_sweep!
+    assert_nil profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    assert Ratings::TasteProfile.find_by!(user: viewer).current_revision
+    assert_equal 1, calls
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
+
+    travel 16.minutes do
+      assert_nil profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    end
+    assert_equal 1, calls
+  end
+
+  test "a sweep leaves evidence that changed during synthesis pending for the next sweep" do
+    viewer = Identity::UserGuest.create!
+    rating = add_profile_evidence(viewer, notes: "Original journal evidence")
+    add_profile_evidence(viewer, notes: "Another film")
+    notes_seen = []
+    Rails.application.config.x.openai_client = taste_profile_openai_stub(lambda do |input:, **|
+      notes_seen << input.fetch("note_changes").map { |change| change.fetch("after") }
+      if notes_seen.one?
+        rating.rating_film.revise_rating!(previous_rating_id: rating.id, value: rating.value, notes: "New journal evidence")
+      end
+      { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
+        "usage" => { "input" => 10, "output" => 2 } }
+    end)
+
+    assert_equal :queued, Job.enqueue_sweep!
+    assert_nil profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    assert Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
+    assert_nil Ratings::TasteProfile.find_by(user: viewer)&.current_revision
+
+    cron = GoodJob::CronEntry.find(:ratings_taste_profile_refresh)
+    cron.enqueue(Time.current)
+    assert_nil perform_next(cron).unhandled_error
+    assert_equal [ [ "Another film", "Original journal evidence" ], [ "Another film", "New journal evidence" ] ], notes_seen.map(&:sort)
+    assert Ratings::TasteProfile.find_by!(user: viewer).current_revision
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
   end
 
   private
 
   def perform_next(cron)
     cron.jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked)
+  end
+
+  def profile_jobs
+    GoodJob::Job.job_class(Job.name).where(cron_key: nil)
   end
 end

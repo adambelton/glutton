@@ -67,7 +67,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     end
   end
 
-  test "concurrent operators initiate at most one job and one profile request" do
+  test "concurrent operators preserve one profile request and produce one replacement" do
     rating = rating_under_previous_policy("Concurrent film")
     publish_profile_under_previous_policy
 
@@ -79,9 +79,17 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     profiles = concurrently { Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue! }
     assert_equal [ 1, 1 ], profiles.pluck(:eligible)
     assert_equal [ 0, 1 ], profiles.pluck(:requested).sort
-    assert_equal %i[already_queued queued], profiles.pluck(:sweep).sort
-    assert_equal 1, profile_jobs.count
     assert_equal @user, Ratings::TasteProfileRefreshRequest.where(user: @user).sole.user
+
+    calls = use_profile_provider
+    queued = profile_jobs.unfinished.count
+    assert_includes 1..2, queued
+    queued.times do
+      assert_nil profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    end
+    assert_equal 1, calls.size
+    assert_equal 2, Ratings::TasteProfile.find_by!(user: @user).revisions.count
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: @user)
   end
 
   test "pending first profile evidence starts an immediate sweep on its own" do
@@ -134,6 +142,8 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     client = Object.new
     client.define_singleton_method(:configuration) { { "model" => "jev-1.14.0" } }
     client.define_singleton_method(:answer) do |questions:, **|
+      raise "Rating judgment held a database transaction" if Ratings::Rating.current_transaction.open?
+
       requests << true
       provider_started << true
       release_provider.pop
@@ -162,6 +172,40 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     assert_nil duplicate
     assert_equal 2, rating.rating_quality_assessments.count
     assert_equal 1, requests.size
+  end
+
+  test "scoring can recover on another database session after provider failure and interruption" do
+    rating = rating_under_previous_policy("Interrupted scoring")
+    previous = rating.rating_quality_assessments.sole
+    client = Object.new
+    client.define_singleton_method(:configuration) { { "model" => "jev-1.14.0" } }
+    score = -> { Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil) }
+    provider_started = Queue.new
+    keep_provider_waiting = Queue.new
+    client.define_singleton_method(:answer) { |**| raise TypeSafeClient::Error.new(reason: :timeout) }
+    assert_raises(Ratings::Errors::QualityAssessmentFailed) { score.call }
+    assert_equal previous, rating.rating_quality_assessments.sole
+
+    Ratings::Rating.with_connection do |connection|
+      client.define_singleton_method(:answer) do |**|
+        provider_started << Ratings::Rating.with_connection { |worker_connection| worker_connection.select_value("SELECT pg_backend_pid()") }
+        keep_provider_waiting.pop
+      end
+      interrupted = Thread.new(&score)
+      @threads << interrupted
+      interrupted_pid = Timeout.timeout(5) { provider_started.pop }
+      refute_equal interrupted_pid, connection.select_value("SELECT pg_backend_pid()")
+      Timeout.timeout(5) { interrupted.kill.join }
+      assert_equal previous, rating.rating_quality_assessments.sole
+
+      client.define_singleton_method(:answer) do |questions:, **|
+        { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
+          "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
+      end
+      recovered = Timeout.timeout(5, Timeout::Error) { score.call }
+      assert_equal recovered, rating.rating_quality_assessments.order(:id).last
+      assert_equal 2, rating.rating_quality_assessments.count
+    end
   end
 
   test "an interrupted enqueue rolls back the pending job and the command can be retried" do
