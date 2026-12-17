@@ -95,6 +95,8 @@ Registry opts into raw System One compatibility on an isolated native RubyLLM co
 
 Deploying a policy makes it available to current workflows. Historical reassessment requires explicit authorisation. A new policy may leave some or all previously accepted results compatible.
 
+When an operator authorises asynchronous reconciliation of saved user results after a prompt or policy change, queue eligible work for the next available worker. A periodic sweep can recover pending work or handle routine background changes. It should not determine when the authorised operation starts. Preserve retry protection, evidence provenance and the owning domain’s acceptance rules.
+
 | Responsibility | Owning domain decision |
 | --- | --- |
 | Provenance | Identify the instructions, policy, configuration, model and evidence used by the existing result. Retain links to reused evidence. |
