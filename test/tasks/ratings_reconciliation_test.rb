@@ -1,0 +1,173 @@
+require "test_helper"
+require "rake"
+require "timeout"
+require Rails.root.join("test/support/taste_profile_openai_stub")
+
+class RatingsReconciliationTest < ActiveSupport::TestCase
+  include TasteProfileOpenaiStub
+  self.use_transactional_tests = false
+
+  RATING_JOB = Ratings::AssessRatingQualitiesJob
+  RATING_TASK = "ratings:reconcile_quality_assessments"
+  PROFILE_TASK = "ratings:reconcile_glutton_profiles"
+
+  setup do
+    @adapter = RATING_JOB.queue_adapter
+    RATING_JOB.queue_adapter = :good_job
+    @user = Identity::UserGuest.create!
+    @quality = quality_categories(:tone).qualities.create!(name: "Reconciliation fixture")
+    @film_ids = []
+    @existing_jobs = GoodJob::Job.ids
+    @threads = []
+    @rake_application = Rake.application
+    Rake.application = Rake::Application.new
+    Rails.application.load_tasks
+  end
+
+  teardown do
+    @threads.each { |thread| thread.kill.join if thread.alive? }
+    GoodJob::Job.where.not(id: @existing_jobs).delete_all
+    @user.destroy_with_activity!
+    Registry::FilmQuality.where(film_id: @film_ids).delete_all
+    Registry::Film.where(id: @film_ids).delete_all
+    @quality.destroy!
+    RATING_JOB.queue_adapter = @adapter
+    Rake.application = @rake_application
+  end
+
+  test "commands independently queue eligible work and safely repeat" do
+    rating = rating_under_previous_policy("Film to reconcile")
+    publish_profile_under_previous_policy
+    previous = rating.rating_quality_assessments.sole
+
+    assert_no_difference "Ratings::TasteProfileRefreshRequest.count" do
+      assert_equal "eligible=1 enqueued=1\n", invoke(RATING_TASK)
+      assert_equal "eligible=1 enqueued=0\n", invoke(RATING_TASK)
+    end
+    assert_equal previous, rating.rating_quality_assessments.sole
+    assert_equal [ rating.id ], rating_jobs.sole.serialized_params.fetch("arguments")
+
+    assert_no_difference -> { rating_jobs.count } do
+      assert_equal "eligible=1 requested=1\n", invoke(PROFILE_TASK)
+      pending = Ratings::TasteProfileRefreshRequest.find_by!(user: @user)
+      assert_equal "eligible=1 requested=0\n", invoke(PROFILE_TASK)
+      assert_equal pending.generation, pending.reload.generation
+    end
+  end
+
+  test "concurrent operators initiate at most one job and one profile request" do
+    rating = rating_under_previous_policy("Concurrent film")
+    publish_profile_under_previous_policy
+
+    ratings = concurrently { Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue! }
+    assert_equal [ 1, 1 ], ratings.pluck(:eligible)
+    assert_equal [ 0, 1 ], ratings.pluck(:enqueued).sort
+    assert_equal [ rating.id ], rating_jobs.sole.serialized_params.fetch("arguments")
+
+    profiles = concurrently { Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue! }
+    assert_equal [ 1, 1 ], profiles.pluck(:eligible)
+    assert_equal [ 0, 1 ], profiles.pluck(:requested).sort
+    assert_equal @user, Ratings::TasteProfileRefreshRequest.where(user: @user).sole.user
+  end
+
+  test "an interrupted enqueue rolls back the pending job and the command can be retried" do
+    rating = rating_under_previous_policy("Interrupted work")
+    previous = rating.rating_quality_assessments.sole
+    adapter = RATING_JOB.queue_adapter.dup
+    enqueue = adapter.method(:enqueue)
+    adapter.define_singleton_method(:enqueue) do |job|
+      enqueue.call(job)
+      raise ActiveJob::EnqueueError, "private queue failure"
+    end
+    RATING_JOB.queue_adapter = adapter
+
+    assert_no_difference -> { rating_jobs.count } do
+      assert_raises(ActiveJob::EnqueueError) { Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue! }
+    end
+    assert_equal previous, rating.rating_quality_assessments.sole
+
+    RATING_JOB.queue_adapter = :good_job
+    assert_equal "eligible=1 enqueued=1\n", invoke(RATING_TASK)
+  end
+
+  test "stale policies do not admit work for an expired viewer" do
+    rating_under_previous_policy("Expired viewer")
+    publish_profile_under_previous_policy
+
+    travel Identity::UserGuest::EXPIRY_DURATION + 1.hour do
+      assert_equal "eligible=0 enqueued=0\n", invoke(RATING_TASK)
+      assert_equal "eligible=0 requested=0\n", invoke(PROFILE_TASK)
+    end
+    assert_empty rating_jobs
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: @user)
+  end
+
+  test "compatible policies require no work and the release entry point is absent" do
+    assert_equal "eligible=0 enqueued=0\n", invoke(RATING_TASK)
+    assert_equal "eligible=0 requested=0\n", invoke(PROFILE_TASK)
+    refute Rake::Task.task_defined?("release:enqueue_post_deploy")
+    refute ActiveRecord::Base.connection.data_source_exists?(:post_deploy_runs)
+  end
+
+  private
+
+  def invoke(name)
+    task = Rake::Task[name]
+    task.reenable
+    stdout, = capture_io { task.invoke }
+    stdout
+  end
+
+  def rating_jobs
+    GoodJob::Job.where(job_class: RATING_JOB.name).where.not(id: @existing_jobs)
+  end
+
+  def concurrently(&operation)
+    ready = Queue.new
+    start = Queue.new
+    workers = 2.times.map do
+      Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do |connection|
+          ready << connection.select_value("SELECT pg_backend_pid()")
+          start.pop
+          operation.call
+        end
+      end
+    end
+    @threads.concat(workers)
+    pids = Timeout.timeout(5) { 2.times.map { ready.pop } }
+    assert_equal 2, pids.uniq.size
+    2.times { start << true }
+    Timeout.timeout(10) { workers.map(&:value) }
+  end
+
+
+  def publish_profile_under_previous_policy
+    @film_ids << add_profile_evidence(@user, notes: "The gradual build worked.").rating_film.film_id
+    @film_ids << add_profile_evidence(@user, notes: "The shadows held my attention.").rating_film.film_id
+    client = taste_profile_openai_stub(lambda do |**|
+      { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
+        "usage" => { "input" => 10, "output" => 2 } }
+    end)
+    stub_const(Ratings::TasteProfiling::GenerateTasteProfile, :INSTRUCTIONS, "Previous synthesis policy") do
+      Ratings::TasteProfiling::ProcessProfileRefreshes.call(user_id: @user.id, client:)
+    end
+  end
+
+  def rating_under_previous_policy(title)
+    film = Registry::Film.create!(title:).tap { |created_film| @film_ids << created_film.id }
+    Registry::FilmQuality.create!(film:, quality: @quality)
+    rating_film = Ratings::RatingFilm.create!(user: @user, film:)
+    rating = rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: "The dread worked.")
+    client = Object.new
+    client.define_singleton_method(:configuration) { { "model" => "jev-1.14.0" } }
+    client.define_singleton_method(:answer) do |questions:, **|
+      { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
+        "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
+    end
+    stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+      Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil)
+    end
+    rating
+  end
+end

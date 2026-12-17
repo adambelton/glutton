@@ -63,13 +63,11 @@ Render runs `bin/rails db:prepare` before switching traffic to the new web insta
 
 Increment 1B deployed on 16 December 2026 with a reversible metadata-only rename. The [production runbook](operations/ai_storage_cutover.md) records the coordinated cutover and rollback procedure.
 
-### Post-deploy data jobs
+### On-demand Ratings reconciliation
 
-The [Production post-deploy workflow](../.github/workflows/post-deploy.yml) follows successful CI on `main`. It waits for the production web and worker services to report that commit live, then starts a Render one-off job on the worker build. The Rails task verifies the build commit and migration state and records `checked_at`, `rating_assessment_jobs_queued` and `glutton_profile_refreshes_requested` once per commit. A successful check can record two zeroes. The requests and queue entries commit with the receipt. Inspect GoodJob for individual job outcomes.
+Render deploys production from `main` after GitHub CI passes. Rails schema migrations use the existing `db:prepare` commands. Ratings policy reconciliation is an explicitly authorised operation. Run `ratings:reconcile_quality_assessments` or `ratings:reconcile_glutton_profiles` separately, with `RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1` in the intended worker shell. [Eligibility, counts and recovery](assessment_reruns.md#assessment-policy-changes)
 
-Before the first production run, configure `RENDER_API_KEY` as a secret and `RENDER_WEB_SERVICE_ID` and `RENDER_WORKER_SERVICE_ID` as variables in the GitHub Actions `production` environment. Use a Render credential with access to read the production deploys and create and read one-off jobs. Retry a failed workflow after checking the two live commits. For a deploy started directly in Render or for manual recovery, verify both services are live on the same commit, then run `bin/rails 'release:enqueue_post_deploy[COMMIT]'` in the matching production worker shell. Use the full SHA.
-
-Register domain enqueuers in [EnqueuePostDeployJobs](../app/services/foundation/enqueue_post_deploy_jobs.rb). Each enqueuer provides an `enqueue!` entry point that participates in the release database transaction, returns its work count, and raises on failure. Ratings checks the synthesis policy for Glutton Profile assessments and the journal and profile evidence policies for rating quality assessments. It records pending profile refreshes and queues rating quality reassessments. [Policy reassessment flow](assessment_reruns.md#assessment-policy-changes)
+The [deployment validation checklist](operations/third_party_services.md#production-deployment-validation) covers the next authorised release. The [superseded feasibility investigation](tasks/production_deployment_feasibility.md) records the workflow dependency that prompted this change.
 
 ## Accounts and mail
 

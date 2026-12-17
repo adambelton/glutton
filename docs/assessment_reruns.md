@@ -44,32 +44,16 @@ After publication, the rating quality reassessment can reuse saved journal judgm
 
 ## Assessment policy changes
 
-The [GitHub post-deploy workflow](development.md#post-deploy-data-jobs) is pending its first production rollout. It follows successful CI on `main`, waits for Render to confirm both production services are live on that commit, and starts a Render one-off job. Render dashboard deploys use the manual release task once both services are live on the same commit.
+Ratings owns compatibility and runs historical reconciliation on operator authorisation. Run the applicable command from a production worker shell after confirming deployment is stable, both services run the intended effective policies, and the scope and potential model spend are authorised. Dev and test can invoke the same tasks against their own databases.
 
-```mermaid
-sequenceDiagram
-    participant Release as Post-deploy process
-    participant DB as PostgreSQL and GoodJob queue
-    participant Worker as Ratings worker
-
-    Release->>Release: Verify deployed commit and migration state
-    Release->>DB: Compare saved assessments with the deployed policies
-    Release->>DB: Record a pending refresh for each eligible outdated profile
-    Release->>DB: Insert one AssessRatingQualitiesJob per eligible rating with stale evidence
-    Release->>DB: Record checked_at and both work counts for the release
-    Note over Release,DB: Profile requests, rating jobs and receipt commit together
-    DB->>Worker: Deliver committed jobs
-    Worker->>Worker: Recheck eligibility and score the rating if needed
-    alt Assessment succeeds
-        Worker->>DB: Save assessment and apply scores
-    else Rating no longer needs assessment
-        Worker->>DB: Finish job without changing scores
-    else Provider fails
-        Worker->>DB: Record job failure and keep existing scores
-    end
+```sh
+RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1 bin/rails ratings:reconcile_quality_assessments
+RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1 bin/rails ratings:reconcile_glutton_profiles
 ```
 
-Ratings checks active viewers’ saved results. It compares the effective policy contents, so changing the version label alone leaves an assessment current.
+Run either command independently. Production requires the explicit approval flag and Rails checks for pending schema migrations. The tasks report aggregate `eligible` and `enqueued` or `requested` counts, including zeroes. Eligibility can exceed new work if a job or request is already pending. The commands do not call model providers directly. The existing workers process work using current effective policies.
+
+Ratings checks active viewers’ saved results and compares effective policy contents. Changing a version label alone leaves compatible results current. Each rating admission locks its rating film, rechecks the current rating and applied policy, and inserts the GoodJob row within the transaction if no unfinished assessment job exists for that rating. Profile admission checks the current revision under the viewer lock and inserts a pending request only when one is absent, retaining existing generations and processing markers. If a command fails, earlier records may already be committed. Review the error and rerun the relevant command to admit remaining work.
 
 ### Glutton Profile assessment
 
@@ -77,7 +61,7 @@ A changed synthesis prompt or response schema requests a refresh of a saved prof
 
 ### Rating quality assessment
 
-The release check considers current ratings with an applied score set. A journal policy change applies to ratings with notes. A profile evidence policy change applies to ratings whose assessment used the profile evidence questions. Missing or failed initial assessments can be recovered through their individual rating job.
+Rating quality reconciliation considers current ratings with an applied score set. A journal policy change applies to ratings with notes. A profile evidence policy change applies to ratings whose assessment used the profile evidence questions. Missing or failed initial assessments can be recovered through their individual rating job.
 
 | Policy change | What the rating quality reassessment does |
 | --- | --- |
@@ -89,7 +73,7 @@ Each check uses one effective policy. Its answers can come from different reques
 
 A future optimization could compare individual questions across policy versions. For each quality, it would rerun changed questions only where a different answer could affect the result, while retaining the provenance of any reused answers. Today's invalidation works at the policy level.
 
-Check `post_deploy_runs.checked_at` to confirm the release check completed. The receipt stores `rating_assessment_jobs_queued` and `glutton_profile_refreshes_requested`, including zeroes. GoodJob tracks individual rating jobs, and the scheduled profile worker consumes pending profile requests. Applied scores link back to their `RatingQualityAssessment`. [Ratings enqueuer](../app/services/ratings/quality_scoring/enqueue_rating_quality_reassessments.rb) · [Profile refresher](../app/services/ratings/taste_profiling/request_policy_refreshes.rb)
+GoodJob tracks individual rating jobs. The existing scheduled profile processor consumes pending profile requests, including those an operator requested. Applied scores link to their `RatingQualityAssessment`. A queued job or pending request does not indicate accepted replacement results. [Ratings enqueuer](../app/services/ratings/quality_scoring/enqueue_rating_quality_reassessments.rb) · [Profile request service](../app/services/ratings/taste_profiling/request_policy_refreshes.rb)
 
 ## Initial film quality assignment
 
@@ -118,7 +102,7 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 | Pending Glutton Profile assessments, or one active viewer | `Ratings::TasteProfiling::ProcessProfileRefreshes.call` for pending requests, or `Ratings::TasteProfiling::ProcessProfileRefreshes.call(user_id: user_id)` for one viewer | Inspect the returned `revisions` and `failures`. When the journals and synthesis policy still match, refresh returns the existing revision. A failed refresh keeps the previous revision and any pending request for a later scheduled pass. |
 | Failed rating quality reassessments after profile publication | `Ratings::ReassessRatingQualitiesJob.enqueue!(user_id: user_id, profile_revision_id: revision_id)` | Use the current pending revision. Ratings skips individual ratings already assessed for that revision. |
 | An initial film assessment that failed or found zero supported qualities | `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` for one film, or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: film_ids)` for a selected batch | Use films with usable source context and no accepted qualities. Registry keeps failed assessments and warnings for review. See [initial assignment](development.md#assign-initial-film-qualities). |
-| A failed post-deploy enqueue | Rerun the production workflow or use the [release task](development.md#post-deploy-data-jobs) after verifying the live commit | A failed enqueue transaction can be retried for the same commit. After successful delivery, recover any failed individual assessment in GoodJob. |
+| A failed policy reconciliation command | Rerun the relevant authorised [Ratings task](#assessment-policy-changes). | Earlier records may have committed. Admission preserves unfinished jobs and pending requests. For an assessment that has already failed, inspect the failure and choose one recovery route. |
 
 ## Reruns Glutton does not support
 

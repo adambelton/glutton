@@ -41,7 +41,7 @@ A domain operation can use zero, one or multiple executions, including results f
 
 Retain `AssignInitialFilmQualities`, `ScoreRatingQualities`, `GenerateTasteProfile` and `RefreshTasteProfile`. Their verbs describe different roles. Use `Rating#apply_quality_assessment!(assessment:)`, `Film#apply_initial_qualities!(assessment:)` and `TasteProfile#publish_revision!(synthesis:)`. These actions retain their owning domain and existing acceptance rules. Relabel new application-facing uses of the legacy eval names, including associations, operator labels and test helpers, while preserving compatibility at the stored and deployment boundaries.
 
-The deployed Increment 1A explicitly maps the three renamed Rails models and their associations to `film_quality_evals` / `film_quality_eval_id`, `rating_quality_evals` / `rating_quality_eval_id`, and `taste_profile_revision_evals` / `taste_profile_revision_eval_id`. Pre-1A and 1A web and worker releases share that PostgreSQL schema. Job classes, serialized IDs, queues, concurrency keys, schedule, event contracts and post-deploy interfaces remain stable. The assessment services and their in-process callers can change together. [Production schema changes](development.md#production-schema-changes)
+The deployed Increment 1A explicitly maps the three renamed Rails models and their associations to `film_quality_evals` / `film_quality_eval_id`, `rating_quality_evals` / `rating_quality_eval_id`, and `taste_profile_revision_evals` / `taste_profile_revision_eval_id`. Pre-1A and 1A web and worker releases share that PostgreSQL schema. Job classes, serialized IDs, queues, concurrency keys, schedule and event contracts remained stable during the naming changes. The assessment services and their in-process callers can change together. [Production schema changes](development.md#production-schema-changes)
 
 - Preserve row identities, ownership, nullability, uniqueness, checks and composite provenance. Registry's association uses the same-film composite link. Ratings scores use the same-rating composite link. Profile revisions use a unique synthesis link and a same-profile composite foreign key. Preserve existing delete behavior and indexes. [Registry schema](../db/migrate/20261029130000_create_film_quality_catalogue.rb) · [Rating assessment schema](../db/migrate/20261107120000_create_rating_quality_evals.rb) · [Profile schema](../db/migrate/20261108110000_create_taste_profiles.rb) · [Empty profile constraints](../db/migrate/20261204100000_allow_insufficient_taste_profile_evidence.rb)
 - The deployed 1A score-source trigger and SQL consumers still use the legacy physical identifiers. The 1B migration replaces the trigger function, and the target Ratings history SQL and catalogue extractor use the corresponding new identifiers. The extractor keeps its existing SQLite snapshot contract. [Score-source trigger](../db/migrate/20261204123000_add_score_source_to_rating_qualities.rb) · [History query](../app/services/ratings/quality_scoring/rating_quality_changes.rb) · [Catalogue extraction](../script/film_knowledge/extract.sql)
@@ -90,6 +90,23 @@ Migrate one owning workflow at a time. Verify the actual provider request, failu
 Use the existing implementations as behavioural reference points and remove a custom safeguard only when the native replacement satisfies the same contract. [TypeSafe protocol](https://docs.typesafe.ai/go/api.md) · [Native judgments](https://rubyllm.com/judgments/) · [RubyLLM instrumentation events](https://rubyllm.com/instrumentation-events/)
 
 Registry opts into raw System One compatibility on an isolated native RubyLLM context. Glutton owns workload budgets, independent execution persistence, correlation and domain acceptance. RubyLLM owns model selection, provider rendering, typed conversion, instrumentation and native accounting. Keep the remaining wire extensions removable, and reassess them alongside dependency upgrades. [Compatibility boundaries and upgrade criteria](rubyllm_typesafe_compatibility.md)
+
+## Domain-owned AI reconciliation
+
+Deploying a policy makes it available to current workflows. Historical reassessment requires explicit authorisation. A new policy may leave some or all previously accepted results compatible.
+
+| Responsibility | Owning domain decision |
+| --- | --- |
+| Provenance | Identify the instructions, policy, configuration, model and evidence used by the existing result. Retain links to reused evidence. |
+| Compatibility | Determine whether the result still serves the current business policy. Compare effective inputs and rules. |
+| Reconciliation | Select records or parts of a result for reassessment, regeneration or review. Admit work explicitly and support recovery. |
+| Acceptance | Decide when a replacement can supersede an accepted result. Preserve the current result until its replacement qualifies. |
+
+Foundation owns reusable execution accounting and technical provenance. Introduce shared reconciliation infrastructure only after multiple domain implementations demonstrate the same need.
+
+- **Registry** owns film-quality compatibility and any future editorial reassessment of accepted qualities. Initial attribution remains an initial-only operation.
+- **Ratings** owns the applicability of the journal and profile evidence policies, evidence reuse, reconciliation and score-set acceptance. Glutton Profile has its own synthesis compatibility, refresh eligibility and publication rules within Ratings. [Operator commands and recovery](assessment_reruns.md#assessment-policy-changes)
+- **Film Analysis** will own when source, instruction or policy changes reopen analytical work, how changes propagate, and which accepted knowledge or brief revisions can be superseded. [Film Analysis proposal](film_analysis_proposal.md#deterministic-hybrid-workflow)
 
 ## Domain assessments, acceptance and accepted history
 

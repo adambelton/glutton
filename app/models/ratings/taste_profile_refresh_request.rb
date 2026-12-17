@@ -8,6 +8,12 @@ module Ratings
         updated_at: Time.current }, unique_by: :user_id)
     end
 
+    def self.mark_pending_if_absent!(user_id:)
+      result = insert_all([ { user_id:, generation: SecureRandom.uuid } ], unique_by: :user_id, returning: %w[id])
+      ActivityMonitoring.current_operation_span&.profile_refresh_requested if result.any?
+      result.any?
+    end
+
     def begin_processing!(job_id:)
       current_generation.update_all(processing_job_id: job_id, processing_generation: generation)
     end

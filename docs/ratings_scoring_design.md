@@ -1,10 +1,10 @@
 # Ratings scoring design
 
-Status: Initial scoring and reassessment after profile publication are implemented. Pending Glutton Profile refreshes run every 15 minutes in production, with an on-demand control for superusers. The policy-driven release check is implemented and awaiting its first production rollout.  
+Status: Initial scoring and reassessment after profile publication are implemented. Pending Glutton Profile refreshes run every 15 minutes in production, with an on-demand control for superusers. Operator-initiated policy reconciliation can queue outdated rating assessments and request refreshes for outdated profiles.  
 Owner: Ratings  
 Decision dates: 22, 27 and 28 October 2026
 
-This records how Ratings assesses quality evidence, publishes Glutton Profiles and applies new score sets. The [assessment rerun guide](assessment_reruns.md) describes the release check and operator recovery.
+This records how Ratings assesses quality evidence, publishes Glutton Profiles and applies new score sets. The [assessment rerun guide](assessment_reruns.md) describes policy reconciliation and operator recovery.
 
 The paths described here are for the individual viewer. [Collective experiential film knowledge](glutton-product-identity.md#film-knowledge-and-personal-preference) is a distinct product purpose for personal observations. Existing rating scores, profile revisions and recommendations use the current personal workflow and accepted Registry inputs. Comparisons, contextual choices and explanations are additional evidence to explore. Existing ratings, quality scores and profiles keep their own meaning and lifecycle. Any use of such evidence, or change to shared inputs, evaluation or reassessment, requires its own design. [Evidence types](product_brief.md#611-experiential-film-knowledge-and-personal-evidence)
 
@@ -200,7 +200,7 @@ Applying an assessment creates a complete set of RatingQuality rows linked to th
 
 Submitting or revising a rating enqueues its ID on `ratings_assessment` in the same PostgreSQL transaction. The viewer can continue once that transaction commits. GoodJob serializes queued executions per rating version. Missing or superseded rating versions finish without applying scores. The worker skips provider work when the applied scores already cover the current profile revision and applicable evidence policies. Films with no accepted qualities require no evaluation. Provider failures and interrupted executions remain visible as failed jobs without an automatic provider retry because the previous request may already have been billed. An operator can explicitly enqueue a fresh job for a still-current rating after investigating the failure and checking the budget.
 
-The development worker started by `bin/dev` consumes `domain_events`, `ratings_assessment`, `registry_assignment` and `default`. Scheduled Glutton Profile refresh is production-only. The release check requests selective work for stale saved policies after a verified deploy. See [local background processing and production release checks](development.md#background-processing).
+The development worker started by `bin/dev` consumes `domain_events`, `ratings_assessment`, `registry_assignment` and `default`. Scheduled Glutton Profile refresh is production-only. The Ratings reconciliation commands admit selective work for stale saved policies. [Background processing](development.md#background-processing) · [Reconciliation commands](assessment_reruns.md#assessment-policy-changes)
 
 Glutton Profile synthesis uses OpenAI when there is enough current journal evidence. Jev handles the rating quality assessment’s journal and profile evidence checks. Durable evaluation evidence belongs in the application database. Langfuse can trace the Ratings workflow and provider generation using counts, model, usage and evaluation linkage. Notes text and provider bodies stay out of these traces. Rating quality, Glutton Profile and initial film assignment evaluations record their results in immutable `output` snapshots. Ratings records completed assessments. Registry also records failed provider assessments. Its FilmQuality associations record what applied. FilmQualityEval remains separately owned by Registry; no shared product evaluation table/framework is required.
 
