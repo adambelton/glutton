@@ -30,6 +30,7 @@ module ActivityMonitoring
   module Attributes
     DOMAIN = "glutton.domain".freeze
     FILM_ID = "film.id".freeze
+    FILM_QUALITY_ASSESSMENT_ID = "film_quality_assessment.id".freeze
     OPERATION = "glutton.operation".freeze
     OUTCOME = "outcome".freeze
     REJECTION_TYPE = "glutton.rejection.type".freeze

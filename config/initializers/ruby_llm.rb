@@ -12,9 +12,20 @@ end
 require Rails.root.join("lib/foundation/ai/ruby_llm_instrumentation")
 require Rails.root.join("lib/foundation/ai/configuration")
 
-RubyLLM.configure { |config| Foundation::AI::Configuration.apply(config) }
+require Rails.root.join("lib/foundation/ai/type_safe_request")
+
+RubyLLM.configure do |config|
+  Foundation::AI::Configuration.apply(config)
+  typesafe = Foundation::AI::TypeSafeRequest
+  price_per_million = typesafe::CONFIGURATION.fetch("input_token_price_usd") * 1_000_000
+  config.price typesafe::JEV_1_14, provider: typesafe::PROVIDER, input: price_per_million, output: 0
+end
 Foundation::AI::RubyLLMInstrumentation.install
 
 ActiveSupport.on_load(:active_record) do
   RubyLLM::Accounting::Usage.ledger = nil
 end
+
+# The adapter is opt-in. The admission hook itself must have one identity for
+# the life of the RubyLLM connection class.
+RubyLLM::Transport::Connection.prepend(Foundation::AI::TypeSafeRequest::WireChecks)

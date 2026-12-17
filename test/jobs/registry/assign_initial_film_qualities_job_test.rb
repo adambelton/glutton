@@ -41,8 +41,8 @@ class Registry::AssignInitialFilmQualitiesJobTest < ActiveSupport::TestCase
     zero = imported_assignment_film(tmdb_id: 800002)
     assigned = imported_assignment_film(tmdb_id: 800003)
     assessment_quality
-    Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: zero.id, client: Client.new(default_support: 0.1))
-    Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: assigned.id, client: Client.new)
+    assign(film_id: zero.id, client: Client.new(default_support: 0.1))
+    assign(film_id: assigned.id, client: Client.new)
     assert_equal [ unassessed.id, zero.id ].sort, Registry::Film.without_qualities.pluck(:id).sort
     assert_equal 1, assigned.film_qualities.count
   end

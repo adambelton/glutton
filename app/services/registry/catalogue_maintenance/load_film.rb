@@ -4,17 +4,13 @@ module Registry
   module CatalogueMaintenance
     class LoadFilm
       def self.call(tmdb_id:, maximum_requests:, maximum_cost_usd:,
-        tmdb_client: Sources::TmdbClient, wikidata_client: Sources::WikidataClient, wikipedia_client: Sources::WikipediaClient,
-        type_safe_client_class: TypeSafeClient, tracer_provider: ActivityMonitoring.ai_tracer_provider)
-        new(tmdb_id:, maximum_requests:, maximum_cost_usd:, tmdb_client:, wikidata_client:, wikipedia_client:,
-          type_safe_client_class:, tracer_provider:).call
+        tmdb_client: Sources::TmdbClient, wikidata_client: Sources::WikidataClient, wikipedia_client: Sources::WikipediaClient)
+        new(tmdb_id:, maximum_requests:, maximum_cost_usd:, tmdb_client:, wikidata_client:, wikipedia_client:).call
       end
 
-      def initialize(tmdb_id:, maximum_requests:, maximum_cost_usd:, tmdb_client:, wikidata_client:, wikipedia_client:,
-        type_safe_client_class:, tracer_provider:)
+      def initialize(tmdb_id:, maximum_requests:, maximum_cost_usd:, tmdb_client:, wikidata_client:, wikipedia_client:)
         @tmdb_id, @maximum_requests, @maximum_cost_usd = tmdb_id, maximum_requests, maximum_cost_usd
         @tmdb_client, @wikidata_client, @wikipedia_client = tmdb_client, wikidata_client, wikipedia_client
-        @type_safe_client_class, @tracer_provider = type_safe_client_class, tracer_provider
       end
 
       def call
@@ -26,9 +22,9 @@ module Registry
         unless film.has_source_context?
           return { film:, film_qualities: [], film_quality_assessment: nil, warnings: [ assignment_warning(film, :unready_film) ] }
         end
-        tracer = ActivityMonitoring.ai_tracer(ActivityMonitoring::Scopes::REGISTRY, provider: @tracer_provider)
-        client = @type_safe_client_class.new(tracer:, maximum_requests: @maximum_requests, maximum_cost_usd: @maximum_cost_usd, profile: :registry)
-        result = QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client:, tracer_provider: @tracer_provider)
+        workload_settings = QualityManagement::FilmQualityJudge::WORKLOAD_SETTINGS.merge(
+          "maximum_requests" => @maximum_requests, "maximum_cost_usd" => @maximum_cost_usd)
+        result = QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, workload_settings:)
         warnings = result.fetch(:film_qualities).empty? ? [ assignment_warning(film, :no_qualities) ] : []
         result.merge(warnings:)
       end

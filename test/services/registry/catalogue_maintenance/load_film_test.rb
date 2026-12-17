@@ -8,12 +8,14 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
   TMDB_IDS = (8_900_001..8_900_010).freeze
 
   setup do
+    @existing_execution_ids = registry_executions.ids
     @quality = assessment_quality(name: "Loading workflow quality")
     @sources = loading_sources
     @threads = []
   end
 
   teardown do
+    registry_executions.where.not(id: @existing_execution_ids).delete_all
     @threads.each { |thread| thread.kill.join if thread.alive? }
     Registry::Film.skip_callback(:create, :before, @callback, raise: false) if @callback
     Registry::FilmQuality.skip_callback(:create, :after, @quality_callback, raise: false) if @quality_callback
@@ -76,7 +78,11 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     film = Registry::Film.find_by!(tmdb_id: TMDB_IDS.first)
     assert film.has_source_context?
     assert_not film.has_film_qualities?
-    assert_equal "completed", film.film_quality_assessments.sole.output.fetch("status")
+    assessment = film.film_quality_assessments.sole
+    assert_equal "completed", assessment.output.fetch("status")
+    execution = registry_executions.find_by!(business_operation_id: assessment.output.fetch("business_operation_id"))
+    assert_equal "succeeded", execution.status
+    assert_equal "succeeded", execution.attempts.sole.status
   end
 
   test "zero supported qualities are warned rather than reported as complete coverage" do
@@ -113,6 +119,23 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     assert_equal :budget_exceeded, error.reason
     assert_empty sources.assessment_requests
     assert Registry::Film.find_by!(tmdb_id: TMDB_IDS.first + 1).has_source_context?
+  end
+
+  test "per-film spending admission keeps an allocation just below the exact decimal wire allowance" do
+    load_film
+    payload = @sources.assessment_requests.sole.fetch(:payload)
+    allowance = (JSON.generate(payload).bytesize * 2 + 4096) * BigDecimal("0.000000042")
+
+    exact = load_film(tmdb_id: TMDB_IDS.first + 1, maximum_cost_usd: allowance)
+    provider_settings = exact.fetch(:film_quality_assessment).output.dig("configuration", "provider")
+    assert_equal allowance.to_f, provider_settings.fetch("maximum_cost_usd")
+
+    sources = loading_sources
+    error = assert_raises(Registry::Errors::AssignmentFailed) do
+      load_film(tmdb_id: TMDB_IDS.first + 2, sources:, maximum_cost_usd: allowance - BigDecimal("1e-23"))
+    end
+    assert_equal :budget_exceeded, error.reason
+    assert_empty sources.assessment_requests
   end
 
   test "invalid limits and caller transactions are rejected before acquisition" do
@@ -176,23 +199,5 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     assert_equal TMDB_IDS.first(2), results.map { |result| result.fetch(:film).tmdb_id }.sort
     assert_equal [ 1, 1 ], results.map { |result| result.fetch(:film_quality_assessment).output.fetch("call_count") }
     assert_equal 2, @sources.assessment_requests.size
-  end
-
-  test "bounded client construction retains the existing assignment trace hierarchy" do
-    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
-    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
-    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
-    result = load_film(sources: loading_sources(tracer_provider: provider))
-    root = exporter.finished_spans.find { |span| span.name == "assign-initial-film-qualities" }
-    generations = exporter.finished_spans.reject { |span| span == root }
-    assert_equal 1, generations.size
-    assert_equal root.trace_id.unpack1("H*"), result.fetch(:film_quality_assessment).output.fetch("trace_id")
-    generations.each do |span|
-      assert_equal root.trace_id, span.trace_id
-      assert_equal root.span_id, span.parent_span_id
-    end
-    refute_includes exporter.finished_spans.map(&:attributes).to_json, "private-loading-test-key"
-  ensure
-    provider&.shutdown
   end
 end

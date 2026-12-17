@@ -7,11 +7,13 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
   TMDB_IDS = (8_910_001..8_910_010).freeze
 
   setup do
+    @existing_execution_ids = registry_executions.ids
     @quality = assessment_quality(name: "Batch loading quality")
     @sources = loading_sources
   end
 
   teardown do
+    registry_executions.where.not(id: @existing_execution_ids).delete_all
     # Delete only disposable batch fixtures; do not simulate model mutations.
     film_ids = Registry::Film.where(tmdb_id: TMDB_IDS).ids
     Registry::FilmQuality.where(film_id: film_ids).delete_all
@@ -98,6 +100,13 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
   end
 
   test "decimal allocations do not reject a fitting budget through float rounding" do
+    error = assert_raises(Registry::Errors::InvalidFilmLoad) do
+      load_films(tmdb_ids: TMDB_IDS.first(3), maximum_cost_usd_per_film: BigDecimal("0.1"),
+        maximum_cost_usd: BigDecimal("0.3") - BigDecimal("1e-23"))
+    end
+    assert_equal :batch_budget_exceeded, error.reason
+    assert_empty @sources.source_requests
+
     result = load_films(tmdb_ids: TMDB_IDS.first(3), maximum_cost_usd_per_film: 0.1, maximum_cost_usd: 0.3)
     assert_equal 3, result.fetch(:loaded_film_ids).size
     assert_equal BigDecimal("0.3"), result.fetch(:limits).fetch(:maximum_cost_usd)

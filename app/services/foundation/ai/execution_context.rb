@@ -42,7 +42,9 @@ module Foundation
         when Faraday::ConnectionFailed then FailureKinds::CONNECTION
         when RubyLLM::RateLimitError then FailureKinds::RATE_LIMIT
         when RubyLLM::CancelledError then FailureKinds::CANCELLED
-        when RubyLLM::Error then FailureKinds::PROVIDER_ERROR
+        when RubyLLM::Error
+          status = error.response&.status
+          status&.between?(200, 299) ? FailureKinds::INVALID_RESPONSE : FailureKinds::PROVIDER_ERROR
         else FailureKinds::INVOCATION_ERROR
         end
       end
@@ -199,6 +201,7 @@ module Foundation
         def observe(attempt, entry, error:, observed_usage:, raw_response:)
           tokens = entry.succeeded? || observed_usage ? entry.tokens : RubyLLM::Tokens.new
           cost = entry.cost.total if entry.succeeded? || observed_usage
+          cost = tokens.reported_cost if error.is_a?(Errors::UnpricedModelResponse)
           cost_source = tokens.reported_cost.nil? ? ExecutionAttempt::CostSources::ESTIMATED : ExecutionAttempt::CostSources::REPORTED unless cost.nil?
           response = error.response if error.respond_to?(:response)
           response ||= raw_response

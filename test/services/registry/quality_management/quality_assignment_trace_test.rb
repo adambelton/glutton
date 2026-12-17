@@ -1,129 +1,150 @@
 require "test_helper"
 require_relative "../../../support/quality_assessment_sources"
-require_relative "../../../support/tmdb_http"
 
 class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
   include QualityAssessmentSources
+  self.use_transactional_tests = false
 
-  class Http < TmdbHttp::Connection
-    def initialize(failure: nil)
-      super(response: nil, failure:)
-      @client = QualityAssessmentSources::Client.new
-    end
-
-    def request(request)
-      @requests << request
-      raise @failure if @failure
-      payload = JSON.parse(request.body)
-      response = @client.answer(state: payload.fetch("state"), questions: payload.fetch("questions"), phase: "fake-http")
-      yield TmdbHttp::Response.new(code: 200, body: response.to_json)
-    end
-  end
+  Judge = Registry::QualityManagement::FilmQualityJudge
+  Execution = Foundation::AI::Execution
+  Attempt = Foundation::AI::ExecutionAttempt
 
   setup do
+    @film = imported_assignment_film(tmdb_id: 8_000_341)
+    @quality = assessment_quality(name: "Catalogue evidence sentinel")
+    @previous_provider = OpenTelemetry.tracer_provider
+    @previous_tracer = ActivityMonitoring.operation_tracer
     @exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
     @provider = OpenTelemetry::SDK::Trace::TracerProvider.new
     @provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(@exporter))
+    OpenTelemetry.tracer_provider = @provider
+    ActivityMonitoring.operation_tracer = @provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+    @old_ids = executions.ids
   end
 
-  teardown { @provider.shutdown }
-
-  def client(http: Http.new)
-    TypeSafeClient.new(token: "private-test-key", http_class: http, tracer: @provider.tracer("glutton.registry", "1"), maximum_requests: 1, trace_payload: true)
+  teardown do
+    ActivityMonitoring.operation_tracer = @previous_tracer
+    OpenTelemetry.tracer_provider = @previous_provider
+    @provider.shutdown
+    executions.where.not(id: @old_ids).delete_all
+    Registry::FilmQuality.where(film_id: @film.id).delete_all
+    Registry::FilmQualityAssessment.where(film_id: @film.id).delete_all
+    Registry::Film.where(id: @film.id).delete_all
+    Registry::Quality.where(id: @quality.id).delete_all
   end
 
-  test "assignment records exact requests answers usage cost and hierarchy without secrets" do
-    film = imported_assignment_film
-    assessment_quality
-    assessment_quality(name: "Another quality")
-    http = Http.new
-    result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: client(http:), tracer_provider: @provider)
-    spans = @exporter.finished_spans
-    root = spans.find { |span| span.name == "assign-initial-film-qualities" }
-    generations = spans.reject { |span| span == root }
-    assert_equal 1, generations.size
-    assert_equal 1, http.requests.size
-    assert_equal 2, result.fetch(:film_qualities).size
-    assert_empty result.fetch(:film_quality_assessment).output.fetch("evidence")
-    assessment = result.fetch(:film_quality_assessment).reload
-    assert_equal assessment.id, root.attributes.fetch("film_quality_eval_id")
-    calls = assessment.output.fetch("calls")
-    generations.each_with_index do |generation, index|
-      assert_equal JSON.parse(generation.attributes.fetch("langfuse.observation.input")), assessment.input.fetch(index).fetch("request")
-      assert_equal JSON.parse(generation.attributes.fetch("langfuse.observation.output")), calls[index].fetch("response")
-    end
-    assert_equal root.trace_id.unpack1("H*"), result.fetch(:film_quality_assessment).output.fetch("trace_id")
-    root_output = JSON.parse(root.attributes.fetch("langfuse.observation.output"))
-    assert_empty root_output.keys & %w[selection_policy evidence_policy]
-    assert_equal 0.6, root_output.fetch("minimum_support")
-    assert_equal result.fetch(:film_quality_assessment).output.fetch("support"), root_output.fetch("support")
-    assert_equal result.fetch(:film_quality_assessment).output.fetch("evidence"), root_output.fetch("evidence")
-    generations.each do |span|
-      assert_equal root.span_id, span.parent_span_id
-      assert_equal root.trace_id, span.trace_id
-      assert_equal [ "registry", "initial-assignment" ], span.attributes.fetch("langfuse.trace.tags")
-      assert_equal Rails.env.to_s, span.attributes.fetch("langfuse.environment")
-      assert_equal "generation", span.attributes["langfuse.observation.type"]
-      assert_equal "jev-1.14.0", span.attributes["langfuse.observation.model.name"]
-      assert JSON.parse(span.attributes["langfuse.observation.input"]).fetch("questions").any?
-      assert JSON.parse(span.attributes["langfuse.observation.output"]).fetch("answers").any?
-      assert_equal({ "input" => 100, "output" => 10 }, JSON.parse(span.attributes["langfuse.observation.usage_details"]))
-      assert_in_delta 100 * TypeSafeClient::CONFIGURATION.fetch("input_token_price_usd"), JSON.parse(span.attributes["langfuse.observation.cost_details"]).fetch("input")
-    end
-    spans.each do |span|
-      refute_includes span.attributes.to_json, "private-test-key"
-      assert_empty Array(span.events)
-    end
-  end
-
-  test "provider failure has error spans and never exports raw exception text" do
-    film = imported_assignment_film
-    assessment_quality
-    error = assert_raises(Registry::Errors::AssignmentFailed) do
-      Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id,
-        client: client(http: Http.new(failure: Net::ReadTimeout.new("private-test-key private-response"))), tracer_provider: @provider)
-    end
-    assert_equal :timeout, error.reason
-    assessment = film.film_quality_assessments.sole
-    assert_equal "failed", assessment.output.fetch("status")
+  test "normal assignment records one native judgment and keeps catalogue evidence in Registry" do
+    assessment = assign(film_id: @film.id).fetch(:film_quality_assessment).reload
+    execution = executions.find_by!(business_operation_id: assessment.output.fetch("business_operation_id"))
+    attempt = execution.attempts.sole
+    assert_equal [ nil, "succeeded", "assess_film_qualities", "1", "1" ],
+      execution.values_at(:user_id, :status, :specialist_operation, :instruction_version, :configuration_version)
+    assert_equal %w[typesafe jev-1.14.0 typesafe jev-1.14.0],
+      execution.values_at(:requested_provider, :requested_model, :resolved_provider, :resolved_model)
+    assert_equal [ "responded", 100, 10, "estimated" ], attempt.values_at(:delivery, :input_tokens, :output_tokens, :cost_source)
+    assert_in_delta assessment.output.fetch("calculated_cost_usd"), attempt.cost_usd, 0.000000001
+    assert_nil Foundation::AI::ExecutionContent.find_by(execution:)
+    assert_equal [ @quality.id ], @film.reload.quality_ids
     assert_equal 1, assessment.output.fetch("call_count")
-    assert_equal "timeout", assessment.output.fetch("calls").sole.fetch("error").fetch("reason")
-    assert_empty film.reload.film_qualities
-    @exporter.finished_spans.each do |span|
-      assert_equal OpenTelemetry::Trace::Status::ERROR, span.status.code
-      assert_empty Array(span.events)
-      refute_includes span.attributes.to_json, "private-test-key"
-      refute_includes span.status.description, "private-response"
-    end
+    assert_equal @quality.name, assessment.output.fetch("definitions").sole.fetch("name")
+
+    spans = @exporter.finished_spans
+    native = spans.select { |span| span.name.start_with?("judgment ") }.sole
+    operation = spans.find { |span| span.name == "Registry::QualityManagement::AssignInitialFilmQualities#call" }
+    assert_equal assessment.id, operation.attributes.fetch(ActivityMonitoring::Attributes::FILM_QUALITY_ASSESSMENT_ID)
+    assert_equal operation.trace_id, native.trace_id
+    assert_equal native.hex_trace_id, assessment.output.fetch("trace_id")
+    assert_equal native.hex_trace_id, execution.trace_id
+    assert_equal native.hex_span_id, execution.span_id
+    assert_equal execution.id, native.attributes.fetch(ActivityMonitoring::Attributes::AI_EXECUTION_ID)
+    assert_equal execution.business_operation_id, native.attributes.fetch(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID)
+    refute spans.any? { |span| span.attributes.key?("langfuse.observation.type") }
+    refute_includes spans.map(&:attributes).inspect, @quality.name
+    refute_includes spans.map(&:attributes).inspect, "synthetic-key"
   end
 
-  test "a request blocked before sending is retained without counting a provider call" do
-    film = imported_assignment_film
-    assessment_quality
-    http = Http.new
-    limited = TypeSafeClient.new(token: "private-test-key", http_class: http, maximum_requests: 0)
-    assert_raises(Registry::Errors::AssignmentFailed) do
-      Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: limited, tracer_provider: @provider)
+  test "an exporter failure cannot undo the assessment or its accounting" do
+    @exporter.define_singleton_method(:export) { |*, **| OpenTelemetry::SDK::Trace::Export::FAILURE }
+    assessment = assign(film_id: @film.id).fetch(:film_quality_assessment)
+    assert_equal "completed", assessment.output.fetch("status")
+    assert_equal [ @quality.id ], @film.reload.quality_ids
+    execution = executions.find_by!(business_operation_id: assessment.output.fetch("business_operation_id"))
+    assert_equal "succeeded", execution.status
+    assert_equal "succeeded", execution.attempts.sole.status
+  end
+
+  test "a stale domain proposal leaves the completed technical execution intact" do
+    client = Client.new(before_answer: -> { @quality.recategorise!(quality_category: quality_categories(:emotional_character)) })
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: @film.id, client:) }
+    assert_equal :stale_inputs, error.reason
+    assessment = @film.film_quality_assessments.sole
+    assert_equal "completed", assessment.output.fetch("status")
+    assert_empty @film.reload.film_qualities
+    execution = executions.find_by!(business_operation_id: assessment.output.fetch("business_operation_id"))
+    assert_equal "succeeded", execution.status
+    assert_equal "succeeded", execution.attempts.sole.status
+  end
+
+  test "a post-dispatch accounting failure leaves a pending attempt and the job does not resend" do
+    callback = ->(*) { raise ActiveRecord::StatementInvalid, "synthetic accounting failure" }
+    original = Attempt.instance_method(:observe!)
+    Attempt.define_method(:observe!, callback)
+    client = Client.new
+    result = assess_with(client) { Registry::AssignInitialFilmQualitiesJob.perform_now(film_ids: [ @film.id ]) }
+    assert_equal :unexpected_failure, result.fetch(:warnings).sole.fetch(:reason)
+    assert_equal 1, client.requests.size
+    assessment = @film.film_quality_assessments.sole
+    assert_equal "failed", assessment.output.fetch("status")
+    assert_empty @film.reload.film_qualities
+    execution = executions.find_by!(business_operation_id: assessment.output.fetch("business_operation_id"))
+    assert_equal "running", execution.status
+    assert_equal "pending", execution.attempts.sole.status
+  ensure
+    Attempt.define_method(:observe!, original)
+  end
+
+  test "execution and attempt admission failures prevent provider dispatch" do
+    [ Execution, Attempt ].each do |record_class|
+      callback = ->(*) { raise ActiveRecord::StatementInvalid, "synthetic admission failure" }
+      record_class.set_callback(:create, :before, callback)
+      client = Client.new
+      begin
+        assert_raises(Foundation::Errors::ExecutionUnavailable) { assign(film_id: @film.id, client:) }
+        assert_empty client.requests
+        assert_empty @film.reload.film_qualities
+      ensure
+        record_class.skip_callback(:create, :before, callback)
+      end
     end
-    assessment = film.film_quality_assessments.sole
+
+    assessments = @film.film_quality_assessments.order(:id).to_a
+    assert_equal [ 0, 0 ], assessments.map { |assessment| assessment.output.fetch("call_count") }
+    assert_nil executions.find_by(business_operation_id: assessments.first.output.fetch("business_operation_id"))
+    assert_empty executions.find_by!(business_operation_id: assessments.last.output.fetch("business_operation_id")).attempts
+  end
+
+  test "a preflight budget rejection persists no dispatch or attempt" do
+    http = TmdbHttp::Connection.new(response: nil)
+    error = assert_raises(Registry::Errors::AssignmentFailed) do
+      with_assessment_http(http) do
+        workload_settings = Judge::WORKLOAD_SETTINGS.merge("maximum_cost_usd" => 0.00001)
+        Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: @film.id, workload_settings:)
+      end
+    end
+    assert_equal :budget_exceeded, error.reason
     assert_empty http.requests
+    assessment = @film.film_quality_assessments.sole
     assert_empty assessment.input
     assert_equal 0, assessment.output.fetch("call_count")
     assert_equal "not_sent", assessment.output.fetch("calls").sole.fetch("status")
+    execution = executions.find_by!(business_operation_id: assessment.output.fetch("business_operation_id"))
+    assert_equal "rejected", execution.status
+    assert_empty execution.attempts
   end
 
-  test "a rejected parsed response is retained with its failed assessment" do
-    film = imported_assignment_film
-    assessment_quality
-    response = { "model" => "jev-1.14.0", "answers" => {}, "usage" => { "input_tokens" => 100, "output_tokens" => 10 } }
-    http = TmdbHttp::Connection.new(response: TmdbHttp::Response.new(code: 200, body: response.to_json))
-    assert_raises(Registry::Errors::AssignmentFailed) do
-      Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id, client: client(http:), tracer_provider: @provider)
-    end
-    assessment = film.film_quality_assessments.sole
-    assert_equal response, assessment.output.fetch("calls").sole.fetch("response")
-    assert_equal false, assessment.output.fetch("usage_complete")
-    assert_equal "invalid_response", assessment.output.fetch("error").fetch("reason")
-    assert_empty film.reload.film_qualities
+  private
+
+  def executions
+    Execution.where(specialist: Judge.name)
   end
 end

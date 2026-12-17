@@ -58,7 +58,8 @@ module Registry
         unless [ @maximum_cost_usd_per_film, @maximum_cost_usd ].all? { |cost| cost.is_a?(Numeric) && cost.real? && cost.finite? && cost.positive? }
           raise Errors::InvalidFilmLoad.new(reason: :invalid_cost_limit)
         end
-        maximum_cost = decimal_cost(@maximum_cost_usd_per_film) * @tmdb_ids.size
+        @maximum_cost_usd_per_film = decimal_cost(@maximum_cost_usd_per_film)
+        maximum_cost = @maximum_cost_usd_per_film * @tmdb_ids.size
         raise Errors::InvalidFilmLoad.new(reason: :batch_budget_exceeded) if maximum_cost > decimal_cost(@maximum_cost_usd)
 
         { films: @tmdb_ids.size, maximum_requests: @maximum_requests_per_film * @tmdb_ids.size, maximum_cost_usd: maximum_cost }

@@ -112,8 +112,8 @@ module Foundation
         assert_in_delta 0.82, result[:signal_a].probability
         assert_equal "succeeded", execution.status
         assert_equal 24, execution.attempts.sole.input_tokens
-        assert_nil execution.attempts.sole.cost_usd
-        assert_nil execution.attempts.sole.cost_source
+        assert_in_delta 0.000001008, execution.attempts.sole.cost_usd, 0.000000001
+        assert_equal "estimated", execution.attempts.sole.cost_source
         assert_equal 1, @exporter.finished_spans.count { |span| span.name.start_with?("judgment ") }
         other = Identity::UserGuest.create!
         assert_raises(ActiveRecord::RecordNotFound) do

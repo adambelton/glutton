@@ -10,9 +10,10 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
   end
 
   def record_assessment
-    assessment = Registry::QualityManagement::AssessInitialFilmQualities.new(source: film_source_snapshot(film: @film),
-      definitions: quality_definition_snapshots,
-      categories: quality_category_snapshots).call(client: Client.new)
+    assessment = assess_with do
+      Registry::QualityManagement::AssessInitialFilmQualities.new(source: film_source_snapshot(film: @film),
+        definitions: quality_definition_snapshots, categories: quality_category_snapshots).call
+    end
     Registry::FilmQualityAssessment.record!(film: @film, assessment:)
   end
 
