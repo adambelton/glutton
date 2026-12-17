@@ -1,6 +1,6 @@
 # AI and Film Analysis reference index
 
-Start with the [implementation roadmap](implementation_plan.md#ai-standardisation-and-film-analysis). Increment 1 terminology and storage are deployed. Increment 2 supplies `Foundation::AI` and native RubyLLM integration for review. Use the architecture plan for the Increment 3 parity gate before migrating existing workloads.
+Start with the [implementation roadmap](implementation_plan.md#ai-standardisation-and-film-analysis). Terminology and storage consolidation, Foundation AI and the Registry 3A migration are complete. See the [Registry verification](ai_maintainer_reference.md#increment-3a-verification) for its scope and the [active plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) for remaining workload migrations and parity gates.
 
 ## Maintained repository references
 
