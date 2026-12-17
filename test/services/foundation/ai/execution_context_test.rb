@@ -88,8 +88,8 @@ module Foundation
         assert_nil ExecutionContent.find_by(execution:)
         spans = @exporter.finished_spans
         chat = spans.select { |span| span.name.start_with?("chat ") }.sole
-        assert_equal execution.id, chat.attributes["glutton.ai.execution.id"]
-        assert_equal @business_operation_id, chat.attributes["glutton.ai.business_operation.id"]
+        assert_equal execution.id, chat.attributes[ActivityMonitoring::Attributes::AI_EXECUTION_ID]
+        assert_equal @business_operation_id, chat.attributes[ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID]
         assert_equal execution.trace_id, chat.hex_trace_id
         assert_equal execution.span_id, chat.hex_span_id
         assert_equal spans.find { |span| span.name == "synthetic operation" }.trace_id, chat.trace_id

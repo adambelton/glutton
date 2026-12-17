@@ -161,8 +161,8 @@ module Foundation
           return unless context.valid?
 
           span = OpenTelemetry::Trace.current_span
-          span.set_attribute("glutton.ai.execution.id", @execution.id)
-          span.set_attribute("glutton.ai.business_operation.id", @execution.business_operation_id)
+          span.set_attribute(ActivityMonitoring::Attributes::AI_EXECUTION_ID, @execution.id)
+          span.set_attribute(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID, @execution.business_operation_id)
           return if @span_recorded
 
           persist do

@@ -40,6 +40,8 @@ module ActivityMonitoring
     PROFILE_REFRESH_REQUESTED = "profile_refresh.requested".freeze
     EVENT_ID = "event.id".freeze
     CORRELATION_ID = "correlation.id".freeze
+    AI_EXECUTION_ID = "glutton.ai.execution.id".freeze
+    AI_BUSINESS_OPERATION_ID = "glutton.ai.business_operation.id".freeze
     SUBSCRIBER = "subscriber".freeze
     DELIVERY_ID = "delivery.id".freeze
     DELIVERY_COUNT = "delivery.count".freeze
@@ -89,6 +91,17 @@ module ActivityMonitoring
   end
 
   class Exporter < OpenTelemetry::Exporter::OTLP::Exporter
+    GEN_AI = OpenTelemetry::SemConv::Incubating::GEN_AI
+    RUBY_LLM_REDACTED_ATTRIBUTES = [
+      GEN_AI::GEN_AI_RESPONSE_MODEL,
+      GEN_AI::GEN_AI_RESPONSE_FINISH_REASONS,
+      GEN_AI::GEN_AI_TOOL_CALL_ID,
+      GEN_AI::GEN_AI_TOOL_DESCRIPTION,
+      GEN_AI::GEN_AI_AGENT_DESCRIPTION,
+      GEN_AI::GEN_AI_CONVERSATION_ID
+    ].freeze
+    private_constant :GEN_AI, :RUBY_LLM_REDACTED_ATTRIBUTES
+
     def export(spans, timeout: nil)
       # Active Job records raw exception messages and stack traces in span events.
       safe_spans = spans.map do |original|
@@ -99,10 +112,7 @@ module ActivityMonitoring
           span.total_recorded_attributes += 1 unless original.attributes&.key?(OpenTelemetry::SemConv::ERROR::ERROR_TYPE)
         end
         if span.instrumentation_scope.name == Scopes::RUBY_LLM
-          span.attributes = span.attributes.to_h.except(
-            "gen_ai.response.model", "gen_ai.response.finish_reasons", "gen_ai.tool.call.id",
-            "gen_ai.tool.description", "gen_ai.agent.description", "gen_ai.conversation.id"
-          )
+          span.attributes = span.attributes.to_h.except(*RUBY_LLM_REDACTED_ATTRIBUTES)
           span.total_recorded_attributes = span.attributes.size
         end
         span.events = nil
