@@ -1,13 +1,13 @@
 # AI architecture standardisation
 
-Status **Increment 1A deployed. Increment 1B prepared for review and a separately authorised cutover.**  
+Status **Increment 3A complete in production.**  
 Supporting owner **Foundation**. Registry and Ratings own changes to their application workflows and records.
 
 The [maintainer reference](ai_maintainer_reference.md) describes the running application. The [AI model services design](ai_model_services_design.md) explains current domain patterns and their migration boundary. The [reference index](ai_and_film_analysis_references.md) identifies the evidence behind these decisions. This plan establishes the prerequisites for the [Film Analysis domain and workflow](film_analysis_proposal.md).
 
 ## Current starting point
 
-Registry and Ratings use a shared direct TypeSafe client for Jev judgments. Ratings uses the configured OpenAI SDK for Glutton Profile synthesis. Langfuse receives explicitly instrumented AI traces. GoodJob and durable domain events provide existing background and coordination infrastructure. Shared AI execution persistence, RubyLLM integration and the Film Analysis domain are planned.
+Registry uses the native RubyLLM TypeSafe judge with Foundation execution accounting and shared OpenTelemetry. Ratings uses the direct TypeSafe client for Jev and the configured OpenAI SDK for Glutton Profile synthesis. Scoped legacy Langfuse tracing remains available to Ratings and the OpenAI connectivity diagnostic. GoodJob and durable domain events provide background and coordination infrastructure. Film Analysis remains planned.
 
 Registry records an initial quality assessment before applying its selected links, so a failure or unapplied proposal can remain inspectable. Ratings currently commits a score assessment with its applied set. Profile synthesis commits the proposal, published revision and reassessment request together. These differences explain which history is recoverable today and must survive naming changes.
 
@@ -91,6 +91,12 @@ Use the existing implementations as behavioural reference points and remove a cu
 
 Registry opts into raw System One compatibility on an isolated native RubyLLM context. Glutton owns workload budgets, independent execution persistence, correlation and domain acceptance. RubyLLM owns model selection, provider rendering, typed conversion, instrumentation and native accounting. Keep the remaining wire extensions removable, and reassess them alongside dependency upgrades. [Compatibility boundaries and upgrade criteria](rubyllm_typesafe_compatibility.md)
 
+### Production observability
+
+Retain Honeycomb as the application observability provider. During Increment 3, move production AI telemetry for each remaining workload into the shared OpenTelemetry pipeline. Verify trace continuity, hosted receipt, correlation and content privacy as each workload moves. Retire the legacy Langfuse integration after the remaining consumers, including any retained diagnostic, have migrated. In Increment 6, reconsider Langfuse separately for evaluation and experimentation using the needs of the representative evaluation suite.
+
+Develop Film Analysis instrumentation alongside the workflow. Use the four- and fifty-film validation stages to learn Honeycomb, investigate workflow and provider efficiency, and establish operational queries. Create reusable boards and alerts once the validation runs demonstrate an operational need. [Film Analysis validation](film_analysis_proposal.md#validation-and-rollout)
+
 ## Domain assessments, acceptance and accepted history
 
 Persist proposed domain information separately from authoritative state. A proposal can refer to earlier executions or complete deterministically. Preserve enough lineage to identify failed, rejected and superseded work at the appropriate technical or domain boundary. Execution outcome and acceptance decision carry separate meanings. For example, provider success can lead to a valid proposal that has become stale by the time the owner attempts to apply it.
@@ -111,14 +117,14 @@ Keep approved, reproducible evaluation inputs and criteria, expected outcomes wh
 
 ## Implementation sequence and verification gates
 
-Increment 1A established the application terminology on the legacy schema. Increment 1B prepares the physical names and awaits an approved production cutover. Use the assessment and storage crosswalk above to scope the owning work. Increments sequence the work. Registry and Ratings still own changes to their respective records and acceptance rules.
+Increment 1A established the application terminology on the legacy schema. Increment 1B aligned the physical names in production. Increment 2 deployed the Foundation execution and telemetry boundaries. Increment 3A deployed and verified the Registry migration. Use the assessment and storage crosswalk above to scope the owning work. Increments sequence the work. Registry and Ratings still own changes to their respective records and acceptance rules.
 
 | Increment | Independently verifiable completion |
 | --- | --- |
 | 1A. Application terminology | Establish the renamed models, services, application interfaces and Admin presentation. Verify autoloading, deployment overlap, existing queued jobs, history, fallback trigger, snapshot compatibility and unchanged prompts and policies on the legacy schema. |
 | 1B. Coordinated physical storage rename | Replace the transitional mappings and verify dependencies, direct SQL, the trigger, recovery and reversible DDL in a single coordinated maintenance window. |
 | 2. Foundation AI, RubyLLM adoption and technical execution persistence | Verify native specialists with provider doubles, durable invocation and attempt boundaries, private content handling and shared OpenTelemetry. Preserve the existing production entry points and traces. |
-| 3A. Registry film quality assessment | Migrate first to a native judge and prove wire, failure, limits, evidence, acceptance and accounting parity. Deterministic and controlled local TypeSafe checks passed. The production web, worker and post-deploy check are verified. A production judgment smoke test awaits a suitable unassigned film. [Production verification](ai_maintainer_reference.md#production-verification) |
+| 3A. Registry film quality assessment | Migrate first to a native judge and prove wire, failure, limits, evidence, acceptance and accounting parity. Complete in production. Deterministic parity, isolated positive attribution, production import and assignment, durable usage accounting and hosted Honeycomb trace receipt and privacy have passed. [Production verification](ai_maintainer_reference.md#production-verification) |
 | 3B. Ratings quality assessment | Migrate the journal and profile evidence judgments. Preserve answer reuse, the shared per-assessment budget, private evidence and atomic score application. Verify each active question and response contract. |
 | 3C. Profile synthesis | Migrate the strict OpenAI Responses request. Verify rendering, usage, refusals and incomplete replies, privacy, citations and publication. Retire legacy integrations when their last retained consumers have moved. |
 | 4. Domain assessment, synthesis and acceptance standardisation | Verify independent proposal persistence, zero/multiple/reused execution links, identifiable outcomes and atomic, freshness-checked acceptance. Exercise invalid responses, rejection, duplicate/superseded work and failure recovery without changing what viewers see. |
@@ -128,11 +134,11 @@ Increment 1A established the application terminology on the legacy schema. Incre
 
 Before each increment, create the appropriate [working record](task_template.md), name the owning domain or supporting area, record the nearest existing entry point and intentional differences, and set acceptance criteria and rollback boundaries. As each increment completes, update the [AI maintainer reference](ai_maintainer_reference.md) to reflect implemented behavior and the [implementation plan](implementation_plan.md#ai-standardisation-and-film-analysis) to show the next step.
 
-## Increment 1B production cutover
+## Increment 1B production cutover record
 
-The [operator runbook and rollback sequence](operations/ai_storage_cutover.md) govern the prepared release. The migration uses one PostgreSQL transaction, in-place table and column renames, and a transactional trigger-function replacement. The target code uses conventional Rails mappings. The catalogue extractor switches physical identifiers with the release and retains its SQLite format.
+The [operator runbook and rollback sequence](operations/ai_storage_cutover.md) record the approach for the completed cutover. The migration uses one PostgreSQL transaction, in-place table and column renames, and a transactional trigger-function replacement. The target code uses conventional Rails mappings. The catalogue extractor switches physical identifiers with the release and retains its SQLite format.
 
-The feasibility assessment recommends a separate maintenance window after 1A has run successfully on both services. Both web and worker can currently invoke `db:prepare` on independent deploys. Render's public maintenance gate leaves private consumers and the worker active unless they are separately held.
+The feasibility assessment for the cutover identified the need for a separate maintenance window after 1A, because both services can invoke `db:prepare` independently. Render's public maintenance gate leaves private consumers and the worker active unless they are separately held. The following were the planned cutover checks.
 
 - Run one versioned PostgreSQL transaction to rename the three tables and their foreign-key columns and replace the rating-quality score-source trigger function. Bound lock waits. Preserve IDs, indexes, checks, nullability, uniqueness, cascades and same-parent provenance. Implement and rehearse a transactional down path, including the original trigger. Test a populated up/down round trip with compatible writes between them.
 - Update literal Ratings history SQL and the catalogue extraction inputs. Keep published snapshot and persisted provenance contracts unless separately agreed. Remove transitional model and foreign-key mappings once the new application and schema start together.
@@ -141,7 +147,6 @@ The feasibility assessment recommends a separate maintenance window after 1A has
 
 ## Decisions to resolve in the owning tasks
 
-- Increment 1B needs a rehearsed operational sequence, approved outage and rollback cutoff, and verified recovery access.
 - Agree production content retention before enabling any workload capture. Verify hosted trace ingestion and queries before retiring legacy Langfuse exports.
 - Domain acceptance and versioning need their own storage choices and migration baselines. Keep old histories interpretable and verify current reads against the existing contracts.
 - Evaluation work needs approved representative cases, budgets and criteria. Film Analysis model design and rollout remain in its [separate proposal](film_analysis_proposal.md).

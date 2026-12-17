@@ -133,6 +133,8 @@ Choose models and allocate responsibilities after comparing quality, reliability
 
 ## Validation and rollout
 
+Develop Film Analysis instrumentation with the workflow through the shared OpenTelemetry pipeline. Use both the four-film pilot and fifty-film validation pool to learn Honeycomb and establish queries for execution efficiency, including time spent queued or waiting, step latency, repeated work, usage and cost per accepted brief. Use observed failure and recovery patterns to decide which queries should become reusable boards or operational alerts. Keep private evidence and model payloads out of telemetry. [Application observability direction](ai_architecture_standardisation.md#production-observability)
+
 ### Four-film validation gate
 
 Rebuild **Zombieland**, **World War Z**, **Annihilation** and **one genuinely unfamiliar film** from scratch. Verify the unfamiliar title by title, aliases and year against the dated experiment inventories, original package manifests, historical runs, earlier examples and independent review. Do not pick it by memory or treat any of the three named titles as a blind holdout. The earlier named briefs may be used for comparison after reconstruction; preserve independent role evidence and avoid carrying forward old prose, assumptions or labels.
