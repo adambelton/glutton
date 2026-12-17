@@ -8,12 +8,15 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
 
   RATING_JOB = Ratings::AssessRatingQualitiesJob
+  PROFILE_JOB = Ratings::RefreshTasteProfilesJob
   RATING_TASK = "ratings:reconcile_quality_assessments"
   PROFILE_TASK = "ratings:reconcile_glutton_profiles"
 
   setup do
     @adapter = RATING_JOB.queue_adapter
+    @profile_adapter = PROFILE_JOB.queue_adapter
     RATING_JOB.queue_adapter = :good_job
+    PROFILE_JOB.queue_adapter = :good_job
     @user = Identity::UserGuest.create!
     @quality = quality_categories(:tone).qualities.create!(name: "Reconciliation fixture")
     @film_ids = []
@@ -32,6 +35,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     Registry::Film.where(id: @film_ids).delete_all
     @quality.destroy!
     RATING_JOB.queue_adapter = @adapter
+    PROFILE_JOB.queue_adapter = @profile_adapter
     Rake.application = @rake_application
   end
 
@@ -48,10 +52,14 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     assert_equal [ rating.id ], rating_jobs.sole.serialized_params.fetch("arguments")
 
     assert_no_difference -> { rating_jobs.count } do
-      assert_equal "eligible=1 requested=1\n", invoke(PROFILE_TASK)
+      assert_equal "eligible=1 requested=1 sweep=queued\n", invoke(PROFILE_TASK)
       pending = Ratings::TasteProfileRefreshRequest.find_by!(user: @user)
-      assert_equal "eligible=1 requested=0\n", invoke(PROFILE_TASK)
+      assert_equal "eligible=1 requested=0 sweep=already_queued\n", invoke(PROFILE_TASK)
       assert_equal pending.generation, pending.reload.generation
+      sweep = profile_jobs.sole
+      assert_nil sweep.cron_key
+      assert_empty sweep.serialized_params.fetch("arguments")
+      assert_operator sweep.scheduled_at, :<=, Time.current
     end
   end
 
@@ -67,6 +75,8 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     profiles = concurrently { Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue! }
     assert_equal [ 1, 1 ], profiles.pluck(:eligible)
     assert_equal [ 0, 1 ], profiles.pluck(:requested).sort
+    assert_equal %i[already_queued queued], profiles.pluck(:sweep).sort
+    assert_equal 1, profile_jobs.count
     assert_equal @user, Ratings::TasteProfileRefreshRequest.where(user: @user).sole.user
   end
 
@@ -133,7 +143,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
 
     travel Identity::UserGuest::EXPIRY_DURATION + 1.hour do
       assert_equal "eligible=0 enqueued=0\n", invoke(RATING_TASK)
-      assert_equal "eligible=0 requested=0\n", invoke(PROFILE_TASK)
+      assert_equal "eligible=0 requested=0 sweep=not_needed\n", invoke(PROFILE_TASK)
     end
     assert_empty rating_jobs
     refute Ratings::TasteProfileRefreshRequest.exists?(user: @user)
@@ -141,7 +151,8 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
 
   test "compatible policies require no work and the release entry point is absent" do
     assert_equal "eligible=0 enqueued=0\n", invoke(RATING_TASK)
-    assert_equal "eligible=0 requested=0\n", invoke(PROFILE_TASK)
+    assert_equal "eligible=0 requested=0 sweep=not_needed\n", invoke(PROFILE_TASK)
+    assert_empty profile_jobs
     refute Rake::Task.task_defined?("release:enqueue_post_deploy")
     refute ActiveRecord::Base.connection.data_source_exists?(:post_deploy_runs)
   end
@@ -157,6 +168,10 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
 
   def rating_jobs
     GoodJob::Job.where(job_class: RATING_JOB.name).where.not(id: @existing_jobs)
+  end
+
+  def profile_jobs
+    GoodJob::Job.where(job_class: PROFILE_JOB.name).where.not(id: @existing_jobs)
   end
 
   def concurrently(&operation)

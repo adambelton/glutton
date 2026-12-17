@@ -351,14 +351,14 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     end
 
     assert_difference "Ratings::TasteProfileRefreshRequest.count", 1 do
-      assert_equal({ eligible: 1, requested: 1 }, Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!)
+      assert_equal({ eligible: 1, requested: 1 }, Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!.slice(:eligible, :requested))
     end
     pending = Ratings::TasteProfileRefreshRequest.find_by!(user: @user)
     failing_client = taste_profile_openai_stub(->(**) { raise Timeout::Error, "provider unavailable" })
     failure = Ratings::TasteProfiling::ProcessProfileRefreshes.call(client: failing_client)
     assert_equal({ @user.id => :provider_failure }, failure.fetch(:failures))
     assert_equal previous, current_revision
-    assert_equal({ eligible: 1, requested: 0 }, Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!)
+    assert_equal({ eligible: 1, requested: 0 }, Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!.slice(:eligible, :requested))
     assert_equal pending.generation, pending.reload.generation
 
     client = taste_profile_openai_stub(lambda do |input:, **|

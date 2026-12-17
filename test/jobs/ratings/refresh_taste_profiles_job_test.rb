@@ -117,6 +117,28 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     assert Ratings::TasteProfileRefreshRequest.exists?(user: other)
   end
 
+  test "an operator can queue one immediate follow-up while a scheduled sweep is running" do
+    viewer = Identity::UserGuest.create!
+    2.times { add_profile_evidence(viewer) }
+    calls = 0
+    Rails.application.config.x.openai_client = taste_profile_openai_stub(lambda do |**|
+      calls += 1
+      assert_equal :queued, Job.enqueue_sweep!
+      assert_equal :already_queued, Job.enqueue_sweep!
+      { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
+        "usage" => { "input" => 10, "output" => 2 } }
+    end)
+
+    cron = GoodJob::CronEntry.find(:ratings_taste_profile_refresh)
+    cron.enqueue(Time.current)
+    assert_nil perform_next(cron).unhandled_error
+    immediate = GoodJob::Job.where(job_class: Job.name, cron_key: nil).unfinished
+    assert_equal 1, immediate.count
+    assert_nil immediate.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    assert_equal 1, calls
+    assert_empty immediate
+  end
+
   private
 
   def perform_next(cron)

@@ -244,7 +244,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     end
     job_attribute = OpenTelemetry::SemConv::Incubating::CODE::CODE_NAMESPACE
     user = Identity::UserGuest.create!
-    Ratings::TasteProfileRefreshRequest.mark_pending!(user_id: user.id)
+    Ratings::TasteProfileRefreshRequest.request_or_supersede!(user_id: user.id)
     travel ReportWorkerHealthJob::OVERDUE_AFTER + 1.minute do
       tracer.in_span("overdue backlog", kind: :consumer, attributes: { job_attribute => ReportWorkerHealthJob.name }) do
         ReportWorkerHealthJob.perform_now

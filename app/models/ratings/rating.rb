@@ -80,7 +80,7 @@ module Ratings
     def request_profile_refresh_if_notes_changed!(previous_rating:)
       return if notes == previous_rating&.notes
 
-      TasteProfileRefreshRequest.mark_pending!(user_id: rating_film.user_id)
+      TasteProfileRefreshRequest.request_or_supersede!(user_id: rating_film.user_id)
     end
 
     def publish_event!

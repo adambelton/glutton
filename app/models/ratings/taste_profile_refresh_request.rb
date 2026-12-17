@@ -2,13 +2,13 @@ module Ratings
   class TasteProfileRefreshRequest < ApplicationRecord
     belongs_to :user, class_name: "Identity::User"
 
-    def self.mark_pending!(user_id:)
+    def self.request_or_supersede!(user_id:)
       ActivityMonitoring.current_operation_span&.profile_refresh_requested
       upsert({ user_id:, generation: SecureRandom.uuid, processing_job_id: nil, processing_generation: nil,
         updated_at: Time.current }, unique_by: :user_id)
     end
 
-    def self.mark_pending_if_absent!(user_id:)
+    def self.request_unless_pending!(user_id:)
       result = insert_all([ { user_id:, generation: SecureRandom.uuid } ], unique_by: :user_id, returning: %w[id])
       ActivityMonitoring.current_operation_span&.profile_refresh_requested if result.any?
       result.any?

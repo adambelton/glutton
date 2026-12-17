@@ -10,7 +10,7 @@ namespace :ratings do
   desc "Request refreshes for eligible Glutton Profiles with an outdated synthesis policy"
   task reconcile_glutton_profiles: [ :environment, :confirm_policy_reconciliation ] do
     counts = Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!
-    puts "eligible=#{counts.fetch(:eligible)} requested=#{counts.fetch(:requested)}"
+    puts "eligible=#{counts.fetch(:eligible)} requested=#{counts.fetch(:requested)} sweep=#{counts.fetch(:sweep)}"
   rescue StandardError => error
     abort "Glutton Profile reconciliation failed (#{error.class.name}). Earlier records may have committed. Safe to rerun."
   end
