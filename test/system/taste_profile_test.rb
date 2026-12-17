@@ -253,6 +253,7 @@ class TasteProfileTest < ApplicationSystemTestCase
   end
 
   test "the focused Ratings sidebar refreshes without replacing an in-progress journal" do
+    original_openai_client = Rails.application.config.x.openai_client
     password = "a long test password"
     user = Identity::UserRegistered.create!(email_address: "rating-feedback@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current)
@@ -284,8 +285,8 @@ class TasteProfileTest < ApplicationSystemTestCase
         "conclusions" => [ { "anchor" => profile, "claim" => "Enjoys gradual tension.", "explanation" => "Two journals describe the build favourably.",
           "citations" => profile_citations(input) } ] }
     end)
-    result = Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client:)
-    assert_empty result.fetch(:failures)
+    Rails.application.config.x.openai_client = client
+    Ratings::RefreshTasteProfileJob.perform_now(user.id, manual: false)
 
     page.driver.with_playwright_page { |browser_page| browser_page.clock.fast_forward(15_000) }
     assert_selector ".page-sidebar .profile-activity-summary", exact_text: summary
@@ -359,6 +360,7 @@ class TasteProfileTest < ApplicationSystemTestCase
     assert_in_delta element_rectangle(sidebar).y + element_rectangle(sidebar).height,
       element_rectangle(history_footer).y + element_rectangle(history_footer).height, 1
   ensure
+    Rails.application.config.x.openai_client = original_openai_client
     reset_viewport
   end
 

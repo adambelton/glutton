@@ -25,8 +25,10 @@ flowchart TD
     Save["Submit or edit a rating"] --> Single["Queue AssessRatingQualitiesJob<br/>One job per saved rating ID"]
     Save -->|Journal text changes| Pending["Record a pending profile refresh"]
     Pending --> Refresh["Process pending refreshes<br/>Every 15 minutes in production"]
-    Manual["Superuser requests a refresh<br/>of their own profile"] --> Compare
-    Refresh --> Compare{"Did journal text or the synthesis policy change?"}
+    Manual["Superuser requests a refresh<br/>of their own profile"] --> Individual
+    Policy["Authorised policy reconciliation"] --> Individual
+    Refresh --> Individual["Enqueue one refresh job per viewer"]
+    Individual --> Compare{"Did journal text or the synthesis policy change?"}
     Compare -->|No| Keep["Keep the existing profile"]
     Compare -->|Yes| Evidence{"Notes cover at least two films?"}
     Evidence -->|Yes| OpenAI["Synthesize the profile with OpenAI"]
@@ -51,13 +53,13 @@ RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1 bin/rails ratings:reconci
 RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1 bin/rails ratings:reconcile_glutton_profile_policies
 ```
 
-Run either command independently. Production requires the explicit approval flag and Rails checks for pending schema migrations. The tasks report aggregate `eligible` and `enqueued` or `requested` counts, including zeroes. Eligibility can exceed new work if a job or request is already pending. The profile command also reports `sweep=queued`, `already_queued` or `not_needed`. Newly recorded or existing eligible pending requests can start the existing bulk worker immediately, including first-profile requests and requests left after an enqueue failure. The command reuses a due, unclaimed bulk sweep when it finds one. A running sweep or a future job or retry still allows immediate admission. Overlapping enqueues can leave an extra sweep for GoodJob to process serially. It makes no provider call for inputs already covered by an accepted result. A failed enqueue leaves pending requests intact for an authorised retry or the existing 15-minute sweep, which still handles ordinary journal edits. The commands do not call model providers directly.
+Run either command independently. Production requires the explicit approval flag and Rails checks for pending schema migrations. Both commands report `eligible` and `enqueued` counts, including zeroes. The profile command immediately queues individual jobs for active viewers with stale accepted syntheses or pending journal evidence, including first profiles. It counts each viewer once. GoodJob coalesces waiting jobs of the same kind and serializes manual and system execution per viewer. A repeated job skips synthesis when the current revision already covers its evidence and policy.
 
-Ratings checks active viewers’ saved results. It compares effective policy contents through Increments 3B and 3C. Increment 4 makes the policy version authoritative for compatibility. Every effective policy change gets a new immutable version. [Forward-only policy versions](ai_architecture_standardisation.md#forward-only-ai-policy-versions) Each rating admission locks its rating film, rechecks the current rating and applied policy, and inserts the GoodJob row within the transaction if no unfinished assessment job exists for that rating. Profile admission checks the current revision under the viewer lock and inserts a pending request only when one is absent, retaining existing generations and processing markers. If a command fails, earlier records may already be committed. Review the error and rerun the relevant command to admit remaining work.
+Ratings checks active viewers’ saved results. It compares effective policy contents through Increments 3B and 3C. Increment 4 makes the policy version authoritative for compatibility. Every effective policy change gets a new immutable version. [Forward-only policy versions](ai_architecture_standardisation.md#forward-only-ai-policy-versions) Each rating admission locks its rating film, rechecks the current rating and applied policy, and inserts the GoodJob row within the transaction if no unfinished assessment job exists for that rating. Profile reconciliation reads accepted revisions and existing evidence requests. Policy-only work lives in GoodJob. Admission preserves evidence request generations and processing markers. If enqueueing fails, earlier jobs may already be committed. Review the error and rerun the relevant command to admit remaining work.
 
 ### Glutton Profile assessment
 
-A changed synthesis prompt or response schema requests a refresh of a saved profile whose last synthesis combined notes from at least two films. This also covers profiles whose synthesis found no recurring preference. The scheduled worker rebuilds from current journals without carrying forward prior conclusions. It publishes an empty revision without a model request if the current evidence is now below the two-film minimum. Publication triggers rating quality reassessment through the usual path.
+A changed synthesis prompt or response schema makes a saved profile whose last synthesis combined notes from at least two films eligible for policy reconciliation. This also covers profiles whose synthesis found no recurring preference. The individual worker rebuilds from current journals without carrying forward prior conclusions when the policy changed. It publishes an empty revision without a model request if the current evidence is now below the two-film minimum. Publication triggers rating quality reassessment through the usual path.
 
 ### Rating quality assessment
 
@@ -73,7 +75,7 @@ Each check uses one effective policy. Its answers can come from different reques
 
 A future optimization could compare individual questions across policy versions. For each quality, it would rerun changed questions only where a different answer could affect the result, while retaining the provenance of any reused answers. Today's invalidation works at the policy level.
 
-GoodJob tracks individual rating jobs. When separate job paths reach the same rating, a PostgreSQL session lock serializes scoring and the next job checks the accepted result before deciding whether it needs a model call. The existing scheduled profile processor consumes pending profile requests, including those an operator requested. Applied scores link to their `RatingQualityAssessment`. A queued job or pending request does not indicate accepted replacement results. [Ratings enqueuer](../app/services/ratings/quality_scoring/enqueue_rating_quality_reassessments.rb) · [Profile request service](../app/services/ratings/taste_profiling/request_policy_refreshes.rb)
+GoodJob tracks individual rating jobs. When separate job paths reach the same rating, a PostgreSQL session lock serializes scoring and the next job checks the accepted result before deciding whether it needs a model call. The scheduled dispatcher queues pending evidence requests. Each viewer's refresh job acknowledges only the generation it captured after a successful refresh or compatibility check. Applied scores link to their `RatingQualityAssessment`. A queued job or pending request does not indicate accepted replacement results. [Ratings enqueuer](../app/services/ratings/quality_scoring/enqueue_rating_quality_reassessments.rb) · [Profile reconciliation service](../app/services/ratings/taste_profiling/reconcile_profile_policies.rb)
 
 ## Initial film quality assignment
 
@@ -99,11 +101,12 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 | What to recover | Entry point | What to check |
 | --- | --- | --- |
 | A failed rating quality assessment | `Ratings::AssessRatingQualitiesJob.enqueue!(rating_id)` | Check the failure and request budget before enqueueing. The worker skips deleted and superseded rating IDs, and skips work when applied scores already cover the current profile revision and applicable evidence policies. A failed provider call leaves the last applied scores intact. |
-| Pending Glutton Profile refreshes | `Ratings::RefreshTasteProfilesJob.enqueue_sweep!` | Retry pending work through GoodJob, which serializes it with scheduled and individual refreshes. Check pending requests, the job log and accepted revisions. A failure keeps the previous revision and any pending request for another pass. |
+| Pending Glutton Profile evidence | `Ratings::DispatchPendingProfileRefreshesJob.perform_later` or the next scheduled dispatch | Check the individual GoodJob executions, evidence requests and accepted revisions. Failed runs retain the request for another pass. |
+| Failed policy-only profile refresh | Retry the individual job in GoodJob after reviewing the failure and budget, or rerun the authorised profile reconciliation command | The last accepted revision remains current. The worker checks compatibility again before synthesis. |
 | Individual Glutton Profile refresh | An active superuser uses the refresh control on their own profile or calls `Ratings::TasteProfiling::RefreshOwnTasteProfile.enqueue!(user_id:)` with their ID | The operation checks authorisation before enqueue and again in the worker. When journals and policy still match, the existing revision is reused. |
 | Failed rating quality reassessments after profile publication | `Ratings::ReassessRatingQualitiesJob.enqueue!(user_id: user_id, profile_revision_id: revision_id)` | Use the current pending revision. Ratings skips individual ratings already assessed for that revision. |
 | An initial film assessment that failed or found zero supported qualities | `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` for one film, or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: film_ids)` for a selected batch | Use films with usable source context and no accepted qualities. Registry keeps failed assessments and warnings for review. See [initial assignment](development.md#assign-initial-film-qualities). |
-| A failed policy reconciliation command | Rerun the relevant authorised [Ratings task](#assessment-policy-changes). | Earlier records may have committed. Admission preserves unfinished jobs and pending requests. For an assessment that has already failed, inspect the failure and choose one recovery route. |
+| A failed policy reconciliation command | Rerun the relevant authorised [Ratings task](#assessment-policy-changes). | Earlier records may have committed. Admission preserves existing jobs and journal requests. For an assessment that has already failed, inspect the failure and choose one recovery route. |
 
 ## Reruns Glutton does not support
 

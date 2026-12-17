@@ -7,10 +7,10 @@ namespace :ratings do
     abort "Rating quality reconciliation failed (#{error.class.name}). Earlier records may have committed. Safe to rerun."
   end
 
-  desc "Queue a sweep for outdated Glutton Profiles and eligible pending refreshes"
+  desc "Queue individual refreshes for outdated Glutton Profiles and eligible pending evidence"
   task reconcile_glutton_profile_policies: [ :environment, :confirm_policy_reconciliation ] do
-    counts = Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!
-    puts "eligible=#{counts.fetch(:eligible)} requested=#{counts.fetch(:requested)} sweep=#{counts.fetch(:sweep)}"
+    counts = Ratings::TasteProfiling::ReconcileProfilePolicies.enqueue!
+    puts "eligible=#{counts.fetch(:eligible)} enqueued=#{counts.fetch(:enqueued)}"
   rescue StandardError => error
     abort "Glutton Profile reconciliation failed (#{error.class.name}). Earlier records may have committed. Safe to rerun."
   end

@@ -340,39 +340,21 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     end
   end
 
-  test "a synthesis policy change refreshes unchanged journals through a pending request" do
+  test "a synthesis policy change rebuilds unchanged evidence without carrying prior conclusions forward" do
     add_profile_evidence(@user)
     submit([ "The ending was unsettling." ])
     generation = Ratings::TasteProfiling::GenerateTasteProfile
     previous = stub_const(generation, :INSTRUCTIONS, "Previous synthesis instructions") do
-      revision = refresh { |**| synthesis }
-      Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client: nil)
-      revision
+      refresh { |**| synthesis }
     end
 
-    assert_difference "Ratings::TasteProfileRefreshRequest.count", 1 do
-      assert_equal({ eligible: 1, requested: 1 }, Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!.slice(:eligible, :requested))
-    end
-    pending = Ratings::TasteProfileRefreshRequest.find_by!(user: @user)
-    failing_client = taste_profile_openai_stub(->(**) { raise Timeout::Error, "provider unavailable" })
-    failure = Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client: failing_client)
-    assert_equal({ @user.id => :provider_failure }, failure.fetch(:failures))
-    assert_equal previous, current_revision
-    assert_equal({ eligible: 1, requested: 0 }, Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!.slice(:eligible, :requested))
-    assert_equal pending.generation, pending.reload.generation
-
-    client = taste_profile_openai_stub(lambda do |input:, **|
-      assert_nil input.fetch("previous_profile")
-      assert_equal 2, input.fetch("note_changes").size
+    replacement = refresh do |notes:, **|
+      assert_nil notes.fetch("previous_profile")
+      assert_equal 2, notes.fetch("note_changes").size
       synthesis("").merge("summary" => "", "conclusions" => [])
-    end)
-    result = Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client:)
-
-    refute_equal previous.id, current_revision.id
-    assert_equal({ revisions: { @user.id => current_revision.id }, failures: {} }, result)
-    assert_no_difference "Ratings::TasteProfileRefreshRequest.count" do
-      Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!
     end
+    refute_equal previous.id, replacement.id
+    assert_equal replacement, current_revision
   end
 
   test "revising only the rating skips synthesis even though notes IDs change" do

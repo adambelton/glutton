@@ -236,7 +236,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
 
   test "scheduled jobs export enqueues, idle runs, overdue work and failures" do
     tracer = @provider.tracer(ActivityMonitoring::Scopes::ACTIVE_JOB)
-    jobs = [ DispatchDomainEventsJob, Ratings::RefreshTasteProfilesJob, ReportWorkerHealthJob ]
+    jobs = [ DispatchDomainEventsJob, Ratings::DispatchPendingProfileRefreshesJob, ReportWorkerHealthJob ]
     jobs.each do |job|
       attributes = { OpenTelemetry::SemConv::Incubating::CODE::CODE_NAMESPACE => job.name }
       tracer.in_span("enqueue #{job.name}", kind: :producer, attributes:) { }

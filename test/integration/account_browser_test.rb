@@ -27,7 +27,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     assert_select "#pending-evidence-heading", count: 0
     assert_select "form[action=?]", refresh_glutton_profile_path, count: 0
     assert_select "#profile-quality-scores p", I18n.t("account.quality_breakdown.empty")
-    assert_no_enqueued_jobs(only: Ratings::RefreshTasteProfilesJob) do
+    assert_no_enqueued_jobs(only: Ratings::RefreshTasteProfileJob) do
       post refresh_glutton_profile_path
       assert_response :forbidden
     end
@@ -62,7 +62,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     assert_equal revision.id, Ratings::TasteProfile.find_by!(user:).current_revision.id
 
     token = Nokogiri::HTML(response.body).at_css('form[action="' + refresh_glutton_profile_path + '"] input[name="authenticity_token"]')&.[]("value")
-    assert_enqueued_with(job: Ratings::RefreshTasteProfilesJob, args: [ user.id ]) do
+    assert_enqueued_with(job: Ratings::RefreshTasteProfileJob, args: [ user.id, { manual: true } ]) do
       post refresh_glutton_profile_path, params: { authenticity_token: token, user_id: other.id }
     end
     assert_redirected_to glutton_profile_path

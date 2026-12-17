@@ -87,7 +87,7 @@ module ActivityMonitoring
   module ScheduledJobs
     DOMAIN_EVENT_SWEEP = "DispatchDomainEventsJob".freeze
     WORKER_BACKLOG = "ReportWorkerHealthJob".freeze
-    RATINGS_TASTE_PROFILE_REFRESH = "Ratings::RefreshTasteProfilesJob".freeze
+    RATINGS_TASTE_PROFILE_REFRESH = "Ratings::DispatchPendingProfileRefreshesJob".freeze
   end
 
   HONEYCOMB_HOSTS = { "eu" => "api.eu1.honeycomb.io".freeze, "us" => "api.honeycomb.io".freeze }.freeze
