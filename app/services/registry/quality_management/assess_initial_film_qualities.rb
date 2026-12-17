@@ -100,18 +100,19 @@ module Registry
       def build_result
         completed_calls = @calls.select { |call| call.fetch("status") == "completed" }
         input_tokens = completed_calls.sum { |call| call.fetch("response").fetch("usage").fetch("input_tokens") }
+        configuration_snapshot = @configuration.transform_values { |value| value.is_a?(BigDecimal) ? value.to_f : value }
         {
           "assessed_at" => Time.current.utc.iso8601, "source" => source,
           "definitions" => definitions, "categories" => categories,
           "question_policy" => @contract,
-          "minimum_support" => @contract.fetch("minimum_support"), "configuration" => { "provider" => @configuration },
+          "minimum_support" => @contract.fetch("minimum_support"), "configuration" => { "provider" => configuration_snapshot },
           "model" => completed_calls.last&.dig("response", "model") || @configuration.fetch("model"), "trace_id" => @trace_id, "support" => @support, "evidence" => {},
           "selected_quality_ids" => @selected_quality_ids,
           "calls" => @calls, "call_count" => @calls.count { |call| call.fetch("status") != "not_sent" },
           "selection_decisions" => @selection_decisions,
           "usage_complete" => @calls.all? { |call| call.fetch("status") == "completed" },
           "input_tokens" => input_tokens,
-          "calculated_cost_usd" => @policy.input_cost(input_tokens),
+          "calculated_cost_usd" => @policy.input_cost(input_tokens).to_f,
           "business_operation_id" => @business_operation_id
         }
       end

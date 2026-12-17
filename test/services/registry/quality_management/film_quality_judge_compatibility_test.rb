@@ -77,6 +77,27 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     end
   end
 
+  test "valid bigint usage survives an estimate outside the cost column on success and rejection" do
+    input_tokens = (2**63) - 1
+    reply = @legacy.fetch("response").deep_merge("usage" => { "input_tokens" => input_tokens })
+    http = response_http(reply)
+    completed = with_assessment_http(http) { assess_fixture }
+    rejected = assert_rejected(response_http(reply.deep_merge("answers" => { "quality_19" => { "noul" => 1.5 } })), :invalid_response)
+
+    [ [ completed, "succeeded", nil ], [ rejected, "failed", "invalid_response" ] ].each do |assessment, status, failure_kind|
+      execution = Foundation::AI::Execution.find_by!(business_operation_id: assessment.result.fetch("business_operation_id"))
+      assert_equal [ status, failure_kind ], execution.values_at(:status, :failure_kind)
+      assert_equal [ status, "responded", failure_kind, input_tokens, 5, nil, nil ],
+        execution.attempts.sole.values_at(:status, :delivery, :failure_kind, :input_tokens, :output_tokens, :cost_usd, :cost_source)
+    end
+
+    assert_equal @legacy.dig("outcome", "selected_quality_ids"), completed.result.fetch("selected_quality_ids")
+    assert_equal input_tokens, completed.result.fetch("input_tokens")
+    assert_instance_of Float, completed.result.fetch("calculated_cost_usd")
+    assert_operator completed.result.fetch("calculated_cost_usd"), :>, 10**10
+    assert_equal 0, rejected.result.fetch("input_tokens")
+  end
+
   test "duplicate and malformed JSON and excess response bytes fail before interpretation" do
     body = JSON.generate(@legacy.fetch("response"))
     duplicate_answer = body.sub('"noul":0.6', '"noul":0.1,"noul":0.6')

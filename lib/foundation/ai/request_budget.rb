@@ -3,11 +3,11 @@ module Foundation
     class RequestBudget
       def initialize(maximum_requests:, maximum_cost_usd:, maximum_request_bytes:, input_token_price_usd:)
         @maximum_requests = maximum_requests
-        @maximum_cost_usd = maximum_cost_usd
+        @maximum_cost_usd = BigDecimal(maximum_cost_usd.to_s)
         @maximum_request_bytes = maximum_request_bytes
-        @input_token_price_usd = input_token_price_usd
+        @input_token_price_usd = BigDecimal(input_token_price_usd.to_s)
         @requests = 0
-        @cost = 0.0
+        @cost = 0
       end
 
       def rejection_for(bytes:)

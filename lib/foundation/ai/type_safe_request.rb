@@ -3,7 +3,7 @@ require "faraday/adapter/net_http"
 module Foundation
   module AI
     class TypeSafeRequest
-      CONFIGURATION = JSON.parse(Rails.root.join("config/typesafe.json").read).freeze
+      CONFIGURATION = JSON.parse(Rails.root.join("config/typesafe.json").read, decimal_class: BigDecimal).freeze
       PROVIDER = :typesafe
       JEV_1_14 = "jev-1.14.0".freeze
       ENDPOINT = "https://api.typesafe.ai".freeze

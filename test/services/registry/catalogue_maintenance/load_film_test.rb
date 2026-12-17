@@ -121,6 +121,23 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     assert Registry::Film.find_by!(tmdb_id: TMDB_IDS.first + 1).has_source_context?
   end
 
+  test "per-film spending admission keeps an allocation just below the exact decimal wire allowance" do
+    load_film
+    payload = @sources.assessment_requests.sole.fetch(:payload)
+    allowance = (JSON.generate(payload).bytesize * 2 + 4096) * BigDecimal("0.000000042")
+
+    exact = load_film(tmdb_id: TMDB_IDS.first + 1, maximum_cost_usd: allowance)
+    provider_settings = exact.fetch(:film_quality_assessment).output.dig("configuration", "provider")
+    assert_equal allowance.to_f, provider_settings.fetch("maximum_cost_usd")
+
+    sources = loading_sources
+    error = assert_raises(Registry::Errors::AssignmentFailed) do
+      load_film(tmdb_id: TMDB_IDS.first + 2, sources:, maximum_cost_usd: allowance - BigDecimal("1e-23"))
+    end
+    assert_equal :budget_exceeded, error.reason
+    assert_empty sources.assessment_requests
+  end
+
   test "invalid limits and caller transactions are rejected before acquisition" do
     [ 0, -1, "2", 1.5, nil ].each do |maximum_requests|
       assert_raises(Registry::Errors::InvalidFilmLoad) { load_film(maximum_requests:) }

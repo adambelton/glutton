@@ -53,6 +53,10 @@ Foundation owns shared execution infrastructure under `Foundation::AI`. Use uppe
 
 RubyLLM 2.2.3 is pinned and provides the native `RubyLLM::Agent` and `RubyLLM::Judge` classes. Foundation configures credentials, transport defaults, execution accounting and metadata-only tracing. Increment 3 is the migration gate for production workloads. Keep `ProviderRequest` available to TMDB, Wikidata, Wikipedia and any existing client that still needs it. [Implementation and operations](ai_maintainer_reference.md#foundation-ai)
 
+### AI integration conventions
+
+Prefer native RubyLLM capabilities for provider communication, typed results, accounting and instrumentation. Keep application policies independent of provider implementations. Isolate missing library capabilities in narrow compatibility utilities that can be removed independently. Document the condition for removing each utility and review it on dependency upgrades. Use behavioural regression tests at the normal application and provider boundaries to verify that upgrades preserve the guarantees Glutton relies on. [TypeSafe compatibility and upgrade checks](rubyllm_typesafe_compatibility.md)
+
 ## Technical execution persistence
 
 `Foundation::AI::Execution` is one logical model invocation, `ExecutionAttempt` is one observed provider attempt, and `ExecutionContent` is optional private payload storage. The caller supplies a `business_operation_id` UUID that can span jobs and several specialists. `specialist_operation` names the work of one specialist. The transient `ExecutionContext` scopes that specialist’s technical execution without storing coordination state. A fallback stays under the same execution. Each later model round after tool activity creates another execution. Retry after domain validation requires a new execution. Business proposal and acceptance lifecycles remain with the domain.

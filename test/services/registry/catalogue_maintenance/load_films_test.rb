@@ -100,6 +100,13 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
   end
 
   test "decimal allocations do not reject a fitting budget through float rounding" do
+    error = assert_raises(Registry::Errors::InvalidFilmLoad) do
+      load_films(tmdb_ids: TMDB_IDS.first(3), maximum_cost_usd_per_film: BigDecimal("0.1"),
+        maximum_cost_usd: BigDecimal("0.3") - BigDecimal("1e-23"))
+    end
+    assert_equal :batch_budget_exceeded, error.reason
+    assert_empty @sources.source_requests
+
     result = load_films(tmdb_ids: TMDB_IDS.first(3), maximum_cost_usd_per_film: 0.1, maximum_cost_usd: 0.3)
     assert_equal 3, result.fetch(:loaded_film_ids).size
     assert_equal BigDecimal("0.3"), result.fetch(:limits).fetch(:maximum_cost_usd)
