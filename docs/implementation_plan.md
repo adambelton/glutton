@@ -110,7 +110,7 @@ Viewers with no RatingFilm records can select films from a catalogue grid or sta
 
 ## AI standardisation and Film Analysis
 
-Increment 1A standardises application terminology. It uses the existing database schema and serialized job contracts for overlapping releases. Increment 1A is deployed. Increment 1B prepares the physical rename and reversal. Production remains on the legacy physical identifiers pending the separately authorised [coordinated cutover](operations/ai_storage_cutover.md). The remaining sequence is Foundation AI and technical execution persistence, RubyLLM consolidation, domain assessment and acceptance, accepted-state versioning and provenance, conventional AI evaluations, then Film Analysis and the durable workflow orchestration it demonstrates.
+Increment 1 is complete in production. Increment 1A standardised application terminology, and Increment 1B aligned the PostgreSQL tables and provenance columns during the [coordinated cutover](operations/ai_storage_cutover.md). Existing assessment history, serialized job contracts and the normal post-deploy workflow were verified. The remaining sequence is Foundation AI and technical execution persistence, RubyLLM consolidation, domain assessment and acceptance, accepted-state versioning and provenance, conventional AI evaluations, then Film Analysis and the durable workflow orchestration it demonstrates.
 
 Increment 2 adds `Foundation::AI`, RubyLLM, durable technical execution history and metadata-only OpenTelemetry for native specialists. The implementation and architectural refinements are prepared for final review. Increment 3 starts only after the migration parity checks are agreed for each production workflow.
 

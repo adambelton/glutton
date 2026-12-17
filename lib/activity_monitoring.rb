@@ -99,7 +99,7 @@ module ActivityMonitoring
           span.total_recorded_attributes += 1 unless original.attributes&.key?(OpenTelemetry::SemConv::ERROR::ERROR_TYPE)
         end
         if span.instrumentation_scope.name == Scopes::RUBY_LLM
-          span.attributes = original.attributes.to_h.except(
+          span.attributes = span.attributes.to_h.except(
             "gen_ai.response.model", "gen_ai.response.finish_reasons", "gen_ai.tool.call.id",
             "gen_ai.tool.description", "gen_ai.agent.description", "gen_ai.conversation.id"
           )
