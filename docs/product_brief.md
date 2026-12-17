@@ -26,6 +26,8 @@ Writing should offer immediate value: making sense of a reaction, preserving an 
 
 **Learning goals:** Use the project to reinforce domain-driven design, PostgreSQL performance, and managing domain complexity with Ruby on Rails. These goals should inform deliberate design and measurement without requiring unnecessary infrastructure or abstractions.
 
+Glutton supports a non-linear horror viewing lifecycle. A viewer may discover possibilities, organise a collection, select what to watch, watch or rewatch, reflect, recall a film or a viewing occasion, understand a preference, or express an insight. Each activity should stand on its own. A person who already owns a film or knows what they want to watch can still benefit from Glutton.
+
 ## 2. Users and principles
 
 **Initial audience:** Individual horror enthusiasts who enjoy discovering films and thinking about why particular films resonate with them. The initial catalogue and vocabulary focus deliberately on horror; expansion beyond horror is optional, not an assumed goal.
@@ -72,7 +74,7 @@ Offer one optional multiline field for the viewer to record what they liked or d
 
 Support recording the film the viewer has just watched, including films found outside Glutton, alongside the queue for rating familiar films. The journal should earn the next post-film visit through the value of reflection and preserving the viewer's own words. Notes help explain which qualities mattered in a particular experience and provide context for interpreting the viewer's wider rating history.
 
-Saved notes currently support the viewer's own assessment and Glutton Profile. Their agreed second purpose is to inform shared knowledge of films as recurring patterns emerge across observations. Ordinary private journaling should be sufficient for both purposes. The [draft guide to film notes](research/film_notes_guide.md) records the proposition for future viewer guidance. [Experiential film knowledge and personal evidence](#611-experiential-film-knowledge-and-personal-evidence)
+Saved notes currently support the viewer's own assessment and Glutton Profile. Their agreed second purpose is to inform shared knowledge of films as recurring patterns emerge across observations. Ordinary private journaling should be sufficient for both purposes. The [draft guide to film notes](ai_and_film_analysis_references.md#private-documentation-archive) records the proposition for future viewer guidance. [Experiential film knowledge and personal evidence](#611-experiential-film-knowledge-and-personal-evidence)
 
 Extreme reactions carry greater weight than mild reactions; numeric weights remain experimental. For MVP, prompts follow the overall rating's sentiment rather than deliberately soliciting mixed positive and negative observations. Preserve what viewers actually write.
 
@@ -100,16 +102,20 @@ The library is a candidate entry point for spoiler-labelled film information and
 
 ### 3.4 Possible future reflection experience
 
-A separate ThoughtForm-like conversation after a first watch or rewatch remains a plausible experiment, not a required milestone or architectural dependency. The core rating-and-expression interface should meet the product's reflection needs. A future conversation could acknowledge previous opinions and explore how they changed.
+**Exploratory.** Let viewing occasions carry their own memories and observations. A viewer could record multiple dated viewings, distinguish an initial watch from a rewatch and note an occasion's context, changed interpretation or newly noticed moment while leaving the overall film rating intact. Distinguish a film-level reaction from an occasion, an owned copy and a future viewing intention. Support chronological recall, rewatch insight and optional retrospectives. Decide ownership, retention and how to distinguish repeated observations by one person from independent corroboration before using these records as evidence.
+
+A future conversational reflection experience could acknowledge the viewer’s earlier opinions after a rewatch and ask what changed in their interpretation, reaction or circumstances. Keep that exploration optional and preserve the viewer’s choice over any change to a saved rating. Give viewers a useful way to reflect without turning notes into a required questionnaire. Optional prompts can ask what produced a reaction, when it changed or what made one moment different. Preserve the viewer's own words. Explain any later collective use in the relevant workflow only once its processing and treatment of earlier journals have been agreed.
 
 ### Ownership of viewer activity
 
 Library owns the canonical viewer–film relationship. Ratings owns its prompts, ratings, notes and taste interpretation. Recommendations owns selection, eligibility and responses. A completed rating publishes viewing evidence that Library consumes to establish Watched state. Acceptance publishes the event Library uses to add a Watchlist entry. The shortcuts for adding to Watchlist and marking watched invoke Library directly. See the [domain event contracts](domain_events.md).
 
+Anonymous previews are illustrative and create no identity or personal queue. A viewer can deliberately start a guest session, keep its activity by confirming an account, or discard it under the same lifecycle rules used for guest expiry. Keep authorised return destinations through entry. Regional vocabulary changes the labels shown to the viewer while saved rating values remain shared. Skipping a Ratings prompt, rejecting a recommendation and suppressing an item after another action are different outcomes. The [Recommendations contract](recommendations_design.md#current-match-and-admission) explains the current response boundary.
+
 ## 4. Domain vocabulary (product concepts, not prescribed code objects)
 
 - **Film:** A distinct cinematic work, with a stable external identity, credits and metadata; differentiate remakes and releases.
-- **Film source information:** Maintained narrative/context material, principally Wikipedia, with source identity and revision. Film owns current source context; no independent FilmAnalysis lifecycle is retained.
+- **Film source information:** Maintained narrative/context material, principally Wikipedia, with source identity and revision. Registry owns current catalogue source context and its provenance. The former Registry film-analysis implementation is retired. The [future Film Analysis domain](film_analysis_proposal.md#purpose-and-ownership) will own separately reviewed knowledge and publication.
 - **Quality:** A reusable characteristic potentially relevant to enjoyment or dislike: e.g. slow-burn storytelling, isolated environments, practical effects, demonic possession, oppressive atmosphere, folk ritual. Qualities are grouped into broad categories for classification, but need not appear as user-facing tags.
 - **Expression:** A viewer's original natural-language account of what they appreciated or disliked. Expressions may correspond to several qualities and can carry context that those qualities do not capture.
 - **Rating eligibility:** Ratings admits or suppresses candidates using its own state and events from Library. A dismissal remains in effect after new viewing evidence.
@@ -127,11 +133,21 @@ Categories and exact granularity are provisional. Capture distinctions that matt
 
 ## 5. Catalogue, sources and film qualities
 
+### Independent film knowledge
+
+**Recorded product commitment.** Build a human-stewarded, independently maintained factual and narrative reference for horror. Include details that help someone discover a film, decide whether to watch, remember what happened, understand how it works or reflect on a viewing. The depth of a good fan wiki is relevant when it supports those activities. Preserve deliberate ambiguity and competing readings. Human editorial review is responsible for what becomes authoritative. Automated extraction, research and verification can assist that work.
+
+Make appropriate factual and narrative knowledge openly reusable, with provenance, attribution, source scope and applicable rights. Private personal knowledge, internal collective experiential intelligence and third-party assets subject to separate rights sit outside that commitment. Independently accepted Glutton-managed knowledge takes precedence over corresponding external inputs. Use allowed sources for unfilled coverage and prepare for external access loss. Explore rights-cleared replacements for individual artwork or media assets. Current availability can still require outside providers. These are product directions for future content, not changes to existing TMDB or Wikipedia refresh rules.
+
+**Deferred to Phase 3.** Structured factual contributions, worklists, peer review, correction and reversal, contributor permissions, licensing and open distribution mechanisms need separate design. Bounded contributions could document a character, relationship, scene or development. AI-assisted checking can aid review, with humans accountable for accuracy. Wikimedia's stewardship offers a reference. Final governance, exports and API remain open. The [Film Analysis plan](film_analysis_proposal.md#purpose-and-ownership) owns the editorial workflow. Registry remains canonical for film identity and current attribution.
+
 ### 5.1 Initial catalogue and expansion
 
-Target a diverse launch catalogue of about 5,000 horror films, with useful source-backed quality associations at sustainable cost. The 500-film development catalogue serves development and testing. Use TMDB’s Horror classification for the launch seed and Library discovery. Use recommendation threads and curated lists to identify films to include and check coverage across viewing experiences. See the [horror catalogue master list](research/horror_catalogue_master_list.md) and the [launch manifest and verification notes](research/horror_launch_manifest.md). Start from the provisional master vocabulary rather than generating qualities from a handful of film analyses. Initial coverage need not be exhaustive; the vocabulary and associations should be easy to improve. Include horror films with verified film-specific wins from reputable award bodies, including craft, jury and audience awards from established genre festivals. For launch, require a documented current way to watch, buy or borrow the film in at least one of the UK, Ireland, US, Canada, Australia or New Zealand, regardless of the film’s original language. Current general theatrical bookings, licensed digital access and sourceable physical editions each qualify. Record the territory and channel and verify theatrical releases separately from festival or special-event screenings. Exclude films whose only evidence is past screenings, expired offers or future release plans until a current route is documented.
+Target a diverse launch catalogue of about 5,000 horror films, with useful source-backed quality associations at sustainable cost. The 500-film development catalogue serves development and testing. Use TMDB’s Horror classification for the launch seed and Library discovery. Use recommendation threads and curated lists to identify films to include and check coverage across viewing experiences. Historical sourcing and selection evidence is available in the [launch manifest notes](research/horror_launch_manifest.md). Start from the provisional master vocabulary rather than generating qualities from a handful of film analyses. Initial coverage need not be exhaustive; the vocabulary and associations should be easy to improve. Include horror films with verified film-specific wins from reputable award bodies, including craft, jury and audience awards from established genre festivals. For launch, require a documented current way to watch, buy or borrow the film in at least one of the UK, Ireland, US, Canada, Australia or New Zealand, regardless of the film’s original language. Current general theatrical bookings, licensed digital access and sourceable physical editions each qualify. Record the territory and channel and verify theatrical releases separately from festival or special-event screenings. Exclude films whose only evidence is past screenings, expired offers or future release plans until a current route is documented.
 
 Initial-release users can search TMDB from Library and request import of a missing film. Import verifies the TMDB identity and metadata and attempts to resolve Wikipedia context automatically. Verified TMDB metadata is sufficient for Library, Admin and bulk imports. Registry retains a Wikidata ID when TMDB supplies one and retains verified articles with limited context. Initial quality assignment requires usable source context. Registry enforces unique TMDB identity and Library reuses an existing canonical film. Import readiness is separate from quality assignment, which uses the chosen 60% support and category-cap baseline. Subsequent source updates use a separate workflow.
+
+Use launch research as a discovery sample rather than a current availability list or a new taxonomy. Useful distinctions include how dread builds versus how long it lingers, physical confinement versus social entrapment, the appeal of watching together versus solving a shared puzzle, and familiarity versus an experience that is itself comforting. Keep these separate from access constraints. Sampling should include older, regional and distribution-limited titles where eligible, rather than assuming broad availability is a measure of cultural or experiential value.
 
 ### 5.1.1 Initial catalogue and media source: TMDB
 
@@ -147,17 +163,9 @@ TheTVDB, OMDb, Fanart.tv and KinoCheck are alternatives or supplements, not requ
 
 ### 5.2 Qualities and editable categories
 
-A quality must plausibly influence whether a viewer enjoys or avoids a film through its substantial portrayal. “Humans are the real monsters” describes a moral outlook; an incidental prop or plot convenience may not be a useful taste distinction. Definitions, exclusions, prominence/context and a preference hypothesis matter. These hypotheses remain revisable; perfect initial coverage is unnecessary.
+Registry's persisted qualities, categories and initial source-backed assignment are implemented. The [Registry rules](film_quality_requirements.md#equal-starting-weights-and-personal-preference) explain the implemented support gate and category ceilings. Ratings already derives personal scores from current rating evidence. Film-source support, selection ceilings, and a viewer's positive or negative contribution serve different purposes. A film's central theme need not matter more to a particular viewer than its minimal dialogue.
 
-The [working vocabulary](film_qualities/MASTER_LIST.md) has 235 candidates, aiming for roughly 250 without padding. Apply **individually configurable maximums per category**, rather than one global 20-quality cap; do not fill quotas. Reduce redundant signals; the cap alone does not establish fair comparison scores.
-
-Qualities and quality categories are editable product data. Adding a category must not require deployment. Quality names are immutable after creation. Definitions/exclusions can be tuned within the same concept; a new meaning requires an explicit new concept. Category moves or category renames preserve quality meaning and do not themselves rescore. Adding/removing concepts, changing meaning, splits and merges require appropriate reassessment without losing original ratings/expressions or historical score explanations. [replace hard-coded dimensions with editable quality categories](film_quality_requirements.md) replaces code-managed dimensions with persisted categories and max/weight configuration; persisted configuration and initial selection are implemented; scoring and admin forms remain separate. Admin UI, assignment policy execution and scoring remain separate work.
-
-Owner direction, 29 October: category maximums should differ by category and be stored as editable data. Subgenres at 2 and tropes at 4–5 are illustrative candidates, not final defaults. Test a 60% support gate; [selection-policy findings](research/quality_selection_policy.md) compare outputs using uniform ceilings for experimental control only. Add separate admin category-weight tuning, initially 1 for every category. Caps govern selection; weights govern scoring. Category cap/weight settings are persisted; admin controls and scoring application remain to build. Variable totals and correlated labels still need fair-comparison rules.
-
-Owner clarification, 28 October 2026: **start with equal base quality weights and equal category multipliers**. Greed being central to a film's story does not make it more important to a viewer than minimal dialogue. JEV should establish supported characteristics, without a default film-centrality gate or importance/confidence scoring multiplier. Meaningful presentation and content qualities receive the same base treatment as themes/subgenres. Which supported qualities earn each category's slots remains a separate editorial/selection question; no category quotas or automatic confidence top-20 policy is settled.
-
-User-derived contributions still reflect rating strength and explicit likes/dislikes/indifference under the scoring design. Category weights are planned admin tuning controls, initially equal at 1. Exact scoring semantics, policy versioning and recalculation remain separately scoped; user control or automated learning is deferred. See [equal-baseline requirements](film_quality_requirements.md#equal-starting-weights-and-personal-preference).
+Admin editing of definitions, exclusions and category settings is deferred. A future category maximum controls eligible selection proposals while a category weight would affect scoring under a separately agreed policy. Preserve equal base treatment and stable concept identity. Variable totals, common labels and correlated qualities remain evaluation questions. Current matching is specified by [Recommendations](recommendations_design.md#current-match-and-admission).
 
 ### 5.3 Sources, accepted changes and historical scores
 
@@ -176,6 +184,8 @@ Present useful sourced film information, accepted qualities and their context wi
 The proposed podcast can compare original expectations with the hosts' submitted reactions using actual historical score contributions. It does not require Glutton to own a second encyclopaedic narrative or invent predicted scene reactions. Film information, personal recommendation explanation and review comparison remain distinct presentation responsibilities, not a commitment to an analysis persistence model.
 
 See [film-quality requirements](film_quality_requirements.md) for evidence, JEV question/request-packing discussion, reassessment boundaries and evaluation persistence.
+
+**Exploratory film-page direction.** Before a viewing, favour spoiler-safe practical information, relevant access, intent and the viewer's own context. After a viewing, consider user-controlled access to deeper narrative and scene references, private notes, rewatch history and comparisons. Offer private factual correction routes where useful. Preserve the distinction between film facts, a viewer's experience and inferred preferences. The [current visibility rule](film_quality_requirements.md#presentation) is separate from future spoiler controls.
 
 ## 6. From expressions to recommendations
 
@@ -206,7 +216,7 @@ Written observations are foundational. Explicit choices, comparisons, explanatio
 
 A choice between films leaves existing ratings intact. The viewer may like both films. One comparison alone supplies limited evidence for adding or removing an accepted film quality. Preserve variation, conflicting observations and uncertainty in any collective interpretation. Private observations created through activities have the same access boundaries and disclosure requirements as private film notes.
 
-Current processing uses observations for personal discovery. Before introducing collective analysis, decide which previously collected notes, if any, are eligible and how changes, deletion and any withdrawal apply to source notes and derived knowledge. Review the Terms, Privacy Notice, in-product explanation and data-processing arrangements, including authorised access, retention and any provider use. Collective outputs must protect private notes, identities and identifiable preferences. Users choose whether to share their original text explicitly. Processing design, schedules, confidence models, storage and ownership of any new workflow remain open. [Film-quality workflow](film_quality_review_workflow.md#learning-from-user-expressions--open-design)
+Current processing uses observations for personal discovery. Before introducing collective analysis, decide which previously collected notes, if any, are eligible and how changes, deletion and any withdrawal apply to source notes and derived knowledge. Review the Terms, Privacy Notice, in-product explanation and data-processing arrangements, including authorised access, retention and any provider use. Collective outputs must protect private notes, identities and identifiable preferences. Users choose whether to share their original text explicitly. Processing design, schedules, confidence models, storage and ownership of any new workflow remain open. [Product direction for collective evidence](glutton-product-identity.md#film-knowledge-and-personal-preference)
 
 ### 6.2 Preference evidence and contextual reinterpretation — core MVP behaviour
 
@@ -231,27 +241,11 @@ Reassessment supersedes the previous score set and retains the evidence and poli
 
 ### 6.4 Matching baseline
 
-Personalized recommendations unlock after five distinct films have current ratings with applied quality scores. Ratings without notes count. Before that threshold, the navigation shows a lock and explains the requirement. Direct visits show assessment progress. There is no popularity fallback.
+Recommendations use positive and negative applied evidence, including ratings without notes. The film page and recommendation card share the same current match. A match describes how a film's assigned qualities fit the viewer's evidence from other films. It should never stand in for certainty about enjoyment. The [Recommendations contract](recommendations_design.md#current-match-and-admission) owns the minimum evidence, queue, formula and response rules.
 
-A match score describes how closely a film's assigned qualities fit the viewer's established preferences across other films. Each quality contributes equally, and unfamiliar qualities count as neutral. The film page and Recommendations use the same score. See the [matching calculation](architecture_brief.md#8-recommendation-construction).
+The Ratings onboarding picker and **Surprise me** provide alternatives for viewers without rating candidates. Selections the viewer confirms enter the normal rating queue. Browsing films, submitting a rating, rejecting a suggestion and adding a film to the Library retain separate meanings.
 
-Viewers with no RatingFilm records can choose at least five films they have seen from the catalogue or let Glutton pick one with **Surprise me**. Confirmed selections enter the regular Ratings queue. Cancelling the picker starts the regular queue and discards the selection.
-
-Using the current inferred preference profile and the film–quality associations, begin with a straightforward recommender that:
-
-- Handles positive **and** negative preference evidence, including repeated quality patterns and direct expressions.
-- Can rank plausible candidate films even for a viewer who supplies no expressions.
-- Lets a single explicitly expressed quality influence interpretation of older ratings where relevant, without automatically dominating every other quality.
-- Does not treat a liked vampire film as proof of a general liking for all vampire films; competing qualities and established rating patterns affect ranking.
-- Excludes films with applicable suppression or a recorded recommendation response.
-- Produces traceable, spoiler-safe reasons for recommending a film.
-- Records acceptance, rejection and Library actions independently of enjoyment scores.
-
-A viewer may enjoy different films for different experiences. Do not assume that lower-ranked matching qualities matter less merely because stronger matches coexist. Investigate whether relevant films with fewer assigned qualities are actually overlooked before imposing a fixed count or a correction for quality count.
-
-Quality management should monitor, from launch, how widely each quality is assigned and whether it usefully distinguishes films for viewers. High prevalence is a review signal, not proof of a vague definition: the catalogue's composition matters. A distinctiveness threshold is deferred while the catalogue is limited. Track context sufficiency alongside assignment coverage; sparse quality assignments may reflect thin source context rather than the film itself.
-
-Do not prescribe weights, thresholds, refresh schedules or scoring mathematics in this brief. Film-level similarity is a useful baseline, not synonymous with predicted enjoyment. More specialised conditional-quality matching remains a testable later refinement, not an MVP prerequisite.
+Test whether sparse or correlated qualities obscure relevant candidates and compare rating-only results with results informed by original journals and later profile revisions. Contextual and conditional discovery remain opportunities. [Coverage and future explanations](recommendations_design.md#coverage-and-future-explanations)
 
 ### 6.5 Evaluation
 
@@ -265,11 +259,11 @@ Test coverage (important characteristics captured), overlap (meaningful similari
 - Catalogue/admin delivery order: load the seed; view canonical films/categories/qualities; add manual editing; add manual TMDB/Wikipedia refresh; then wire JEV change checking with explicit application. No persistent suggestion queue is required initially.
 - A cycling rating interface with dismissal, direct Watchlist addition, four levels of personal enjoyment and one optional field for film notes.
 - A Library with Watchlist and Watched, pending-rating access and the ability to revisit ratings and notes.
-- Source-backed film information and qualities accessible with spoiler-labelled navigation and manual inaccuracy reporting; direct film qualities replace the independent analysis lifecycle.
-- JEV implicit and explicit quality scoring using the pre-submission taste profile, plus separate taste-profile assessment/building based **only on explicitly submitted expressions**; retain original text.
+- Provide source-backed film information and accepted Registry qualities with appropriate spoiler guidance and a route to report inaccuracies. These capabilities replaced the retired Registry analysis workflow. The independent [Film Analysis domain](film_analysis_proposal.md) remains planned work outside the foundational loop.
+- **Implemented Ratings scoring.** Assess the saved rating using direct journal evidence first, the latest published Glutton Profile available when assessment starts for unresolved qualities, and the overall rating as a fallback. Profile synthesis uses original journal notes and excludes rating values and inferred scores. [Ratings scoring and profile synthesis](ratings_scoring_design.md#rating-quality-assessment)
 - Positive and negative preference inference from recurring qualities across rated films, including for users who never submit expressions.
-- **Contextual reinterpretation of existing ratings** when the taste profile changes meaningfully, through periodic reassessment rather than compulsory recalculation after each expression; exact cadence and optional manual refresh remain open.
-- Baseline recommendations using current applied scores, Accept and Reject, and a Mark Watched shortcut. Show up to five positive and five negative quality signals on the viewer’s Glutton Profile to explain what shapes recommendations without revealing film details.
+- **Implemented contextual reinterpretation.** Journal changes record pending profile work. Production periodically dispatches pending refreshes, with an authorised self-refresh path. Profile publication queues reassessment of current ratings. [Refresh and reassessment](assessment_reruns.md#rating-edits-and-glutton-profile-refreshes)
+- **Implemented Recommendations.** Match uses current applied Ratings scores. The individual card supports Accept, Reject and a Library-owned Mark Watched shortcut. The Glutton Profile presents personal quality signals. Evaluating alternative preference signals and richer explanation or discovery remains separate work. [Current match and admission](recommendations_design.md#current-match-and-admission) · [Evaluation and exploration](recommendations_design.md#coverage-and-future-explanations)
 - A usable bulk-rating flow that does not require selecting tags.
 
 **Subsequent milestones**
@@ -291,15 +285,35 @@ Test coverage (important characteristics captured), overlap (meaningful similari
 
 Users can privately rate films and write observations, browse Watchlist and Watched, get personalised recommendations and, as registered users, view their Glutton Profile when it is ready. Guests can use the core discovery loop and confirm an account to keep their activity. The [implementation plan](implementation_plan.md#current-progress) tracks delivery details and availability.
 
-Community Curations, Film Debriefs, member profiles, discussion, endorsements and in-app moderation are retained in code and disabled. The former collaborative-discovery roadmap is superseded. The [historical Community brief](glutton-community-discovery.md) preserves the prior decisions.
+Community Curations, Film Debriefs, member profiles, discussion, endorsements and in-app moderation are retained in code and disabled. The former collaborative-discovery roadmap is superseded. The [retained Community architecture](community_niche_requests_architecture.md) preserves the prior decisions.
+
+### Phase 2 foundations
+
+The previously agreed foundations concerned Home and private activity, focused Ratings and Discovery, contextual profile feedback, film reference pages, action history, and public communication. The [current progress](implementation_plan.md#current-progress) and [implemented routes](../config/routes.rb) distinguish what is available today. Preserving this direction carries no new delivery order.
+
+- **Implemented.** Home previews personal activity and relevant next work. Ratings offers individual cards, a separate history and onboarding selection. The rating flow acknowledges the save independently from pending or completed scoring and profile updates. Profile distinguishes a published summary from insufficient journal evidence. The [Ratings feedback contract](ratings_scoring_design.md#score-changes-shown-to-viewers) covers current-flow and historical results. The installable web app is an online presentation of the same Rails workflows.
+- **Committed direction, unimplemented details.** Discovery should support a highest-match list and selection of multiple candidates for focused, individual consideration while keeping direct entry to the card. Selecting candidates for consideration changes neither Library nor recommendation responses. Preserve list/filter/selection context across focused work where useful. Keep skipped and rejected histories distinct, by most recent relevant action, with intentional reconsideration. The exact meaning of Skip, undo/back, reversal and subsequent eligibility remains open. An item the viewer rejected must not silently return to the active population. The implemented path serves an individual card and offers acceptance/rejection.
+- **Exploratory.** Let Home convey useful recent progress and preview domain-owned activities with clear links. Consider non-identifying aggregate participation and catalogue coverage only where reliable and privacy-preserving. A viewer should be able to understand their personal activity without a checklist, public rankings or obligations. Explore deeper candidate and profile context as the individual experience warrants it.
+
+### Public roadmap and private feedback
+
+**Committed direction, delivery priority open.** Provide a public roadmap discoverable to signed-out visitors, guests and registered viewers. Separate currently available capabilities, agreed work in development and exploratory plans. Explain purpose and personal value, update status as decisions change and avoid unsupported delivery dates. The current public contact channel at `hello@glutton.watch` supports private feedback. A roadmap should invite direct feedback on committed work, exploration and unmet needs without requiring public voting, comments, a feedback system or membership. Placement and presentation remain design questions.
 
 ### 7.2 Areas for product discovery
 
 Preference intelligence, experiential discovery and personal expression are complementary areas of product development. Their examples below are hypotheses for discovery. Start by studying what horror fans already do and what they already create or share. Scope, priorities, delivery timing and designs remain open.
 
+#### Discovery priorities and decision criteria
+
+Viewing selection, Head-to-Head, connection and distinction challenges, quality-based library exploration and double bills were preferred early areas of discovery once foundations could support them. They remain candidates without a delivery order. Evaluate whether a viewer acts on an insight, recalls a viewing, makes a better viewing choice or gains an artefact useful to its recipient. Assess reference accuracy and decreasing dependency on external information where relevant. Recognition and voluntary return can be useful evidence. Time spent, posting frequency and sharing rates alone do not establish value.
+
+Explore optional reasons for a Recommendations rejection, attached only to the viewer's own response. A viewer can proceed without answering. Keep that feedback out of automatic Glutton Profile updates and distinct from post-viewing ratings, film journals and generic product feedback. Format, timing, visibility, retention and how to use the feedback remain open. A later deterministic, spoiler-safe match explanation has a separate [evidence contract](recommendations_design.md#coverage-and-future-explanations).
+
 #### Preference intelligence
 
 Explore what a viewer can learn from their ratings alone. Candidate insights include preferences for individual qualities, recurring combinations, conditional preferences, exceptions, differences between positively and negatively rated films, previously unrecognised preferences and changes over time. Use examples from the viewer's own rated films to make an insight inspectable. Distinguish patterns observed in ratings from what the viewer explicitly said in notes. Check sample size, correlated qualities and the reliability of each pattern. Associations alone cannot establish what caused a film to work for someone.
+
+Explore both a viewer choosing what to investigate and the system suggesting an insight or activity. Keep the opportunity useful to a viewer who has never journalled. Preference-oriented activities could start on Profile without implying a separate Games destination.
 
 #### Experiential discovery
 
@@ -319,11 +333,19 @@ For example, someone answering a recommendation request on Reddit could pick two
 
 Consider dynamic curations based on saved criteria, fixed curations of deliberately selected films, and generated sets that the viewer can refine. Each serves a different need. How a collection is created, updated and preserved remains open.
 
+#### Watchlist, ownership and viewing selection
+
+**Exploratory.** Watchlist building can be a meaningful activity without an immediate decision to watch. Let a person remember why a film belongs there and express occasions, mood associations, tags, rewatch intentions and practical constraints. These dimensions can overlap. Owning a physical copy and knowing its format or edition differs from owning digital access through a platform, having temporary streaming or rental availability, and being able to watch it today. Ownership, viewing occasions, overall ratings and membership of a curated collection are separate concepts.
+
+Choosing what to watch can start from a known set of options. Explore shortlists that can be saved and refined, filtering by runtime, ownership or availability, qualities, tags, mood, prior viewing and intent. Progressive elimination lets the viewer consider different perspectives and narrow a set while retaining the choice. For external sharing, explore a self-contained shortlist or request that states the occasion and why films fit. A reusable living collection and a time-bound request have different lifecycles. Optional post-watch reflection can close the loop without requiring someone to report back publicly. Acquisition and expiry of external access data, tags, shortlist lifetime and the boundaries of a viewing occasion remain open.
+
 #### Selective sharing
 
 Explore experiential film lists, personal recommendations, selected observations, Glutton Profiles, preference insights, film comparisons, personal rankings, viewing retrospectives, challenge results, Head-to-Head and tournament results, and resources for horror creators. Start with what the recipient needs in the destination where it will be used. Candidate formats include branded images, formatted text, structured exports and read-only links. Use a self-contained format where appropriate so people can access the content directly.
 
 Keep personal information private by default and let viewers choose exactly what to include. For a hosted representation, evaluate visibility, persistence and revocation. Clear attribution should help interested recipients find Glutton while preserving the artefact's usefulness. Personal value comes from what the artefact helps the viewer do, including when they keep it private.
+
+Start with portable images or text and destination-native discussion or polls where allowed. Give recipients an independent reason to interact with the film selection or question. A passive Profile image has less initial value unless it supports a clear purpose. Explore bounded interactive links or a platform integration only after demand and community acceptance. Exclusive publishing, required links and intrusive attribution would undermine the intended value in the recipient's own space.
 
 #### Experiential games
 
@@ -333,15 +355,15 @@ Explore activities that provide entertainment and reflection in their own right.
 
 As an exploratory example, show two films a viewer has watched and let them choose between them. They can optionally explain their choice. A session of comparisons could produce a record of selections to keep or share. Choosing can be enjoyable in itself, reveal a preference the viewer had never articulated and surface comparative evidence that separate ratings can miss.
 
-For example, a viewer comparing *Alien* and *The Thing* might describe how confinement builds tension in both films and explain that interpersonal distrust makes *The Thing* more compelling to them. The explanation could tell Glutton something about that viewer's relative preference among sources of tension, qualities of both films, and the relationship between a shared experience and each film's distinctive approach. The choice leaves each film's existing personal rating intact.
+For example, a viewer comparing *Alien* and *The Thing* might describe how confinement builds tension in both films and explain that interpersonal distrust makes *The Thing* more compelling to them. The explanation could tell Glutton something about that viewer's relative preference among sources of tension, qualities of both films, and the relationship between a shared experience and each film's distinctive approach. The choice leaves each film’s existing personal rating intact and does not by itself show dislike of the other film. Compare overall preference or an explicit experiential dimension.
 
 Pairings should be interesting and relevant to the viewer. Explore films with similar qualities and different personal ratings, similar ratings and different qualities, the same quality expressed in different ways, or contrasting experiences. Also consider films for which more experiential evidence would be useful and pairs chosen directly by the viewer. The value of a pairing to the participant takes precedence. Pairing criteria, session structure and game mechanics remain open.
 
 ##### Other concepts
 
-- **Horror Tournament.** Progress through a bracket of watched films to find personal favourites.
-- **What Connects Them?** Identify experiential links between films.
-- **The Odd One Out.** Explain what distinguishes one film from others in a group.
+- **Horror Tournament.** Progress through a bracket of watched films to find personal favourites, including within a defined category.
+- **What Connects Them?** Identify experiential links between films that genres or existing labels can miss.
+- **The Odd One Out.** Invite viewers to explain what distinguishes one film from the others. Several interpretations can be valid when they emphasise different qualities or experiences. The activity has no predetermined correct answer.
 - **Perfect Double Bill.** Pair films with complementary experiences.
 - **Pick Your Qualities.** Choose between different horror experiences.
 - **Build Your Top Five.** Make a personal selection around a theme or experience.
@@ -364,9 +386,9 @@ When ideas provide comparable personal value, favour those that help people expr
 
 ## 8. Working vocabulary and design limits
 
-The [working master list](film_qualities/MASTER_LIST.md) is provisional editorial material, not accepted production assignments or validated preference prediction. Retained [matching inputs and six review examples](film_qualities/README.md) support initial assignment policy and admin improvement design; the old community-publishing proposal has been superseded. Further individual-quality tuning is not a prerequisite. Superseded generative-analysis and JEV tuning artifacts were removed at the owner's request; [concise findings](research/film_quality_findings.md) preserve the useful evidence and limitations.
+The [historical vocabulary](film_qualities/vocabulary.json) is provisional editorial material, not accepted production assignments or validated preference prediction. Retained [matching inputs and six review examples](film_qualities/README.md) support initial assignment policy and admin improvement design; the old community-publishing proposal has been superseded. Further individual-quality tuning is not a prerequisite. Superseded generative-analysis and JEV tuning artifacts were removed at the owner's request; [concise findings](ai_and_film_analysis_references.md#private-documentation-archive) preserve the useful evidence and limitations.
 
-Editable categories and initial film-quality assignment are implemented. FilmQualityEval retains judgments and call/decision evidence independently of accepted film-quality associations; later reassessment remains to build. Historical score contributions must remain inspectable as vocabulary and film assignments evolve.
+Editable categories and initial film-quality assignment are implemented. FilmQualityAssessment retains judgments and call/decision evidence independently of accepted film-quality associations; later reassessment remains to build. Historical score contributions must remain inspectable as vocabulary and film assignments evolve.
 
 ## 9. Sustainability, monetisation and long-term possibilities
 
@@ -381,20 +403,6 @@ Editable categories and initial film-quality assignment are implemented. FilmQua
 **Licensing and contributor rights:** Public accessibility does not automatically mean source material, imagery, metadata or reviews can be republished or commercially reused. Check provider terms, attribution and permitted use before enabling donations/affiliates or scaling. Before implementing collective analysis of private observations, settle evidence, access and data handling. The v2 disclosure describes possible future processing. The actual workflow, treatment of previously collected observations and required disclosures and arrangements need review before it begins.
 
 **Long-term opportunity, not roadmap obligation:** A distinctive recommendation experience, useful source-backed film qualities, an evolving quality vocabulary, and personal discovery tools may become independently valuable. A discovery platform might someday wish to partner with or acquire Glutton. That is an optional outcome of building something people value, **not** a reason to adopt startup-style growth targets, premature commercial architecture or engagement tricks. The product remains successful if it stays small, loved and economically sustainable.
-
-## 10. Non-binding technical considerations for architectural design
-
-The next phase should decide architecture, persistence and integration boundaries. Candidate direction, **not requirements**:
-
-- Ruby on Rails and PostgreSQL in a cohesive monolith; no initial distributed-service requirement.
-- Explicit separation of catalogue/enrichment, personal taste and discovery responsibilities, without assuming Rails engines or specific module boundaries.
-- Database-backed editable quality categories, stable quality identities and current film associations. FilmQualityEval retains evaluation evidence; no independent FilmAnalysis lifecycle is retained.
-- Background jobs where justified for source refresh, accepted quality-change reassessment and external enrichment; an additional on-demand refresh control remains an option.
-- Adapter boundaries for metadata provider, source retrieval, JEV film/rating quality evaluation, LLM taste-profile synthesis and recommendation evaluation.
-- Persistence of source provenance, relevant source/accepted-input identity, quality-vocabulary revision and classification run metadata to support reproducibility.
-- Usage limits, deduplication, retry/idempotency and sensible costs for external model/provider calls.
-
-Implement the boundaries current behaviour requires. Explore new discovery and sharing capabilities before assigning ownership or introducing storage, interfaces or event contracts.
 
 ## 11. Open product questions / acceptance tests
 
@@ -427,19 +435,10 @@ Do not equate note length, daily visits or recommendation acceptance with this e
 
 Ratings serves eligible candidates oldest first by creation time and ID. Catalogue replenishment fills only the requested shortfall. Watched events can admit films without a rating into the same queue. Each RatingFilm records dismissal and suppression independently.
 
-## Mobile-first navigation — 26 October 2026
+## Policy and permission requirements
 
-This section records the October navigation decision. See [Agreed navigation](implementation_plan.md#agreed-navigation) for the current Home and Glutton Profile pages, mobile selector and default entry.
+Keep Terms of Service and Privacy Notice accessible at stable URLs. Registration records the accepted Terms version and time and the Privacy Notice version presented. A policy change before submission requires fresh review. Preserve prior policy receipts. Any collective use of private observations still needs agreed handling and disclosure.
 
-Agreed product structure: Ratings, Recommendations and Library are the three primary destinations, in that order. Anonymous visitors see labelled, illustrative previews of Ratings, Recommendations, Library and Glutton Profile using shared application components, real film metadata and fictional sample activity; no identity or personal queue entry exists until meaningful explicit interaction. Product pages require login, completed registration or Continue as guest. A requested resource takes priority after entry; without one, guests go to Ratings and registered users to Library. Login/registration use dedicated pages, and login also offers guest continuation. This supersedes the earlier universal Ratings-root/no-homepage proposal.
+## Current navigation
 
-- On mobile, use persistent bottom navigation with an icon and visible text label for each destination and a clear active state. Keep account/sign-in controls in the page header. Reserve content space for the navigation and device safe area so it never obscures forms, actions or the final list item. Use comfortable touch targets and verify keyboard/focus behaviour, zoom and narrow screens.
-- Library has Watchlist and Watched tabs above a poster grid. The URL preserves the active tab and Watched rating filters.
-- On desktop, move the same three primary destinations into the header, keeping their order, labels and active state. Use a centred, width-constrained content area with collection tabs above the poster grid. Do not introduce a different information hierarchy or duplicate top and bottom navigation.
-- Prefer a responsive web implementation with standard links and accessible controls. These destinations can carry into a future app without introducing an app framework now.
-
-
-
-Watchlist cards expose Mark Watched and Remove from Watchlist. Mark Watched saves the move and opens the rating form for a film without a rating. Viewers can return to Watched without rating. Watched lists the most recently marked films first. Watched cards offer Add Rating or Edit Rating, Move to Watchlist and Remove from Library. The rating icon changes when the current rating has notes.
-
-Rating submission and recommendation acceptance can create Library entries through events. The direct Library shortcuts also create entries.
+Home, Ratings, Recommendations and Library are primary destinations. Registered viewers also have Glutton Profile and account settings. The initial default is Ratings until five distinct films are rated, then Home. An explicit authorised destination takes precedence. Anonymous previews use illustrative activity and a guest session starts through explicit entry. Mobile navigation uses a destination selector below the wordmark. Library preserves the active collection, query and rating filters in the URL. Film pages and Library link to the [Ratings-owned entry points](ratings_targeted_entry.md).

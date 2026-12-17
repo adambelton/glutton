@@ -1,15 +1,13 @@
 # AI architecture standardisation
 
-Status **Increment 1A deployed. Increment 1B prepared for review and a separately authorised cutover.**  
+Status **Increments 1A, 1B, 2 and 3A complete. Increment 3B is next.**  
 Supporting owner **Foundation**. Registry and Ratings own changes to their application workflows and records.
 
 The [maintainer reference](ai_maintainer_reference.md) describes the running application. The [AI model services design](ai_model_services_design.md) explains current domain patterns and their migration boundary. The [reference index](ai_and_film_analysis_references.md) identifies the evidence behind these decisions. This plan establishes the prerequisites for the [Film Analysis domain and workflow](film_analysis_proposal.md).
 
 ## Current starting point
 
-Registry and Ratings use a shared direct TypeSafe client for Jev judgments. Ratings uses the configured OpenAI SDK for Glutton Profile synthesis. Langfuse receives explicitly instrumented AI traces. GoodJob and durable domain events provide existing background and coordination infrastructure. Shared AI execution persistence, RubyLLM integration and the Film Analysis domain are planned.
-
-Registry records an initial quality assessment before applying its selected links, so a failure or unapplied proposal can remain inspectable. Ratings currently commits a score assessment with its applied set. Profile synthesis commits the proposal, published revision and reassessment request together. These differences explain which history is recoverable today and must survive naming changes.
+The [maintainer reference](ai_maintainer_reference.md) owns the implemented paths and Registry 3A verification. The [model services design](ai_model_services_design.md) owns the durable roles and failure boundaries. Retire this plan when its increments are complete, moving surviving architectural decisions into the relevant maintained documents.
 
 ## Agreed terminology
 
@@ -41,11 +39,11 @@ A domain operation can use zero, one or multiple executions, including results f
 
 Retain `AssignInitialFilmQualities`, `ScoreRatingQualities`, `GenerateTasteProfile` and `RefreshTasteProfile`. Their verbs describe different roles. Use `Rating#apply_quality_assessment!(assessment:)`, `Film#apply_initial_qualities!(assessment:)` and `TasteProfile#publish_revision!(synthesis:)`. These actions retain their owning domain and existing acceptance rules. Relabel new application-facing uses of the legacy eval names, including associations, operator labels and test helpers, while preserving compatibility at the stored and deployment boundaries.
 
-The deployed Increment 1A explicitly maps the three renamed Rails models and their associations to `film_quality_evals` / `film_quality_eval_id`, `rating_quality_evals` / `rating_quality_eval_id`, and `taste_profile_revision_evals` / `taste_profile_revision_eval_id`. Pre-1A and 1A web and worker releases share that PostgreSQL schema. Job classes, serialized IDs, queues, concurrency keys, schedule and event contracts remained stable during the naming changes. The assessment services and their in-process callers can change together. [Production schema changes](development.md#production-schema-changes)
+Increment 1A mapped the renamed models and associations to the original physical names so pre-1A and 1A releases could overlap. Increment 1B replaced those mappings with Rails conventions and renamed the existing PostgreSQL tables and provenance columns in place. Job classes, serialized IDs, queues, concurrency keys, schedule and event contracts remained stable during the naming changes. The assessment services and their in-process callers can change together. [Production schema changes](development.md#production-schema-changes)
 
 - Preserve row identities, ownership, nullability, uniqueness, checks and composite provenance. Registry's association uses the same-film composite link. Ratings scores use the same-rating composite link. Profile revisions use a unique synthesis link and a same-profile composite foreign key. Preserve existing delete behavior and indexes. [Registry schema](../db/migrate/20261029130000_create_film_quality_catalogue.rb) · [Rating assessment schema](../db/migrate/20261107120000_create_rating_quality_evals.rb) · [Profile schema](../db/migrate/20261108110000_create_taste_profiles.rb) · [Empty profile constraints](../db/migrate/20261204100000_allow_insufficient_taste_profile_evidence.rb)
-- The deployed 1A score-source trigger and SQL consumers still use the legacy physical identifiers. The 1B migration replaces the trigger function, and the target Ratings history SQL and catalogue extractor use the corresponding new identifiers. The extractor keeps its existing SQLite snapshot contract. [Score-source trigger](../db/migrate/20261204123000_add_score_source_to_rating_qualities.rb) · [History query](../app/services/ratings/quality_scoring/rating_quality_changes.rb) · [Catalogue extraction](../script/film_knowledge/extract.sql)
-- Keep historical JSON, telemetry and event contracts readable. Inherited evidence keys refer to original row IDs. Historic trace attribute names and snapshot format can keep their existing spelling. The Registry question policy filename and experiment reader move together, preserving the exact versioned content. Keep the emitted `:unrecorded_evaluation` failure reason for operational diagnostics. A change to these interfaces needs a separately justified compatibility contract. The rename itself preserves acceptance, ranking, scoring and failure behavior.
+- The production score-source trigger, Ratings history SQL and catalogue extractor use the renamed identifiers. The 1B migration replaced the trigger function inside the rename transaction. The extractor keeps its existing SQLite snapshot contract. [Score-source trigger](../db/migrate/20261204123000_add_score_source_to_rating_qualities.rb) · [History query](../app/services/ratings/quality_scoring/rating_quality_changes.rb) · [Catalogue extraction](../script/film_knowledge/extract.sql)
+- Keep historical JSON, telemetry and event contracts readable. Inherited evidence keys refer to original row IDs. Historic trace attribute names and snapshot format can keep their existing spelling. Keep the Registry policy and any historical experiment inputs pinned to their original content. Keep the emitted `:unrecorded_evaluation` failure reason for operational diagnostics. A change to these interfaces needs a separately justified compatibility contract. The rename itself preserves acceptance, ranking, scoring and failure behavior.
 
 ## Foundation AI and RubyLLM
 
@@ -90,6 +88,12 @@ Migrate one owning workflow at a time. Verify the actual provider request, failu
 Use the existing implementations as behavioural reference points and remove a custom safeguard only when the native replacement satisfies the same contract. [TypeSafe protocol](https://docs.typesafe.ai/go/api.md) · [Native judgments](https://rubyllm.com/judgments/) · [RubyLLM instrumentation events](https://rubyllm.com/instrumentation-events/)
 
 Registry opts into raw System One compatibility on an isolated native RubyLLM context. Glutton owns workload budgets, independent execution persistence, correlation and domain acceptance. RubyLLM owns model selection, provider rendering, typed conversion, instrumentation and native accounting. Keep the remaining wire extensions removable, and reassess them alongside dependency upgrades. [Compatibility boundaries and upgrade criteria](rubyllm_typesafe_compatibility.md)
+
+## Production observability
+
+Retain Honeycomb as the application observability provider. During Increment 3, move production AI telemetry for each remaining workload into the shared OpenTelemetry pipeline. Verify trace continuity, hosted receipt, correlation and content privacy as each workload moves. Retire the legacy Langfuse integration after the remaining consumers, including any retained diagnostic, have migrated. In Increment 6, reconsider Langfuse separately for evaluation and experimentation using the needs of the representative evaluation suite.
+
+Develop Film Analysis instrumentation alongside the workflow. Use the four- and fifty-film validation stages to learn Honeycomb, investigate workflow and provider efficiency, and establish operational queries. Create reusable boards and alerts once the validation runs demonstrate an operational need. [Film Analysis validation](film_analysis_proposal.md#validation-and-rollout)
 
 ## Forward-only AI policy versions
 
@@ -147,14 +151,14 @@ Keep approved, reproducible evaluation inputs and criteria, expected outcomes wh
 
 ## Implementation sequence and verification gates
 
-Increment 1A established the application terminology on the legacy schema. Increment 1B prepares the physical names and awaits an approved production cutover. Use the assessment and storage crosswalk above to scope the owning work. Increments sequence the work. Registry and Ratings still own changes to their respective records and acceptance rules.
+Increment 1A established the application terminology on the legacy schema. Increment 1B aligned the production database names with those concepts. Use the assessment and storage crosswalk above to scope the owning work. Increments sequence the work. Registry and Ratings still own changes to their respective records and acceptance rules.
 
 | Increment | Independently verifiable completion |
 | --- | --- |
-| 1A. Application terminology | Establish the renamed models, services, application interfaces and Admin presentation. Verify autoloading, deployment overlap, existing queued jobs, history, fallback trigger, snapshot compatibility and unchanged prompts and policies on the legacy schema. |
-| 1B. Coordinated physical storage rename | Replace the transitional mappings and verify dependencies, direct SQL, the trigger, recovery and reversible DDL in a single coordinated maintenance window. |
-| 2. Foundation AI, RubyLLM adoption and technical execution persistence | Verify native specialists with provider doubles, durable invocation and attempt boundaries, private content handling and shared OpenTelemetry. Preserve the existing production entry points and traces. |
-| 3A. Registry film quality assessment | Migrate first to a native judge and prove wire, failure, limits, evidence, acceptance and accounting parity. Deterministic and controlled local TypeSafe checks passed. Production rollout and smoke verification are pending. |
+| 1A. Application terminology | Complete. Established the renamed models, services, application interfaces and Admin presentation and verified autoloading, deployment overlap, existing queued jobs, history, fallback trigger, snapshot compatibility and unchanged prompts and policies on the legacy schema. |
+| 1B. Coordinated physical storage rename | Complete. Replaced the transitional mappings and verified dependencies, direct SQL, the trigger, recovery and reversible DDL in a single coordinated maintenance window. |
+| 2. Foundation AI, RubyLLM adoption and technical execution persistence | Complete. Verified native specialists with provider doubles, durable invocation and attempt boundaries, private content handling and shared OpenTelemetry while preserving the existing production entry points and traces. |
+| 3A. Registry film quality assessment | Migrate first to a native judge and prove wire, failure, limits, evidence, acceptance and accounting parity. Complete. Deterministic parity, controlled local verification, production import and assignment, durable accounting and hosted privacy checks passed. [Verification scope](ai_maintainer_reference.md#increment-3a-verification) |
 | 3B. Ratings quality assessment | Migrate the journal and profile evidence judgments. Preserve existing policy comparison, evidence reuse, provenance, chronological acceptance and reconciliation. Verify the shared per-assessment budget, private evidence, atomic score application and each active question and response contract. |
 | 3C. Profile synthesis | Migrate the strict OpenAI Responses request. Preserve existing policy comparison, evidence reuse, provenance, chronological acceptance and reconciliation, including dependent rating reassessment on publication. Verify rendering, usage, refusals, incomplete replies, privacy and citations. Retire legacy integrations when their last retained consumers have moved. |
 | 4. Domain assessment, synthesis and acceptance standardisation | Define the schema for dedicated policy version identifiers on applicable assessments and syntheses. Backfill from verified provenance and handle unknown historical versions explicitly. Introduce consistent version-based reconciliation queries and remove content comparisons that the version contract supersedes. Prefer conventional development and CI checks for released-policy immutability and forward progression. Verify independent proposals, reused execution links, identifiable outcomes and atomic, freshness-checked acceptance, including duplicate or superseded work and recovery. |
@@ -164,20 +168,8 @@ Increment 1A established the application terminology on the legacy schema. Incre
 
 Before each increment, create the appropriate [working record](task_template.md), name the owning domain or supporting area, record the nearest existing entry point and intentional differences, and set acceptance criteria and rollback boundaries. As each increment completes, update the [AI maintainer reference](ai_maintainer_reference.md) to reflect implemented behavior and the [implementation plan](implementation_plan.md#ai-standardisation-and-film-analysis) to show the next step.
 
-## Increment 1B production cutover
-
-The [operator runbook and rollback sequence](operations/ai_storage_cutover.md) govern the prepared release. The migration uses one PostgreSQL transaction, in-place table and column renames, and a transactional trigger-function replacement. The target code uses conventional Rails mappings. The catalogue extractor switches physical identifiers with the release and retains its SQLite format.
-
-The feasibility assessment recommends a separate maintenance window after 1A has run successfully on both services. Both web and worker can currently invoke `db:prepare` on independent deploys. Render's public maintenance gate leaves private consumers and the worker active unless they are separately held.
-
-- Run one versioned PostgreSQL transaction to rename the three tables and their foreign-key columns and replace the rating-quality score-source trigger function. Bound lock waits. Preserve IDs, indexes, checks, nullability, uniqueness, cascades and same-parent provenance. Implement and rehearse a transactional down path, including the original trigger. Test a populated up/down round trip with compatible writes between them.
-- Update literal Ratings history SQL and the catalogue extraction inputs. Keep published snapshot and persisted provenance contracts unless separately agreed. Remove transitional model and foreign-key mappings once the new application and schema start together.
-- Before approving the window, verify public traffic gating, private and operator access holds, worker drainage and shutdown, scheduler quiescence, autodeploy and post-deploy hook isolation, exact target and fallback builds, one authorised migration executor, a direct connection and role, and production recovery access and a usable recovery point. Rehearse release and rollback including a partially started replacement, and approve the maintenance window and rollback cutoff.
-- Keep the GoodJob queue. Verify the web privately against PostgreSQL, then start and verify the matching worker before reopening. If reverting, stop both consumers and reverse the DDL before starting the 1A builds. A compatible reverse migration preserves post-cutover writes. Use point-in-time restoration only when reversal or forward recovery is unsafe and reconcile effects and writes since the recovery point.
-
 ## Decisions to resolve in the owning tasks
 
-- Increment 1B needs a rehearsed operational sequence, approved outage and rollback cutoff, and verified recovery access.
 - Agree production content retention before enabling any workload capture. Verify hosted trace ingestion and queries before retiring legacy Langfuse exports.
 - Domain acceptance and versioning need their own storage choices and migration baselines. Keep old histories interpretable and verify current reads against the existing contracts.
 - Evaluation work needs approved representative cases, budgets and criteria. Film Analysis model design and rollout remain in its [separate proposal](film_analysis_proposal.md).

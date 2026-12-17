@@ -55,19 +55,15 @@ Git ignores common dump and export filenames. `bin/check-ignored-files` checks t
 
 ## Production schema changes
 
+For incompatible schema changes, rehearse with representative data and the target and fallback builds. Confirm a recoverable backup, a bounded cutover and decision owner, the exact target SHA and one authorised migration executor with a direct database session. Gate public, private and operator traffic independently. Pause producers and verify outgoing worker exit, database sessions and execution locks. A live replacement can temporarily overlap with its predecessor. Verify the schema and provenance privately before starting the matching worker and reopening. For rollback, isolate both consumers before a compatible reverse migration. If reversal is unsafe, agree forward recovery or restore and reconcile external effects. [Release checks](operations/third_party_services.md#production-deployment-validation)
+
 Render runs `bin/rails db:prepare` before switching traffic to the new web instance. The outgoing web instance can still serve requests after the migration runs. The web and GoodJob worker also deploy independently, so either service may run the previous version against the updated database. An empty table still has to support the queries issued by running code.
 
 1. **Add the replacement schema.** Keep the existing columns and keep new constraints compatible with writes from the running web and worker. For a rename, add the replacement column alongside the original. Verify locally that the versions currently live can still perform affected reads and writes after the migration.
 2. **Switch the web and worker code.** If both versions run at once, keep their reads and writes compatible for the overlap. Complete any required data migration before the new code depends on the migrated values. Verify that both services are on the intended commit, old processes have drained, a signed-in request exercises the changed path, and the worker completes an affected job. Check runtime logs for errors during the transition.
 3. **Drop obsolete columns in a separate release.** Once both services have stopped using the old columns, remove them in a later migration. Confirm that the running versions and the intended rollback version can operate after removal. A Render application rollback does not reverse a database migration.
 
-Increment 1B deployed on 16 December 2026 with a reversible metadata-only rename. The [production runbook](operations/ai_storage_cutover.md) records the coordinated cutover and rollback procedure.
-
-### On-demand Ratings reconciliation
-
-Render deploys production from `main` after GitHub CI passes. Rails schema migrations use the existing `db:prepare` commands. Ratings policy reconciliation is an explicitly authorised operation. Run `ratings:reconcile_quality_assessment_policies` or `ratings:reconcile_glutton_profile_policies` separately, with `RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1` in the intended worker shell. [Eligibility, counts and recovery](assessment_reruns.md#assessment-policy-changes)
-
-The [deployment validation checklist](operations/third_party_services.md#production-deployment-validation) covers the next authorised release. The [superseded feasibility investigation](tasks/production_deployment_feasibility.md) records the workflow dependency that prompted this change.
+Before the window, agree a recovery cutoff and decision owner. Include scheduler, private or bypass traffic, one-offs, background consumers and direct database sessions in the hold. Verify the mechanism that prevents an old process from reconnecting. Treat forced shutdown, unexplained sessions or locks, relevant prepared transactions and unknown migration outcomes as stop conditions. Use a fresh direct session after execution to check the migration version, affected schema and constraints, and application-level provenance. If reversing, keep both consumers isolated until their fallback build matches verified storage. Retain additive Foundation AI tables through an application rollback when they hold executions from the newer code. If reversal risks writes, choose forward repair or restore with the accountable operator and reconcile in-flight jobs and external side effects. The archived 1B procedure and rehearsal are [historical evidence](ai_and_film_analysis_references.md#private-documentation-archive).
 
 ## Accounts and mail
 
@@ -82,20 +78,6 @@ Run `bin/rails identity:cleanup_expired` for one bounded pass over expired guest
 ## Retained Community workflows
 
 Community endpoints are absent from the application router and its browser paths return 404. The test harness mounts retained routes to exercise the historical controllers. Shared navigation and forms omit Community controls. The retained alert jobs stop before enqueue or delivery. The `community:seed_protected_curation` task can still create local development fixtures. The printed post path is inaccessible in an ordinary development process.
-
-## CommunityUser staging cutover
-
-**Historical procedure.** This records the migration used with the retired staging environment.
-
-The cutover used one window with staging account and Community writes paused. Take a pre-cutover database backup, then run the export with the old schema. Run these commands from an application shell connected to the intended database. The export can be piped through Rails runner on the legacy release.
-
-```sh
-bin/rails runner - export /private/path/community-users.json < script/community_user_transfer.rb
-# Deploy the new application and run its schema migrations.
-bin/rails runner script/community_user_transfer.rb import /private/path/community-users.json
-```
-
-Bring the same private export into the post-deploy shell before importing. It contains public profile data and attribution IDs. Conduct acceptance stays on the registered account. Import checks the original IDs against the renamed CommunityUser references, restores profiles and validates the three foreign keys. It can be rerun with the same export. Check profile settings, posting eligibility and existing attribution before resuming writes. A fresh database starts with the new structure.
 
 ## Background processing
 
@@ -236,7 +218,7 @@ result.fetch(:film_quality_assessment).output # complete persisted judgments, po
 
 The service pins `jev-1.14.0` and uses the retained contextual-support questions. Code selects support >=0.60 within each category's maximum, descending support then Quality ID for ties. Category weights do not affect membership; ceilings are maxima. Initial assignment makes one bundled support request per film and collects no paragraph references. The request includes the film title, Wikipedia paragraphs and the evidence policy. The stored TMDB overview is retained in the source snapshot. New assessments retain empty paragraph evidence with a not-collected policy; historical paragraph evidence remains readable. Explicit manual-review evidence collection is deferred and should use one bundled request unless measured cost or provider limits justify splitting. Model judgments still need inspection; support is not an enjoyment score or proof of correctness.
 
-Accepted state is persisted as `Registry::FilmQuality` records with a `film_quality_assessment` reference. Production stores the reference in `film_qualities.film_quality_assessment_id` following the [coordinated cutover](operations/ai_storage_cutover.md). Any collected paragraph evidence is stored only in the assessment output; FilmQuality exposes no evidence reader. `Registry::FilmQualityAssessment` independently retains the assessment with source/definition snapshots, ordered sent requests in `input`, received responses and call count in `output`, all probabilities, evidence, selection decisions (threshold/category ceiling/rank), model/policies, usage/cost and optional trace ID. The assessment is immutable. FilmQuality associations show what Registry applied. Use the new assessment’s `output.business_operation_id` to find its Foundation execution and provider attempt. Historical assessments can lack this field. Manual and pre-existing associations may have no assessment; no history is fabricated for them. There is no receipt or status column on Film.
+The [Registry assessment and execution link](ai_maintainer_reference.md#storage-and-compatibility) identifies the IDs to inspect during diagnosis. Keep requests, responses and source payloads out of operational logs.
 
 Existing associations fail explicitly instead of being overwritten. Provider work precedes short write locks; changed sources/vocabulary or intervening assignments prevent application. A failed association write rolls back the new links and retains the completed assessment and technical invocation history. Stale assessments are retained but not applied. Provider failures retain a failed assessment with partial answers, safe errors and attempted-call history; requests blocked before sending are identified and excluded from the provider-call count. Usage/cost totals include validated responses only, and incomplete usage is flagged. Unparseable/transport failures have no JSON response to retain.
 

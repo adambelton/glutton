@@ -1,13 +1,15 @@
 # Horror launch manifest
 
-Audit date · 2026-11-15
+Historical launch input · 15 November 2026
+
+The recorded access routes are dated evidence. Keep the exact manifest available for manual catalogue workflows. The research master list and original selection evidence are preserved together in the [private catalogue research package](../ai_and_film_analysis_references.md#private-documentation-archive).
 
 The [launch manifest](horror_launch_manifest.json) contains 5,020 unique TMDB movie IDs in selection order. Each film is a released title classified as Horror by TMDB and has at least one recorded current access route in the UK, Ireland, US, Canada, Australia or New Zealand. Licensed digital access and sourceable physical media count across eras. Current general theatrical bookings also qualify. Watch-provider data comes from JustWatch via TMDB. Links record the provider or booking evidence for the market. [TMDB discovery](https://developer.themoviedb.org/reference/discover-movie) · [TMDB watch providers](https://developer.themoviedb.org/reference/movie-watch-providers)
 
 ## Selection
 
 - Started with 3,200 widely rated films. TMDB vote count is a proxy for familiarity. Popularity breaks vote-count ties.
-- Kept researched and development films that met the access and source checks, including 366 verified winners and 495 titles already in the local development database. 667 manifest films link back by title and TMDB ID to the [research master list](horror_catalogue_master_list.md).
+- Kept researched and development films that met the access and source checks, including 366 verified winners and 495 titles already in the local development database. 667 manifest films link back by title and TMDB ID to the [archived research master list](../ai_and_film_analysis_references.md#private-documentation-archive).
 - Filled the rest from TMDB discovery, sampling eras and languages in rounds. The selection has 432 films with 25 or fewer TMDB votes, 1,527 with a known non-English original language, and 83 recorded origin countries across co-productions.
 - Used 40 minutes as the bulk feature-length floor. The 57-minute *Host* (2020) qualifies. Resolved the research list’s ambiguous titles to specific editions. Separate remakes can qualify on their own TMDB record. 102 prior access holds remain outside the manifest. A current UK Blu-ray listing cleared the hold on *The Seventh Curse*.
 

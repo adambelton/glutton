@@ -3,13 +3,13 @@
 Status **Agreed direction. Domain implementation and validation pending.**  
 Owner **Film Analysis**, a planned independent product domain.
 
-This proposal governs future Film Analysis. Start implementation after the preceding increments in the [AI standardisation plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates). The [maintainer reference](ai_maintainer_reference.md) describes the running application. The [reference index](ai_and_film_analysis_references.md) identifies the private archive's authoritative editorial material, historical experiments and regression cases.
+This active implementation plan governs future Film Analysis. Move enduring decisions into maintained domain and architectural documentation when delivery is complete, then retire this plan. Start implementation after the preceding increments in the [AI standardisation plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates). The [maintainer reference](ai_maintainer_reference.md) describes the running application. The [reference index](ai_and_film_analysis_references.md) identifies the private archive's authoritative editorial material, historical experiments and regression cases.
 
 ## Purpose and ownership
 
 Film Analysis acquires, validates, interprets and maintains evidence-backed knowledge about films, particularly narrative construction and horror experience. Its knowledge supports reader-facing analysis, richer context for a later Registry JEV attribution study, and future comparison and enrichment. Give readers enough evidence to reconstruct how the film works. Give JEV scoped evidence, qualifications and conflicting readings without shaping the analysis around expected quality labels.
 
-Registry remains authoritative for canonical film identity, metadata, source links it already operates, vocabulary and quality attribution. Film Analysis owns its own evidence, analysis, editorial decisions and knowledge lifecycle, using the canonical Registry film ID. Ratings owns private journals, preferences and scoring. Shared reads respect the existing access boundary. Any collective use of personal evidence requires a separate agreement about processing, privacy and ownership. [Domain boundaries](domain_boundaries.md)
+Registry remains authoritative for canonical film identity, metadata, source links it already operates, vocabulary and quality attribution. Film Analysis owns its own evidence, analysis, editorial decisions and knowledge lifecycle, using the canonical Registry film ID. Ratings owns private journals, preferences and scoring. Shared reads respect the existing access boundary. Any collective use of personal evidence requires a separate agreement about processing, privacy and ownership. [Domain boundaries](architecture_brief.md)
 
 **Current implementation.** Registry has canonical films, source context and initial JEV quality attribution. The historical preview, film-brief migration and authoring workflow are outside the deployable baseline. The existing private archive and development publications remain recovery and regression references. Production seeding will use newly accepted knowledge from the validated workflow. The 257 historical development briefs remain archived.
 
@@ -32,6 +32,8 @@ A stable knowledge resource identifies each analysed film. Record the cut and ev
 The architecture preference is for **Film Analysis to own brief composition, validation, persistence, revision history and publication**. Registry consumes the published brief through an explicit authorization-aware cross-domain read. Every published brief revision identifies the exact knowledge revision used to produce it. Updating accepted knowledge does not implicitly republish a brief, and a presentation correction can create a brief revision against the same knowledge revision. Registry presentation alone does not give Registry ownership of the analytical lifecycle. Revisit ownership only if a future Registry-specific editorial representation develops an independent business lifecycle.
 
 Use persistent database records from the first hybrid implementation. Codex-assisted work and future automated runs must submit, validate, review and accept through the same contracts and domain actions. Local files can carry bounded handoffs and rendered outputs. They do not establish current workflow state, authority or eligibility. The exact relational and structured-document design, revision membership representation and boundary for retained source bytes are decisions for implementation.
+
+The [independent knowledge commitment](product_brief.md#independent-film-knowledge) concerns human-stewarded factual and narrative reference. Keep attribution, source and edition boundaries and rights with accepted evidence. The narrower commitment to appropriate reuse does not expose private observations, collective experiential intelligence or third-party assets outside their permissions. Registry can consume the published representation or separately consider its evidence for quality attribution under a defined, authorised read. Acceptance in Film Analysis does not mutate Registry’s canonical identity or accepted qualities. The interface, publication and persistence design remain decisions within their owning work. Structured public contribution and distribution are deferred.
 
 ## Editorial and evidence standard
 
@@ -134,6 +136,8 @@ Evaluate which responsibilities suit deterministic Ruby, judgment models, genera
 Choose models and allocate responsibilities after comparing quality, reliability, evidence fidelity, cost and execution duration on representative cases. These are candidates for evaluation. Provider selection and responsibility allocation belong to Film Analysis implementation.
 
 ## Validation and rollout
+
+Develop Film Analysis instrumentation with the workflow through the shared OpenTelemetry pipeline. Use both the four-film pilot and fifty-film validation pool to learn Honeycomb and establish queries for execution efficiency, including time spent queued or waiting, step latency, repeated work, usage and cost per accepted brief. Use observed failure and recovery patterns to decide which queries should become reusable boards or operational alerts. Keep private evidence and model payloads out of telemetry. [Application observability direction](ai_architecture_standardisation.md#production-observability)
 
 ### Four-film validation gate
 
