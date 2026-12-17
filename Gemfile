@@ -16,6 +16,7 @@ gem "opentelemetry-instrumentation-active_job", "~> 0.13.0", require: false
 gem "opentelemetry-sdk"
 gem "opentelemetry-exporter-otlp"
 gem "openai"
+gem "ruby_llm", "2.2.3"
 # S3-compatible access to the independent R2 account deletion log.
 gem "aws-sdk-s3", "~> 1.242"
 # Use the Puma web server [https://github.com/puma/puma]

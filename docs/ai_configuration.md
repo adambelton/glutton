@@ -4,6 +4,8 @@ Owner: Foundation / observability.
 
 Rails configures the official OpenAI Ruby client and an isolated OpenTelemetry provider for Langfuse. No requests run at boot. The former generated-analysis runner is retired; current quality matching uses supplied source context and JEV. Only explicitly instrumented operations are exported, not Rails requests, SQL or arbitrary HTTP traffic.
 
+For native specialists, see the [Foundation provider defaults and execution boundary](ai_maintainer_reference.md#running-a-specialist) and the [application OpenTelemetry exporter](ai_maintainer_reference.md#native-tracing-and-exporters). The settings below describe the existing production clients and legacy Langfuse traces.
+
 ## Environment
 
 Set secrets in `.env.development` locally (already ignored by Git), or through the deployment's environment/secrets configuration:

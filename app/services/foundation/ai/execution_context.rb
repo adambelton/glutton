@@ -1,0 +1,222 @@
+module Foundation
+  module AI
+    class ExecutionContext
+      SCOPE = OpenTelemetry::Context.create_key("glutton.ai.operation")
+      INVOCATION = :glutton_ai_invocation
+      IDENTIFIER = /\A[a-zA-Z0-9][a-zA-Z0-9_.:\/-]{0,127}\z/
+      UUID = /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i
+
+      def self.current
+        OpenTelemetry::Context.value(SCOPE)
+      end
+
+      def self.invocation
+        Fiber[INVOCATION]
+      end
+
+      def self.require_autocommit!
+        Execution.with_connection do |connection|
+          raise Errors::ExecutionUnavailable, "AI invocation requires an autocommit boundary" if connection.transaction_open?
+        end
+      end
+
+      def self.failure_kind(error)
+        case error
+        when RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, ArgumentError then "preflight"
+        when Faraday::TimeoutError, Timeout::Error then "timeout"
+        when RubyLLM::ConnectionError
+          error.timeout? ? "timeout" : "connection"
+        when Faraday::ConnectionFailed then "connection"
+        when RubyLLM::RateLimitError then "rate_limit"
+        when RubyLLM::CancelledError then "cancelled"
+        when RubyLLM::Error then "provider_error"
+        else "invocation_error"
+        end
+      end
+
+      def initialize(user:, operation_id:, specialist:, operation:, provider:, model:,
+        configuration_version: nil, instruction_version: nil, schema_version: nil, capture_content: false, capture_input: nil)
+        @user = user
+        @operation_id = operation_id
+        @metadata = { specialist:, operation:, configuration_version:, instruction_version:, schema_version: }.compact
+        unless UUID.match?(operation_id) && [ *@metadata.values, provider, model ].all? { |value| IDENTIFIER.match?(value) }
+          raise ArgumentError, "AI execution metadata requires a UUID and static identifiers"
+        end
+        if capture_content && (user.nil? || capture_input.nil?)
+          raise ArgumentError, "AI content capture requires an owner and explicit input"
+        end
+        @provider, @model = provider, model
+        @capture_input = capture_input if capture_content
+      end
+
+      # Failed local preflight is recorded even if RubyLLM never opens an invocation.
+      # A domain validates and applies the returned result after this call.
+      def run(preflight: nil, &block)
+        dup.run_operation(preflight:, &block)
+      end
+
+      protected
+
+      def run_operation(preflight:)
+        self.class.require_autocommit!
+        OpenTelemetry::Context.with_value(SCOPE, self) do
+          preflight&.call
+          yield.tap { raise Errors::ExecutionUnavailable if @unavailable }
+        rescue Errors::ExecutionUnavailable
+          raise
+        rescue StandardError => error
+          raise Errors::ExecutionUnavailable, "AI execution accounting failed", cause: nil if @unavailable
+
+          if @invocation_started
+            raise Errors::InvocationFailed, self.class.failure_kind(error), cause: nil
+          end
+
+          # Validation and model resolution may fail before RubyLLM opens an invocation.
+          create_execution(provider: @provider, model: @model).finish!(status: "rejected", failure_kind: "preflight")
+          raise Errors::InvocationFailed, "preflight", cause: nil
+        end
+      end
+
+      public
+
+      def invoke(provider:, model:)
+        raise Errors::ExecutionUnavailable if @unavailable
+
+        self.class.require_autocommit!
+        @invocation_started = true
+        execution = create_execution(provider:, model:)
+        invocation = Invocation.new(execution)
+        previous = Fiber[INVOCATION]
+        Fiber[INVOCATION] = invocation
+        begin
+          result = yield
+          invocation.verify_persistence!
+          invocation.persist do
+            execution.finish!(status: "succeeded")
+          end
+          result
+        rescue Errors::ExecutionUnavailable
+          raise
+        rescue StandardError => error
+          invocation.verify_persistence!
+          invocation.persist do
+            status = invocation.attempted? ? "failed" : "rejected"
+            execution.finish!(status:, failure_kind: self.class.failure_kind(error))
+          end
+          raise
+        ensure
+          Fiber[INVOCATION] = previous
+        end
+      rescue Errors::ExecutionUnavailable
+        @unavailable = true
+        raise
+      end
+
+      private
+
+      def create_execution(provider:, model:)
+        span = OpenTelemetry::Trace.current_span.context
+        Execution.transaction do
+          if @user.present?
+            owner = Identity::User.lock.find_by(id: @user.id, deletion_replay_id: @user.deletion_replay_id)
+            raise Errors::ExecutionUnavailable, "AI execution owner unavailable" if owner.nil?
+          end
+          execution = Execution.create!(**@metadata, operation_id: @operation_id, user: @user, started_at: Time.current,
+            requested_provider: provider, requested_model: model,
+            trace_id: (span.hex_trace_id if span.valid?), span_id: (span.hex_span_id if span.valid?))
+          if @capture_input
+            ExecutionContent.create!(execution:, input: @capture_input)
+          end
+          execution
+        end
+      rescue ActiveRecord::ActiveRecordError
+        raise Errors::ExecutionUnavailable, "AI execution admission failed", cause: nil
+      end
+
+      class Invocation
+        def initialize(execution)
+          @execution = execution
+        end
+
+        def correlate!
+          context = OpenTelemetry::Trace.current_span.context
+          return unless context.valid?
+
+          span = OpenTelemetry::Trace.current_span
+          span.set_attribute("glutton.ai.execution.id", @execution.id)
+          span.set_attribute("glutton.ai.operation.id", @execution.operation_id)
+          return if @span_recorded
+
+          persist do
+            updated = Execution.where(id: @execution.id).update_all(trace_id: context.hex_trace_id, span_id: context.hex_span_id)
+            raise Errors::ExecutionUnavailable if updated.zero?
+          end
+          @span_recorded = true
+        end
+
+        def start_attempt(entry)
+          verify_persistence!
+          ExecutionContext.require_autocommit!
+          @attempted = true
+          persist { @execution.attempts.create!(provider: entry.provider, model: entry.model, started_at: Time.current) }
+        end
+
+        def attempted?
+          @attempted
+        end
+
+        def observe(attempt, entry, error:, observed_usage:, raw_response:)
+          tokens = entry.succeeded? || observed_usage ? entry.tokens : RubyLLM::Tokens.new
+          cost = entry.cost.total if entry.succeeded? || observed_usage
+          cost_source = tokens.reported_cost.nil? ? "estimated" : "reported" unless cost.nil?
+          response = error.response if error.respond_to?(:response)
+          response ||= raw_response
+          responded = entry.succeeded? || response.present?
+          failure_kind = if !entry.succeeded? && response&.status.to_i.between?(200, 299)
+            "invalid_response"
+          elsif entry.cancelled? && error.nil?
+            "interrupted"
+          elsif !entry.succeeded?
+            ExecutionContext.failure_kind(error)
+          end
+
+          persist do
+            attempt.observe!(status: entry.status.to_s, delivery: (responded ? "responded" : "unknown"),
+              failure_kind:, tokens:, cost:, cost_source:, **provider_identifiers(response))
+          end
+        end
+
+        def record_output
+          persist do
+            content = ExecutionContent.find_by(execution_id: @execution.id)
+            content&.record_output!(yield) if content.present?
+          end
+        end
+
+        def verify_persistence!
+          raise Errors::ExecutionUnavailable, "AI execution accounting failed" if @persistence_failed
+        end
+
+        def persist
+          yield
+        rescue ActiveRecord::ActiveRecordError, Errors::ExecutionUnavailable
+          @persistence_failed = true
+          raise Errors::ExecutionUnavailable, "AI execution accounting failed", cause: nil
+        end
+
+        private
+
+        def provider_identifiers(response)
+          return {} unless response.is_a?(Faraday::Response)
+
+          request_id = response.headers["x-request-id"]
+          response_id = response.body["id"] if response.body.is_a?(Hash)
+          {
+            provider_request_id: (request_id if request_id.is_a?(String) && /\Areq[_-][a-zA-Z0-9-]{1,100}\z/.match?(request_id)),
+            provider_response_id: (response_id if response_id.is_a?(String) && /\A(?:resp_|chatcmpl-)[a-zA-Z0-9-]{1,100}\z/.match?(response_id))
+          }
+        end
+      end
+    end
+  end
+end

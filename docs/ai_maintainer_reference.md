@@ -231,3 +231,65 @@ bin/rails test test/services/ratings/taste_profiling/refresh_taste_profile_test.
 - **Established by test assertions.** The linked cases exercise source changes and zero-match attribution, scoring rollback and supersession, profile citation validation and stale results, and redacted operation/AI trace separation. The Increment 1A Rails and browser suites exercised these regression cases with stubbed provider responses. [Registry assessment storage tests](../test/models/registry/film_quality_assessment_test.rb) · [Rating assessment tests](../test/models/ratings/rating_quality_assessment_test.rb) · [Monitoring tests](../test/integration/activity_monitoring_test.rb)
 - **Documented intent.** Later re-attribution and editorial approval of an already accepted film set are documented designs. They cannot be operated through the initial-assignment retry. [Registry workflow proposal](film_quality_review_workflow.md)
 - **Provider and runtime boundaries.** Official references confirm the request families and supported concepts. Effective tenant settings, current provider availability, real model quality, provider billing and end-to-end hosted ingestion were not verified against live services. [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [TypeSafe quick start](https://docs.typesafe.ai/introduction/quickstart.md) · [Langfuse OTLP](https://langfuse.com/integrations/native/opentelemetry)
+
+
+## Foundation AI
+
+`Foundation::AI` owns the RubyLLM connection configuration, execution correlation, accounting, content policy and tracing. The first production workloads still use the configured clients described above. The native integration is exercised by synthetic specialists in [Foundation execution tests](../test/services/foundation/ai/execution_context_test.rb).
+
+### Running a specialist
+
+Define the specialist in the domain that owns its output. Supply an explicit model and provider, choose the protocol where relevant, and version the instructions, schema and workload policy alongside it. Foundation uses the existing `OPENAI_API_KEY` and `TYPESAFE_API_KEY`. Missing keys permit Rails boot and cause local rejection on use. Chat and judgment have no implicit default model. The native client defaults to a 5-second connect timeout, 60-second request and stream idle timeouts, and zero transport retries. These defaults are independent of the current TypeSafe client's elapsed deadline. Transport bodies are never logged by the Foundation client. Native Rails usage ledger persistence is disabled.
+
+```ruby
+class SummarizeSample < RubyLLM::Agent
+  model "gpt-4.1-mini", provider: :openai, protocol: :chat_completions
+  instructions "Summarize the supplied sample in one sentence."
+  schema do
+    string :summary
+  end
+end
+
+class AssessSample < RubyLLM::Judge
+  model "jev-1.14.0", provider: :typesafe, assume_model_exists: true
+end
+
+summary = Foundation::AI::ExecutionContext.new(
+  user: viewer, operation_id: operation_uuid, specialist: "SummarizeSample",
+  operation: "summarize_sample", provider: "openai", model: "gpt-4.1-mini",
+  instruction_version: "1", schema_version: "1", configuration_version: "1"
+).run { SummarizeSample.new.ask(sample_text) }
+
+questions = sample_labels.to_h do |label|
+  [label.id, { type: :probability, instructions: label.question }]
+end
+judgment = Foundation::AI::ExecutionContext.new(
+  user: viewer, operation_id: operation_uuid, specialist: "AssessSample",
+  operation: "assess_sample", provider: "typesafe", model: "jev-1.14.0",
+  instruction_version: "1", configuration_version: "1"
+).run { AssessSample.judge({ sample: sample_text }, questions: questions) }
+```
+
+Use an internal UUID for business correlation and code-defined identifiers for metadata. Pass `user: nil` explicitly for genuinely system-owned inference. Validate and apply the result in the owning domain after `run` returns. The example shows the technical entry point. Use the [Increment 3 gates](ai_architecture_standardisation.md#increment-3-behavioural-parity) before migrating a production workload.
+
+### Persistence and recovery
+
+An execution is one logical model round or judgment. Each retry or fallback is a separate attempt under that execution. A tool can trigger later model rounds with separate execution IDs, all sharing the operation UUID. PostgreSQL assigns UUIDs before dispatch. Each attempt finishes by conditional update of its pending row, so duplicate completion cannot overwrite or count it twice. Reported cost takes precedence over a RubyLLM pricing estimate when available. Unknown usage or costs are null. Derive totals from attempts and account for missing values when reporting them. Recognised provider request headers and response IDs occupy separate nullable columns.
+
+Use an autocommit boundary on the application database. Commit the captured business inputs first, call the specialist without a database transaction, then use a short transaction to recheck the inputs and apply the result. A later rollback leaves technical history intact. Failed local preflight can leave a rejected execution with no attempts. An attempt reservation marks the last local point before provider dispatch. A network timeout or abrupt interruption can leave delivery unknown even if the provider processed the request. No transaction spans PostgreSQL and the provider, so exactly-once delivery cannot be guaranteed.
+
+`Foundation::Errors::ExecutionUnavailable` stops dispatch when admission or accounting fails and may indicate a successful external call whose result was never persisted. Treat it as a reconciliation outcome, including when an account disappeared. Do not attach a blind job retry. Inspect old `running` executions and `pending` attempts using execution and trace IDs, the available response identifiers and provider billing. Rows alone cannot establish whether to retry. Foundation does not automatically reconcile or redispatch them. `Foundation::Errors::InvocationFailed` reports a sanitized technical reason. Preserve that boundary when translating errors for a workload.
+
+RubyLLM 2.2.3 emits spans for agent, chat, judgment and tool activity. Chat spans are per model candidate, so a fallback is another native span within the same durable execution. Public `Chat#generate` groups the round. The version-pinned usage tracker hook supplies a durable attempt reservation and correlates completion by native entry identity. The completed usage notification cannot supply either guarantee by itself. The supported persisted paths are chat rounds and judgments. Upgrade the pin with the Foundation integration suite, especially retry ordering and interruption cases.
+
+### Private execution content
+
+Capture defaults to disabled. The explicit `capture_content: true` workload policy requires an owner and a caller-selected `capture_input` snapshot. Store only the approved evidence or an opaque reference to immutable, separately authorised domain evidence. The captured output is the native result projection, and the input snapshot can omit prompt, wire or tool details. Retention is insufficient for exact request replay. No production workload enables capture.
+
+Read and purge stored content through `ExecutionContent.read_for!(user:, execution_id:)` and `delete_for!` with the authenticated owner. Query access checks both the account ID and the deletion replay identity. Independent content deletion keeps execution metadata. Account closure cascades through execution, attempts and content. Restore replay uses the same account deletion path and database cascade. An invocation with a deleted owner cannot recreate these records. Keep content tables and private metadata out of shared development data and exports. [Development data rules](development.md#operational-data)
+
+### Native tracing and exporters
+
+Native RubyLLM tracing uses the application's OpenTelemetry provider. Export is optional and independent of execution persistence. The application pipeline accepts operation, Active Job and native RubyLLM spans, strips exception events and descriptive status text, and excludes untrusted native response and tool identifiers from export. Trace identifiers correlate execution rows with model spans. Use the existing job and domain-event trace propagation across process boundaries. Set the operation UUID in job arguments where the business operation spans jobs.
+
+Existing Honeycomb configuration remains supported. For another compatible OTLP HTTP/protobuf destination set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the full trace endpoint and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` as required. Explicit OTLP endpoint configuration takes precedence over the Honeycomb shortcut. With neither configured, native instrumentation runs with local trace context and no exporter. The legacy scoped Langfuse traces continue through their current exporter while production workloads still use their existing clients. [Operational verification](operations/third_party_services.md#native-ai-traces)

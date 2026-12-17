@@ -72,7 +72,7 @@ Screen every form independently against the whole film. A **defining** form cont
 
 ## Eleven isolated specialist responsibilities
 
-Create one specialist class per responsibility. Each has narrow decision authority, versioned instructions and structured input and output. Give every task its own analytical context and scoped evidence packet, even when the same model can perform several roles. Concurrency can change scheduling, but does not combine role contexts or authorization. Use Foundation AI and the appropriate RubyLLM capability for production-backed invocation.
+Create one specialist class per responsibility. Each has narrow decision authority, versioned instructions and structured input and output. Give every task its own analytical context and scoped evidence packet, even when the same model can perform several roles. Concurrency can change scheduling, but does not combine role contexts or authorization. Use `Foundation::AI` execution context with native `RubyLLM::Agent` and `RubyLLM::Judge` specialists for production-backed invocation. Film Analysis owns evidence, schemas and publication decisions. Use the Foundation operation UUID to correlate several model invocations to a specialist operation. Agree retention and access before enabling Film Analysis content capture. [Foundation AI](ai_maintainer_reference.md#foundation-ai)
 
 | Specialist | Authoritative inputs | Output and decision boundary |
 | --- | --- | --- |
