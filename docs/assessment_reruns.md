@@ -94,12 +94,13 @@ Seed loads and operators can call initial assignment directly. See the [initial 
 
 ## Operator recovery
 
-Run these in the intended environment with [AI configuration](ai_configuration.md) in place. The entry points still apply the usual eligibility checks and can make live provider calls.
+Run these in the intended environment with [AI configuration](ai_configuration.md) in place. The entry points still apply the usual eligibility checks and can lead to live provider calls.
 
 | What to recover | Entry point | What to check |
 | --- | --- | --- |
 | A failed rating quality assessment | `Ratings::AssessRatingQualitiesJob.enqueue!(rating_id)` | Check the failure and request budget before enqueueing. The worker skips deleted and superseded rating IDs, and skips work when applied scores already cover the current profile revision and applicable evidence policies. A failed provider call leaves the last applied scores intact. |
-| Pending Glutton Profile assessments, or one active viewer | `Ratings::TasteProfiling::ProcessProfileRefreshes.call` for pending requests, or `Ratings::TasteProfiling::ProcessProfileRefreshes.call(user_id: user_id)` for one viewer | Inspect the returned `revisions` and `failures`. When the journals and synthesis policy still match, refresh returns the existing revision. A failed refresh keeps the previous revision and any pending request for a later scheduled pass. |
+| Pending Glutton Profile refreshes | `Ratings::RefreshTasteProfilesJob.enqueue_sweep!` | Retry pending work through GoodJob, which serializes it with scheduled and individual refreshes. Check pending requests, the job log and accepted revisions. A failure keeps the previous revision and any pending request for another pass. |
+| Individual Glutton Profile refresh | An active superuser uses the refresh control on their own profile or calls `Ratings::TasteProfiling::RefreshOwnTasteProfile.enqueue!(user_id:)` with their ID | The operation checks authorisation before enqueue and again in the worker. When journals and policy still match, the existing revision is reused. |
 | Failed rating quality reassessments after profile publication | `Ratings::ReassessRatingQualitiesJob.enqueue!(user_id: user_id, profile_revision_id: revision_id)` | Use the current pending revision. Ratings skips individual ratings already assessed for that revision. |
 | An initial film assessment that failed or found zero supported qualities | `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` for one film, or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: film_ids)` for a selected batch | Use films with usable source context and no accepted qualities. Registry keeps failed assessments and warnings for review. See [initial assignment](development.md#assign-initial-film-qualities). |
 | A failed policy reconciliation command | Rerun the relevant authorised [Ratings task](#assessment-policy-changes). | Earlier records may have committed. Admission preserves unfinished jobs and pending requests. For an assessment that has already failed, inspect the failure and choose one recovery route. |

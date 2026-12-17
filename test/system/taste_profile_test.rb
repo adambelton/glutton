@@ -284,7 +284,7 @@ class TasteProfileTest < ApplicationSystemTestCase
         "conclusions" => [ { "anchor" => profile, "claim" => "Enjoys gradual tension.", "explanation" => "Two journals describe the build favourably.",
           "citations" => profile_citations(input) } ] }
     end)
-    result = Ratings::TasteProfiling::ProcessProfileRefreshes.call(user_id: user.id, client:)
+    result = Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client:)
     assert_empty result.fetch(:failures)
 
     page.driver.with_playwright_page { |browser_page| browser_page.clock.fast_forward(15_000) }

@@ -350,7 +350,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
         "usage" => { "input" => 10, "output" => 2 } }
     end)
     stub_const(Ratings::TasteProfiling::GenerateTasteProfile, :INSTRUCTIONS, "Previous synthesis policy") do
-      Ratings::TasteProfiling::ProcessProfileRefreshes.call(user_id: viewer.id, client:)
+      Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client:)
     end
   end
 

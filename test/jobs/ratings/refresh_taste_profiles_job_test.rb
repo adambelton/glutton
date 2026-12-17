@@ -5,6 +5,7 @@ require Rails.root.join("test/support/taste_profile_openai_stub")
 class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
   include TasteProfileOpenaiStub
   Job = Ratings::RefreshTasteProfilesJob
+  RefreshOwnTasteProfile = Ratings::TasteProfiling::RefreshOwnTasteProfile
 
   setup do
     @adapter = Job.queue_adapter
@@ -101,18 +102,61 @@ class Ratings::RefreshTasteProfilesJobTest < ActiveSupport::TestCase
     end
     Rails.application.config.x.openai_client = taste_profile_openai_stub(synthesizer)
 
-    assert Job.perform_later(user.id)
-    assert_equal false, Job.perform_later(user.id)
-    assert Job.perform_later(other.id)
+    assert_equal :queued, RefreshOwnTasteProfile.enqueue!(user_id: user.id)
+    assert_equal :already_queued, RefreshOwnTasteProfile.enqueue!(user_id: user.id)
+    assert_raises(Identity::Errors::SuperuserRequired) { RefreshOwnTasteProfile.enqueue!(user_id: other.id) }
+    assert_empty requests
     jobs = GoodJob::Job.where(job_class: Job.name, cron_key: nil)
-    2.times do
-      assert_nil jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
-    end
+    assert_nil jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
 
     assert_equal [ "Reflection #{user.id}" ], requests
     assert Ratings::TasteProfile.exists?(user:)
     refute Ratings::TasteProfile.exists?(user: other)
     assert Ratings::TasteProfileRefreshRequest.exists?(user: other)
+  end
+
+  test "an individual job rechecks authorisation before consuming pending work" do
+    user = Identity::UserRegistered.create!(email_address: "revoked-refresh@example.test", password: "a long test password",
+      password_confirmation: "a long test password", email_confirmed_at: Time.current, superuser: true)
+    2.times { add_profile_evidence(user) }
+    pending = Ratings::TasteProfileRefreshRequest.find_by!(user:)
+    Rails.application.config.x.openai_client = taste_profile_openai_stub(->(**) { flunk "Revoked refresh contacted the provider" })
+
+    assert_equal :queued, RefreshOwnTasteProfile.enqueue!(user_id: user.id)
+    user.revoke_superuser!(actor: user)
+    assert_nil profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+
+    unchanged = Ratings::TasteProfileRefreshRequest.find_by!(user:)
+    assert_equal pending.generation, unchanged.generation
+    assert_nil unchanged.processing_job_id
+    refute Ratings::TasteProfile.exists?(user:)
+  end
+
+  test "the bulk worker can recover a failed individual refresh" do
+    user = Identity::UserRegistered.create!(email_address: "retry-refresh@example.test", password: "a long test password",
+      password_confirmation: "a long test password", email_confirmed_at: Time.current, superuser: true)
+    2.times { add_profile_evidence(user) }
+    pending = Ratings::TasteProfileRefreshRequest.find_by!(user:)
+    attempts = 0
+    Rails.application.config.x.openai_client = taste_profile_openai_stub(lambda do |**|
+      attempts += 1
+      raise Ratings::Errors::TasteProfileRefreshFailed.new(reason: :provider_failure) if attempts == 1
+
+      { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
+        "usage" => { "input" => 10, "output" => 2 } }
+    end)
+
+    assert_equal :queued, RefreshOwnTasteProfile.enqueue!(user_id: user.id)
+    assert_nil profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    assert_equal pending.generation, Ratings::TasteProfileRefreshRequest.find_by!(user:).generation
+    assert_nil pending.reload.processing_job_id
+    refute Ratings::TasteProfile.exists?(user:)
+
+    assert_equal :queued, Job.enqueue_sweep!
+    assert_nil profile_jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
+    assert_equal 2, attempts
+    assert Ratings::TasteProfile.find_by!(user:).current_revision
+    refute Ratings::TasteProfileRefreshRequest.exists?(user:)
   end
 
   test "an operator can queue an immediate sweep while a scheduled sweep and a delayed retry exist" do

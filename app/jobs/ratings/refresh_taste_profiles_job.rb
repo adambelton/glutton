@@ -24,12 +24,13 @@ module Ratings
     end
 
     def perform(user_id = nil)
-      if user_id.present?
-        user = Identity::User.find_by(id: user_id)
-        return unless user&.active? && user.superuser?
+      result = if user_id.present?
+        TasteProfiling::RefreshOwnTasteProfile.call(user_id:, job_id:)
+      else
+        TasteProfiling::ProcessPendingProfileRefreshes.call(job_id:)
       end
 
-      failures = TasteProfiling::ProcessProfileRefreshes.call(user_id:, job_id:).fetch(:failures)
+      failures = result.fetch(:failures)
       if failures.present?
         Rails.logger.warn("Ratings taste profile refresh failures: #{failures.values.tally}")
       end

@@ -346,7 +346,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     generation = Ratings::TasteProfiling::GenerateTasteProfile
     previous = stub_const(generation, :INSTRUCTIONS, "Previous synthesis instructions") do
       revision = refresh { |**| synthesis }
-      Ratings::TasteProfiling::ProcessProfileRefreshes.call(client: nil)
+      Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client: nil)
       revision
     end
 
@@ -355,7 +355,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     end
     pending = Ratings::TasteProfileRefreshRequest.find_by!(user: @user)
     failing_client = taste_profile_openai_stub(->(**) { raise Timeout::Error, "provider unavailable" })
-    failure = Ratings::TasteProfiling::ProcessProfileRefreshes.call(client: failing_client)
+    failure = Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client: failing_client)
     assert_equal({ @user.id => :provider_failure }, failure.fetch(:failures))
     assert_equal previous, current_revision
     assert_equal({ eligible: 1, requested: 0 }, Ratings::TasteProfiling::RequestPolicyRefreshes.enqueue!.slice(:eligible, :requested))
@@ -366,7 +366,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       assert_equal 2, input.fetch("note_changes").size
       synthesis("").merge("summary" => "", "conclusions" => [])
     end)
-    result = Ratings::TasteProfiling::ProcessProfileRefreshes.call(client:)
+    result = Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client:)
 
     refute_equal previous.id, current_revision.id
     assert_equal({ revisions: { @user.id => current_revision.id }, failures: {} }, result)

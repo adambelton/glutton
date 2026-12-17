@@ -2,7 +2,7 @@ require "test_helper"
 
 require Rails.root.join("test/support/taste_profile_openai_stub")
 
-class Ratings::ProcessProfileRefreshesTest < ActiveSupport::TestCase
+class Ratings::ProcessPendingProfileRefreshesTest < ActiveSupport::TestCase
   include TasteProfileOpenaiStub
   setup do
     @film = Registry::Film.create!(title: "Quiet Dread")
@@ -113,7 +113,7 @@ class Ratings::ProcessProfileRefreshesTest < ActiveSupport::TestCase
       citations = profile_citations(input)
       response ? response.call(notes, citations) : synthesis(notes, citations)
     end
-    Ratings::TasteProfiling::ProcessProfileRefreshes.call(client: taste_profile_openai_stub(synthesizer))
+    Ratings::TasteProfiling::ProcessPendingProfileRefreshes.call(job_id: SecureRandom.uuid, client: taste_profile_openai_stub(synthesizer))
   end
 
   def synthesis(notes, citations)
