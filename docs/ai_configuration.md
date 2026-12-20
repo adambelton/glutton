@@ -27,6 +27,8 @@ The legacy diagnostic client uses a 60-second timeout and zero automatic retries
 
 ## Native provider and observability
 
+Edit static model and inference settings in the native specialist declaration. Edit an allocation in the service that enforces it. Foundation owns provider pricing, transport and timeout settings. External versioned instructions, question policies and schemas live beside their owning operations. Deployment credentials and exporter settings remain in Rails configuration and the environment. [Configuration reference and change procedures](ai_maintainer_reference.md#4-configuration-reference)
+
 Current judgment settings and evidence ownership are described in the [maintainer reference](ai_maintainer_reference.md#ratings-native-judgments). The shared exporter uses an explicit `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` when set, or the Honeycomb settings described under [native tracing](ai_maintainer_reference.md#native-tracing-and-exporters). The [operator diagnostics](operations/third_party_services.md#native-ai-traces) describe how to check hosted receipt and privacy.
 
 ## Existing legacy integration

@@ -1,5 +1,5 @@
 module ActivityMonitoring
-  class OperationSpan
+  class Operation
     HEALTHY = :healthy
     OVERDUE = :overdue
     private_constant :HEALTHY, :OVERDUE

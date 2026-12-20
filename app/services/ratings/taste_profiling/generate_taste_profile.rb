@@ -1,7 +1,9 @@
 module Ratings
   module TasteProfiling
     class GenerateTasteProfile
-      MAXIMUM_REQUEST_BYTES = JSON.parse(Rails.root.join("config/taste_profile_synthesis.json").read).fetch("maximum_request_bytes")
+      MAXIMUM_REQUEST_BYTES = 4_000_000
+      SYNTHESIS_NAME = "taste_profile".freeze
+      SYNTHESIS_PHASE = "synthesize-taste-profile".freeze
       VERSIONS = %w[1 2].freeze
       CURRENT_VERSION = VERSIONS.last
       INSTRUCTIONS = File.read(File.join(__dir__, "taste_profile_prompt_v#{CURRENT_VERSION}.txt")).freeze
@@ -114,19 +116,15 @@ module Ratings
         request = Foundation::AI::OpenAIResponsesRequest.new(schema: SCHEMA)
         response = execution.run(preflight: -> { raise ArgumentError, "Profile synthesis input limit" if over_limit }) do
           chat = TasteProfileSpecialist.new(context:).chat.with_instructions(INSTRUCTIONS)
-            .with_schema(name: "taste_profile", schema: SCHEMA, strict: true)
-          chat.ask_later(evidence)
-          request.run(chat:, input: evidence) { chat.generate }
+            .with_schema(name: SYNTHESIS_NAME, schema: SCHEMA, strict: true)
+          request.generate(chat:, input: evidence)
         end
 
-        raw = response.raw
-        sent = request.request
-        @input << { "phase" => "synthesize-taste-profile", "request" => sent }
+        @input << { "phase" => SYNTHESIS_PHASE, "request" => request.request }
         @provider_response = request.result
-        settings = { "requested_model" => sent.fetch("model"), "effort" => sent.fetch("reasoning").fetch("effort"),
-          "max_output_tokens" => sent.fetch("max_output_tokens"), "maximum_request_bytes" => MAXIMUM_REQUEST_BYTES }
+        settings = request.settings.merge("maximum_request_bytes" => MAXIMUM_REQUEST_BYTES)
         @provider_response.merge("provider" => response.provider, "model" => response.model,
-          "usage" => { "input" => raw.body.dig("usage", "input_tokens"), "output" => raw.body.dig("usage", "output_tokens") }, "settings" => settings)
+          "usage" => request.raw_token_totals, "settings" => settings)
       rescue Foundation::Errors::InvocationFailed => error
         reason = if over_limit
           :input_limit

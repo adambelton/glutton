@@ -30,7 +30,7 @@ module Ratings
         ensure_current!(rating_film, rating)
         profile_revision = TasteProfile.find_by(user_id: rating_film.user_id)&.current_revision
         unless rating.can_assess_qualities_for?(profile_revision&.id, journal_policy: @journal_policy, profile_policy: @profile_policy)
-          ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::ALREADY_ASSESSED)
+          ActivityMonitoring.already_assessed
           return
         end
 

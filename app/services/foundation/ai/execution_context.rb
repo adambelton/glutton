@@ -1,7 +1,9 @@
 module Foundation
   module AI
     class ExecutionContext
+      SCOPE = :glutton_ai_execution
       INVOCATION = :glutton_ai_invocation
+      private_constant :SCOPE, :INVOCATION
       IDENTIFIER = /\A[a-zA-Z0-9][a-zA-Z0-9_.:\/-]{0,127}\z/
       UUID = /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i
 
@@ -19,11 +21,11 @@ module Foundation
       private_constant :FailureKinds
 
       def self.current
-        ActivityMonitoring.active_model_execution
+        Thread.current[SCOPE]
       end
 
       def self.invocation
-        Fiber[INVOCATION]
+        Thread.current[INVOCATION]
       end
 
       def self.require_autocommit!
@@ -83,7 +85,10 @@ module Foundation
         @requested_provider = declared[:provider].to_s if declared[:provider].is_a?(String) || declared[:provider].is_a?(Symbol)
         @requested_model = declared[:model] if declared[:model].is_a?(String)
 
-        ActivityMonitoring.within_model_execution(self) do
+        # Thread#[] is fiber-local and is not inherited by newly created fibers.
+        previous = Thread.current[SCOPE]
+        Thread.current[SCOPE] = self
+        begin
           preflight&.call
           yield(**selection).tap { raise Errors::ExecutionUnavailable if @unavailable }
         rescue Errors::ExecutionUnavailable
@@ -100,6 +105,8 @@ module Foundation
             create_execution(rejected: true)
           end
           raise Errors::InvocationFailed, FailureKinds::PREFLIGHT, cause: nil
+        ensure
+          Thread.current[SCOPE] = previous
         end
       end
 
@@ -116,8 +123,8 @@ module Foundation
         raise ArgumentError, "Resolved AI selection differs from the requested override" if mismatch
 
         invocation = Invocation.new(execution)
-        previous = Fiber[INVOCATION]
-        Fiber[INVOCATION] = invocation
+        previous = Thread.current[INVOCATION]
+        Thread.current[INVOCATION] = invocation
         begin
           result = yield
           invocation.verify_persistence!
@@ -135,7 +142,7 @@ module Foundation
           end
           raise
         ensure
-          Fiber[INVOCATION] = previous
+          Thread.current[INVOCATION] = previous
         end
       rescue Errors::ExecutionUnavailable
         @unavailable = true

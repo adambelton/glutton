@@ -28,7 +28,7 @@ module Ratings
     rescue Errors::TasteProfileRefreshFailed => error
       raise unless error.reason == :stale_inputs
 
-      ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::SUPERSEDED)
+      ActivityMonitoring.superseded
     rescue Identity::Errors::SuperuserRequired, Identity::Errors::Unavailable
       nil
     ensure

@@ -20,6 +20,9 @@ class Ratings::EvidenceJudgmentSessionCompatibilityTest < ActiveSupport::TestCas
     assert_equal responses, assessment.result.fetch("provider_responses")
     assert_equal legacy.fetch("decisions"), assessment.result.fetch("decisions")
     assert_equal legacy.fetch("determinations"), assessment.result.dig("implicit_assessment", "determinations")
+    assert_equal({ "model" => "jev-1.14.0", "maximum_requests" => 4, "maximum_cost_usd" => 0.02,
+      "maximum_request_bytes" => 196_608, "maximum_response_bytes" => 2_097_152, "read_timeout_seconds" => 60,
+      "request_timeout_seconds" => 90, "input_token_price_usd" => 0.000000042 }, assessment.result.dig("implicit_assessment", "configuration"))
     assert_equal [ true, 443, 5, 60, 10, 0 ],
       [ http.use_ssl, http.port, http.open_timeout, http.read_timeout, http.write_timeout, http.max_retries ]
   end

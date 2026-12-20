@@ -233,6 +233,88 @@ module Foundation
         assert_equal 2, ExecutionAttempt.where(execution: executions).count
       end
 
+      test "nested operations and a replaced trace context preserve execution admission and restore scopes" do
+        previous_tracer = ActivityMonitoring.operation_tracer
+        ActivityMonitoring.operation_tracer = @provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+        judge_id = SecureRandom.uuid
+        rejected_id = SecureRandom.uuid
+        with_response do |env|
+          [ 200, env.url.path.end_with?("/systemone") ? judgment_reply : chat_reply ]
+        end
+
+        propagated = ActivityMonitoring.operation("publisher") { ActivityMonitoring.correlation_reference }
+        ActivityMonitoring.operation("outer business operation") do
+          context.run do
+            outer = ExecutionContext.current
+            ActivityMonitoring.operation("inner business operation", parent: propagated) do
+              assert_same outer, ExecutionContext.current
+              context(specialist: CheckSignal, specialist_operation: "verify_signal", business_operation_id: judge_id).run do
+                CheckSignal.judge("Synthetic input", questions: signal_questions, context: llm)
+              end
+              assert_same outer, ExecutionContext.current
+
+              assert_raises(Errors::InvocationFailed) do
+                context(business_operation_id: rejected_id).run(preflight: -> { raise ArgumentError }) do
+                  flunk "Rejected execution reached RubyLLM"
+                end
+              end
+              assert_same outer, ExecutionContext.current
+              OpenTelemetry::Context.with_current(OpenTelemetry::Context.empty) do
+                Summarize.new(context: llm).ask("Synthetic input")
+              end
+            end
+          end
+        end
+
+        judgment = execution_for(judge_id)
+        [ execution, judgment ].each do |record|
+          assert_equal "succeeded", record.status
+          assert_equal "succeeded", record.attempts.sole.status
+        end
+        publisher = @exporter.finished_spans.find { |span| span.name == "publisher" }
+        assert_equal publisher.hex_trace_id, judgment.trace_id
+        assert_not_equal publisher.hex_trace_id, execution.trace_id
+        rejected = execution_for(rejected_id)
+        assert_equal "rejected", rejected.status
+        assert_empty rejected.attempts
+        assert_nil ExecutionContext.current
+        assert_nil ExecutionContext.invocation
+      ensure
+        ActivityMonitoring.operation_tracer = previous_tracer
+      end
+
+      test "a fiber created during a native attempt starts with independent execution state" do
+        previous_tracer = ActivityMonitoring.operation_tracer
+        ActivityMonitoring.operation_tracer = nil
+        independent_id = SecureRandom.uuid
+        independent = nil
+        with_response do
+          independent = Fiber.new do
+            assert_nil ExecutionContext.current
+            assert_nil ExecutionContext.invocation
+            context(business_operation_id: independent_id).run { Summarize.new(context: llm).ask("Independent input") }
+          end
+          [ 200, chat_reply ]
+        end
+
+        context.run do
+          Summarize.new(context: llm).ask("Outer input")
+          assert_nil ExecutionContext.invocation
+          outer = ExecutionContext.current
+          with_response { [ 200, chat_reply ] }
+          independent.resume
+          assert_same outer, ExecutionContext.current
+        end
+
+        [ execution, execution_for(independent_id) ].each do |record|
+          assert_equal "succeeded", record.status
+          assert_equal "succeeded", record.attempts.sole.status
+        end
+        assert_nil ExecutionContext.current
+      ensure
+        ActivityMonitoring.operation_tracer = previous_tracer
+      end
+
       test "system-owned execution supports accounting with content capture unavailable" do
         operation = { user: nil, business_operation_id: @business_operation_id, specialist: Summarize,
           specialist_operation: "summarize" }

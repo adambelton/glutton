@@ -37,7 +37,7 @@ module Ratings
       QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     rescue Errors::QualityAssessmentFailed => error
       raise unless error.reason == :stale_rating
-      ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::SUPERSEDED)
+      ActivityMonitoring.superseded
     rescue ActiveRecord::RecordNotFound
       raise if Rating.exists?(rating.id)
       ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::REMOVED)

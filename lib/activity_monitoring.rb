@@ -5,15 +5,14 @@ require "opentelemetry/exporter/otlp"
 require "opentelemetry-instrumentation-active_job"
 
 require_relative "activity_monitoring/span_session"
-require_relative "activity_monitoring/operation_span"
+require_relative "activity_monitoring/operation"
 
 module ActivityMonitoring
   OPERATION_NOTIFICATION = "operation.glutton".freeze
 
   OPERATION_CONTEXT = OpenTelemetry::Context.create_key("glutton.operation.context")
-  AI_EXECUTION_SCOPE = OpenTelemetry::Context.create_key("glutton.ai.operation")
   TraceReference = Data.define(:trace_id, :span_id)
-  private_constant :OPERATION_CONTEXT, :AI_EXECUTION_SCOPE, :TraceReference
+  private_constant :OPERATION_CONTEXT, :TraceReference
 
   module Activities
     SEARCH_FILMS = :search_films
@@ -215,7 +214,7 @@ module ActivityMonitoring
     end
 
     def operation(name, parent: correlation_reference, related: [], expected_failure: nil, **metadata)
-      return yield OperationSpan.new(OpenTelemetry::Trace::Span::INVALID) unless operation_tracer
+      return yield Operation.new(OpenTelemetry::Trace::Span::INVALID) unless operation_tracer
 
       attributes = metadata.transform_keys { |key| OPERATION_METADATA.fetch(key) }
       session = business_session(name, parent: context_for(parent), attributes:, links: related.filter_map { |reference| link(reference) })
@@ -223,7 +222,7 @@ module ActivityMonitoring
     end
 
     def http_request(name, request:)
-      return yield OperationSpan.new(OpenTelemetry::Trace::Span::INVALID) unless operation_tracer
+      return yield Operation.new(OpenTelemetry::Trace::Span::INVALID) unless operation_tracer
 
       attributes = { Attributes::HTTP_REQUEST_METHOD => request.request_method, Attributes::REQUEST_ID => request.request_id }
       business_session(name, parent: OpenTelemetry::Context.empty, attributes:, kind: :server).record { |operation| yield operation }
@@ -253,6 +252,22 @@ module ActivityMonitoring
       record_outcome(SIGN_IN_REQUIRED)
     end
 
+    def already_assessed
+      record_outcome(BusinessOutcomes::ALREADY_ASSESSED)
+    end
+
+    def superseded
+      record_outcome(BusinessOutcomes::SUPERSEDED)
+    end
+
+    def search_films
+      record_activity(Activities::SEARCH_FILMS)
+    end
+
+    def create_rating_film
+      record_activity(Activities::CREATE_RATING_FILM)
+    end
+
     def profile_refresh_requested
       current_operation&.profile_refresh_requested
     end
@@ -276,7 +291,7 @@ module ActivityMonitoring
     end
 
     def business_session(name, parent:, attributes:, links: [], kind: :internal)
-      SpanSession.new(operation_tracer, name, span_class: OperationSpan, parent:, attributes:, links:, kind:, business_operation: true)
+      SpanSession.new(operation_tracer, name, span_class: Operation, parent:, attributes:, links:, kind:, business_operation: true)
     end
     private :business_session
 
@@ -286,14 +301,6 @@ module ActivityMonitoring
       OpenTelemetry::Context.with_current(OpenTelemetry::Context.empty, &block)
     end
 
-    def active_model_execution
-      OpenTelemetry::Context.value(AI_EXECUTION_SCOPE)
-    end
-
-    def within_model_execution(scope, &block)
-      OpenTelemetry::Context.with_value(AI_EXECUTION_SCOPE, scope, &block)
-    end
-
     def model_execution_reference
       trace_reference(OpenTelemetry::Trace.current_span.context)
     end
@@ -301,7 +308,7 @@ module ActivityMonitoring
     def correlate_ai_execution(execution)
       span = OpenTelemetry::Trace.current_span
       reference = trace_reference(span.context)
-      OperationSpan.new(span).correlate_ai_execution(execution) if reference.present?
+      Operation.new(span).correlate_ai_execution(execution) if reference.present?
       reference
     end
 
@@ -332,7 +339,7 @@ module ActivityMonitoring
 
     def current_operation
       span = OpenTelemetry::Trace.current_span(operation_context)
-      OperationSpan.new(span) if span.context.valid?
+      Operation.new(span) if span.context.valid?
     end
     private :current_operation
 

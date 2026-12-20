@@ -21,6 +21,9 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     assert_equal JSON.parse(request.body), assessment.input.sole.fetch("request")
     assert_equal @legacy.fetch("response"), assessment.result.fetch("calls").sole.fetch("response")
     assert_equal @legacy.fetch("outcome"), assessment.result.slice(*@legacy.fetch("outcome").keys)
+    assert_equal({ "model" => "jev-1.14.0", "maximum_requests" => 64, "maximum_cost_usd" => 0.02,
+      "maximum_request_bytes" => 524_288, "maximum_response_bytes" => 8_388_608, "read_timeout_seconds" => 60,
+      "request_timeout_seconds" => 90, "input_token_price_usd" => 0.000000042 }, assessment.result.dig("configuration", "provider"))
     assert_equal [ true, 443, 5, 60, 10, 0 ],
       [ http.use_ssl, http.port, http.open_timeout, http.read_timeout, http.write_timeout, http.max_retries ]
   end
@@ -106,7 +109,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
       assessment = assert_rejected(raw_http(bytes), :invalid_response)
       assert_not assessment.result.fetch("calls").sole.key?("response")
     end
-    cap = Foundation::AI::TypeSafeRequest::CONFIGURATION.fetch("defaults").fetch("maximum_response_bytes")
+    cap = Registry::QualityManagement::AssessInitialFilmQualities::WORKLOAD_SETTINGS.fetch("maximum_response_bytes")
     assert_rejected(raw_http(body, headers: { "Content-Length" => (cap + 1).to_s }), :too_large)
     assert_rejected(raw_http([ body, " " * cap ]), :too_large)
   end
@@ -141,8 +144,8 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
       sleep 0.15
       super(&block)
     end
-    settings = Registry::QualityManagement::AssessInitialFilmQualities::WORKLOAD_SETTINGS.merge("request_timeout_seconds" => 0.02)
-    policy = Foundation::AI::TypeSafeRequest.new(settings:)
+    settings = Registry::QualityManagement::AssessInitialFilmQualities::WORKLOAD_SETTINGS
+    policy = Foundation::AI::TypeSafeRequest.new(settings:, request_timeout_seconds: 0.02)
     error = assert_raises(RubyLLM::ConnectionError) do
       with_assessment_http(http) do
         policy.run do |context|

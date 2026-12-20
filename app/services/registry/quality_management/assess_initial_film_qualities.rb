@@ -1,10 +1,10 @@
 module Registry
   module QualityManagement
     class AssessInitialFilmQualities
-      WORKLOAD_SETTINGS = Foundation::AI::TypeSafeRequest::CONFIGURATION.then do |settings|
-        settings.slice("input_token_price_usd", "read_timeout_seconds", "request_timeout_seconds")
-          .merge(settings.fetch("defaults")).freeze
-      end
+      WORKLOAD_SETTINGS = {
+        "maximum_requests" => 64, "maximum_cost_usd" => BigDecimal("0.02"),
+        "maximum_request_bytes" => 512.kilobytes, "maximum_response_bytes" => 8.megabytes
+      }.freeze
 
       VERSIONS = %w[1].freeze
       CURRENT_VERSION = VERSIONS.last
@@ -18,13 +18,13 @@ module Registry
         @calls, @support, @selected_quality_ids = [], {}, []
         @selection_decisions = []
         @input = []
+        @input_tokens = 0
       end
 
       def call(workload_settings: WORKLOAD_SETTINGS)
-        @workload_settings = workload_settings.dup.freeze
         @business_operation_id = SecureRandom.uuid
         ActivityMonitoring.record_metadata(business_operation_id: @business_operation_id)
-        @policy = Foundation::AI::TypeSafeRequest.new(settings: @workload_settings)
+        @policy = Foundation::AI::TypeSafeRequest.new(settings: workload_settings)
         available_state = {
           "film_title" => source.fetch("title"),
           "source_paragraphs" => source.fetch("wikipedia_context").fetch("source_paragraphs"),
@@ -65,7 +65,9 @@ module Registry
         call = { "phase" => "quality-support", "started_at" => Time.current.utc.iso8601 }
         @calls << call
         judgment = judge(state:, questions:)
-        call.merge!("status" => "completed", "response" => judgment.raw.body)
+        call.merge!("status" => "completed", "response" => @policy.response)
+        @input_tokens += judgment.tokens.input
+        @model = judgment.model
         judgment
       rescue Errors::AssignmentFailed => error
         call.merge!("status" => error.request_sent == false ? "not_sent" : "failed",
@@ -98,23 +100,19 @@ module Registry
       end
 
       def build_result
-        completed_calls = @calls.select { |call| call.fetch("status") == "completed" }
-        input_tokens = completed_calls.sum { |call| call.fetch("response").fetch("usage").fetch("input_tokens") }
-        requested_model = @policy.request&.fetch("model") || FilmQualityJudge.model.fetch(:model)
-        configuration_snapshot = @workload_settings.transform_values { |value| value.is_a?(BigDecimal) ? value.to_f : value }
-          .merge("model" => requested_model)
+        configuration_snapshot = @policy.configuration(declared_model: FilmQualityJudge.model.fetch(:model))
         {
           "assessed_at" => Time.current.utc.iso8601, "source" => source,
           "definitions" => definitions, "categories" => categories,
           "question_policy" => @contract,
           "minimum_support" => @contract.fetch("minimum_support"), "configuration" => { "provider" => configuration_snapshot },
-          "model" => completed_calls.last&.dig("response", "model") || requested_model, "trace_id" => @trace_id, "support" => @support, "evidence" => {},
+          "model" => @model || configuration_snapshot.fetch("model"), "trace_id" => @trace_id, "support" => @support, "evidence" => {},
           "selected_quality_ids" => @selected_quality_ids,
           "calls" => @calls, "call_count" => @calls.count { |call| call.fetch("status") != "not_sent" },
           "selection_decisions" => @selection_decisions,
           "usage_complete" => @calls.all? { |call| call.fetch("status") == "completed" },
-          "input_tokens" => input_tokens,
-          "calculated_cost_usd" => @policy.input_cost(input_tokens).to_f,
+          "input_tokens" => @input_tokens,
+          "calculated_cost_usd" => @policy.input_cost(@input_tokens).to_f,
           "business_operation_id" => @business_operation_id
         }
       end

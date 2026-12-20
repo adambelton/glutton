@@ -6,23 +6,30 @@ module Foundation
     class OpenAIResponsesRequest
       SCOPE = :glutton_open_ai_responses_request
 
-      attr_reader :request, :result
+      STREAM_FIELDS = [ :stream, :include ].freeze
+      private_constant :SCOPE, :STREAM_FIELDS
+
+      attr_reader :request, :result, :raw_token_totals
 
       def initialize(schema:)
         @schema = schema
       end
 
-      def run(chat:, input:)
+      def generate(chat:, input:)
         previous = Fiber[SCOPE]
         Fiber[SCOPE] = self
         chat.before_request do |payload|
           payload[:input] = input
-          payload.delete(:stream)
-          payload.delete(:include)
+          STREAM_FIELDS.each { |field| payload.delete(field) }
         end
-        yield
+        chat.ask_later(input).generate
       ensure
         Fiber[SCOPE] = previous
+      end
+
+      def settings
+        { "requested_model" => @request.fetch("model"), "effort" => @request.fetch("reasoning").fetch("effort"),
+          "max_output_tokens" => @request.fetch("max_output_tokens") }
       end
 
       def interpret(response, tracker:, payload:)
@@ -33,7 +40,11 @@ module Foundation
           Compatibility::OpenAIResponses.structured_result(body, schema: @schema)
         end
         response.env[RubyLLMInstrumentation::RETURNED_MODEL_FOR_PRICING] = model.is_a?(String) ? model : ""
-        return if @result.present?
+        if @result.present?
+          usage = body.fetch("usage")
+          @raw_token_totals = { "input" => usage.fetch("input_tokens"), "output" => usage.fetch("output_tokens") }
+          return
+        end
 
         tracker.observe_tokens(Compatibility::OpenAIResponses.reliable_usage(body))
         raise RubyLLM::Error.new("Invalid structured Responses result", response:, redact: true), cause: nil

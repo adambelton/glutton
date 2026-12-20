@@ -22,7 +22,7 @@ require Rails.root.join("lib/foundation/ai/open_ai_responses_request")
 RubyLLM.configure do |config|
   Foundation::AI::Configuration.apply(config)
   typesafe = Foundation::AI::TypeSafeRequest
-  price_per_million = typesafe::CONFIGURATION.fetch("input_token_price_usd") * 1_000_000
+  price_per_million = typesafe::INPUT_TOKEN_PRICE_USD * 1_000_000
   config.price typesafe::JEV_1_14, provider: typesafe::PROVIDER, input: price_per_million, output: 0
 end
 Foundation::AI::RubyLLMInstrumentation.install

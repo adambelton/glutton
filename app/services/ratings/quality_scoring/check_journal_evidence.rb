@@ -18,19 +18,16 @@ module Ratings
       def call(judgment_session:)
         questions = build_questions
         if questions.present?
-          judgment = judgment_session.judge(JournalEvidenceJudge, state: { notes: @notes, qualities: @qualities },
+          judgment, request = judgment_session.judge(JournalEvidenceJudge, state: { notes: @notes, qualities: @qualities },
             questions:, phase: "assess-explicit-quality-evidence", instruction_version: CURRENT_VERSION)
-          configuration = judgment_session.configuration
-          response = judgment.raw.body
         end
-        answers = response&.fetch("answers") || {}
-        exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => answers.fetch(id) } }
+        exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => request.answer_snapshot(id) } }
         @result = {
           "notes" => @notes, "qualities" => @qualities, "calls" => exchanges.present? ? [ exchanges ] : [],
           "decisions" => decisions(judgment), "question_policy" => @contract,
           "minimum_support" => @contract.fetch("minimum_support"),
-          "configuration" => { "maximum_pairs" => @contract.fetch("maximum_pairs"), "provider" => configuration },
-          "model" => response&.fetch("model"), "usage" => response&.fetch("usage"), "trace_id" => @trace_id
+          "configuration" => { "maximum_pairs" => @contract.fetch("maximum_pairs"), "provider" => request&.configuration },
+          "model" => judgment&.model, "usage" => request&.raw_usage, "trace_id" => @trace_id
         }
         self
       end

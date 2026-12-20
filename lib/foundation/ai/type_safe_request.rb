@@ -1,24 +1,43 @@
 require "faraday/adapter/net_http"
+require "bigdecimal"
 
 module Foundation
   module AI
     class TypeSafeRequest
-      CONFIGURATION = JSON.parse(Rails.root.join("config/typesafe.json").read, decimal_class: BigDecimal).freeze
       PROVIDER = :typesafe
       JEV_1_14 = "jev-1.14.0".freeze
       ENDPOINT = "https://api.typesafe.ai".freeze
+      INPUT_TOKEN_PRICE_USD = BigDecimal("0.000000042")
+      READ_TIMEOUT_SECONDS = 60
+      REQUEST_TIMEOUT_SECONDS = 90
       SCOPE = :glutton_type_safe_request
       STATUS_REASONS = { 401 => :authentication, 403 => :authentication, 404 => :not_found, 413 => :too_large, 429 => :rate_limited }.freeze
 
       attr_reader :request, :response, :request_sent, :reason, :maximum_response_bytes
 
-      def initialize(settings:)
-        @settings = settings
+      def initialize(settings:, request_timeout_seconds: REQUEST_TIMEOUT_SECONDS)
+        @settings = settings.slice("maximum_requests", "maximum_cost_usd", "maximum_request_bytes", "maximum_response_bytes")
+        @request_timeout_seconds = request_timeout_seconds
         @budget = RequestBudget.new(maximum_requests: settings.fetch("maximum_requests"),
           maximum_cost_usd: settings.fetch("maximum_cost_usd"), maximum_request_bytes: settings.fetch("maximum_request_bytes"),
-          input_token_price_usd: settings.fetch("input_token_price_usd"))
+          input_token_price_usd: INPUT_TOKEN_PRICE_USD)
         @maximum_response_bytes = settings.fetch("maximum_response_bytes")
         @request_sent = false
+      end
+
+      def configuration(declared_model: nil)
+        @settings.transform_values { |value| value.is_a?(BigDecimal) ? value.to_f : value }.merge(
+          "input_token_price_usd" => INPUT_TOKEN_PRICE_USD.to_f, "read_timeout_seconds" => READ_TIMEOUT_SECONDS,
+          "request_timeout_seconds" => @request_timeout_seconds, "model" => @request&.fetch("model") || declared_model
+        )
+      end
+
+      def raw_usage
+        @response.fetch("usage")
+      end
+
+      def answer_snapshot(question_id)
+        @response.fetch("answers").fetch(question_id)
       end
 
       def judge(specialist, state:, questions:, execution:)
@@ -37,10 +56,10 @@ module Foundation
           config.faraday_adapter = Adapter
           config.typesafe_api_base = ENDPOINT
           config.connect_timeout = 5
-          config.request_timeout = @settings.fetch("read_timeout_seconds")
+          config.request_timeout = READ_TIMEOUT_SECONDS
           config.max_retries = 0
         end
-        yield(context).tap { @budget.reconcile(input_tokens: @response.fetch("usage").fetch("input_tokens")) }
+        yield(context).tap { @budget.reconcile(input_tokens: raw_usage.fetch("input_tokens")) }
       ensure
         Fiber[SCOPE] = previous
       end
@@ -62,7 +81,7 @@ module Foundation
       def dispatch
         @request_sent = true
         @budget.reserve(bytes: @request_bytes)
-        Timeout.timeout(@settings.fetch("request_timeout_seconds")) { yield }
+        Timeout.timeout(@request_timeout_seconds) { yield }
       rescue Timeout::Error, Errno::ETIMEDOUT
         raise Faraday::TimeoutError, "TypeSafe request timed out", cause: nil
       end

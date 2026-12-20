@@ -1,5 +1,6 @@
 require "test_helper"
 require Rails.root.join("test/support/taste_profile_transport_stub")
+require "opentelemetry/instrumentation/active_job/handlers"
 
 class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
   include TasteProfileTransportStub
@@ -73,6 +74,71 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
     revision = Ratings::TasteProfile.find_by!(user: viewer).current_revision
     assert_equal revision.id, Ratings::RatingQualityReassessmentRequest.find_by!(user: viewer).taste_profile_revision_id
+  end
+
+  test "domain rejection fails the worker and preserves the request for the next dispatch" do
+    previous_tracer = ActivityMonitoring.operation_tracer
+    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+    tracer = provider.tracer(ActivityMonitoring::Scopes::ACTIVE_JOB)
+
+    # Use the same perform subscriber as production, without installing global callbacks.
+    active_job = OpenTelemetry::Instrumentation::ActiveJob
+    handler = active_job::Handlers::Perform.new(active_job, active_job::Mappers::Attribute.new,
+      { span_naming: :job_class, propagation_style: :child })
+    handler.define_singleton_method(:tracer) { tracer }
+    handler.define_singleton_method(:start_span) do |name, id, payload|
+      payload.fetch(:job).define_singleton_method(:__otel_headers) { {} }
+      super(name, id, payload)
+    end
+    subscription = ActiveSupport::Notifications.subscribe("perform.active_job", handler)
+
+    viewer = Identity::UserGuest.create!
+    first = add_profile_evidence(viewer, notes: "The silence made the scene tense.")
+    second = add_profile_evidence(viewer, notes: "The pauses gave the scene weight.")
+    pending = Ratings::TasteProfileRefreshRequest.find_by!(user: viewer)
+    generation = pending.generation
+    profile = "Silence can build tension."
+    install_provider do
+      synthesis.merge("profile" => profile, "summary" => "You enjoy quiet tension.",
+        "conclusions" => [ { "anchor" => profile, "claim" => profile, "explanation" => "Both films use silence.",
+          "citations" => [ { "rating_id" => first.id, "quote" => "The withheld soundtrack" },
+            { "rating_id" => second.id, "quote" => second.notes } ] } ])
+    end
+
+    dispatch
+    failed_job = jobs.sole
+    error = perform_refresh.unhandled_error
+    assert_equal :invalid_response, error.reason
+    assert error.domain_rejection?
+    assert failed_job.reload.finished?
+    assert_equal generation, pending.reload.generation
+    assert_nil pending.processing_job_id
+    assert_nil pending.processing_generation
+    assert_nil Ratings::TasteProfile.find_by(user: viewer)
+
+    execution = Foundation::AI::Execution.where(user: viewer).sole
+    assert_equal "succeeded", execution.status
+    assert_equal [ "succeeded", "responded" ], execution.attempts.sole.values_at(:status, :delivery)
+    operation = exporter.finished_spans.find { |span| span.name == "refresh taste profile" }
+    worker = exporter.finished_spans.find { |span| span.name == "#{Job.name} process" }
+    assert_equal worker.span_id, operation.parent_span_id
+    assert_equal "rejected", operation.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
+    assert_equal OpenTelemetry::Trace::Status::UNSET, operation.status.code
+    assert_equal OpenTelemetry::Trace::Status::ERROR, worker.status.code
+
+    install_provider { synthesis }
+    travel 15.minutes
+    dispatch
+    assert_nil perform_refresh(jobs.unfinished).unhandled_error
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
+    assert Ratings::TasteProfile.find_by!(user: viewer).current_revision
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscription) if subscription.present?
+    ActivityMonitoring.operation_tracer = previous_tracer
+    provider&.shutdown
   end
 
   test "manual refresh queues immediately without manufacturing pending evidence" do

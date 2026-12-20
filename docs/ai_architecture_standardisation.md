@@ -89,6 +89,8 @@ Use the existing implementations as behavioural reference points and remove a cu
 
 Registry and Ratings opt into raw System One compatibility on an isolated native RubyLLM context. Glutton owns workload budgets, independent execution persistence, correlation and domain acceptance. RubyLLM owns model selection, provider rendering, typed conversion, instrumentation and native accounting. Keep the remaining wire extensions removable, and reassess them alongside dependency upgrades. [Compatibility boundaries and upgrade criteria](rubyllm_typesafe_compatibility.md)
 
+Keep static settings with the responsibility they govern. Use native specialist declarations for model and inference settings, executing services for workload allocations, and Foundation for transport and provider pricing. Rails and the environment supply deployment settings. Versioned instructions, schemas and question policies are colocated assets. Domain operations take execution facts from native accessors and scoped compatibility methods. Foundation retains inference admission and accounting state independently of trace propagation. [Implemented conventions](ai_model_services_design.md#evidence-and-configuration)
+
 ## Production observability
 
 Retain Honeycomb as the application observability provider. During Increment 3, move production AI telemetry for each remaining workload into the shared OpenTelemetry pipeline. Verify trace continuity, hosted receipt, correlation and content privacy as each workload moves. Retire the legacy Langfuse integration after the remaining consumers, including any retained diagnostic, have migrated. In Increment 6, reconsider Langfuse separately for evaluation and experimentation using the needs of the representative evaluation suite.

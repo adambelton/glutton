@@ -21,11 +21,10 @@ module Ratings
         qualities_to_assess = @qualities.except(*source_ids.keys)
         questions = build_questions(qualities_to_assess)
         if questions.present?
-          judgment = judgment_session.judge(ProfileEvidenceJudge, state: { taste_profile: @profile, qualities: qualities_to_assess },
+          judgment, request = judgment_session.judge(ProfileEvidenceJudge, state: { taste_profile: @profile, qualities: qualities_to_assess },
             questions:, phase: "assess-implicit-quality-evidence", instruction_version: CURRENT_VERSION)
-          response = judgment.raw.body
         end
-        exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => response.fetch("answers").fetch(id) } }
+        exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => request.answer_snapshot(id) } }
         calls = inherited_calls + [ exchanges ].reject(&:empty?)
         probabilities = inherited_calls.flatten(1).to_h { |exchange| [ exchange.fetch("id"), exchange.dig("result", "noul") ] }
         questions.each_key { |id| probabilities[id] = judgment.fetch(id).probability }
@@ -34,9 +33,9 @@ module Ratings
           "profile_revision_id" => @profile_revision_id, "profile" => @profile,
           "calls" => calls, "question_policy" => @contract,
           "determinations" => determinations(probabilities),
-          "configuration" => (judgment_session.configuration if response.present?),
-          "model" => response&.fetch("model") || (@previous_evidence.fetch("model") if source_ids.present?),
-          "usage" => response&.fetch("usage")
+          "configuration" => request&.configuration,
+          "model" => judgment&.model || (@previous_evidence.fetch("model") if source_ids.present?),
+          "usage" => request&.raw_usage
         }
         @result["source_evaluation_ids"] = source_ids if source_ids.present?
         self

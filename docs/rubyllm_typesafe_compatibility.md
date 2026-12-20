@@ -18,6 +18,8 @@ Operators still call `LoadFilm.call(tmdb_id:, maximum_requests: 1, maximum_cost_
 
 Both executing services pass domain questions to the existing TypeSafe request boundary. It converts the saved `noul` policy representation to the native `:probability` question type while preserving the released policy snapshot and rendered request.
 
+`AssessInitialFilmQualities` declares Registry's 64-call, US$0.02 allocation with 512 KiB request and 8 MiB response caps. `EvidenceJudgmentSession` declares Ratings' shared 4-call, US$0.02 allocation with 192 KiB request and 2 MiB response caps. The TypeSafe boundary enforces both workloads' limits and owns the decimal price of US$0.000000042 per input token, the 60-second read timeout and the 90-second elapsed deadline. Rails registers the same price with RubyLLM. The provider boundary supplies effective settings, usage and answer snapshots for durable provenance. The native judgment supplies probabilities and returned model identity.
+
 ## Safeguard decisions and removal criteria
 
 | Safeguard | Current boundary and reason | Removal or relaxation |
