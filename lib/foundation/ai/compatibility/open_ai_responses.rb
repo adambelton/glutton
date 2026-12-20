@@ -4,7 +4,7 @@ module Foundation
       module OpenAIResponses
         def self.structured_result(body, schema:)
           return unless body.is_a?(Hash) && body["status"] == "completed" && body["error"].nil? &&
-            body["model"].is_a?(String) && body["model"].present? && valid_usage?(body["usage"])
+            body["model"].is_a?(String) && body["model"].present?
 
           output = body["output"]
           return unless output.is_a?(Array) && output.all? { |item| item.is_a?(Hash) && %w[message reasoning].include?(item["type"]) }
@@ -27,12 +27,15 @@ module Foundation
         def self.reliable_usage(body)
           raw = body["usage"] if body.is_a?(Hash)
           raw = {} unless raw.is_a?(Hash)
-          input_details = raw["input_tokens_details"] || raw["prompt_tokens_details"]
+          input = count(raw["input_tokens"])
+          output = count(raw["output_tokens"])
+          input_details = input_breakdown(raw, input)
+          output_details = output_breakdown(raw, output)
           usage = {
-            "input_tokens" => count(raw["input_tokens"]),
-            "output_tokens" => count(raw["output_tokens"]),
-            "input_tokens_details" => token_details(input_details, %w[cached_tokens cache_write_tokens]),
-            "output_tokens_details" => token_details(raw["output_tokens_details"], %w[reasoning_tokens])
+            "input_tokens" => (input if input_details),
+            "output_tokens" => output,
+            "input_tokens_details" => input_details,
+            "output_tokens_details" => output_details
           }
           normalized = RubyLLM::Protocols::Responses::Chat.parse_usage(usage)
           RubyLLM::Tokens.new(input: normalized[:input_tokens], output: normalized[:output_tokens],
@@ -40,13 +43,45 @@ module Foundation
         end
 
         def self.valid_usage?(usage)
-          return false unless usage.is_a?(Hash) && count(usage["input_tokens"]) && count(usage["output_tokens"])
+          return false unless usage.is_a?(Hash)
 
-          %w[input_tokens_details prompt_tokens_details output_tokens_details].all? do |key|
-            usage[key].nil? || usage[key].is_a?(Hash)
-          end
+          input = count(usage["input_tokens"])
+          output = count(usage["output_tokens"])
+          return false unless input && output
+          return false if usage.key?("total_tokens") && count(usage["total_tokens"]) != input + output
+
+          !input_breakdown(usage, input).nil? && !output_breakdown(usage, output).nil?
         end
-        private_class_method :valid_usage?
+
+        def self.input_breakdown(usage, input)
+          keys = %w[input_tokens_details prompt_tokens_details].select { |key| usage.key?(key) }
+          return {} if keys.empty?
+          return unless input
+
+          details = keys.map do |key|
+            group = usage[key]
+            return unless group.is_a?(Hash) && count(group["cached_tokens"])
+            return if group.key?("cache_write_tokens") && !count(group["cache_write_tokens"])
+
+            group.slice("cached_tokens", "cache_write_tokens")
+          end
+          return unless details.uniq.one?
+
+          group = details.first
+          group if group.values.sum <= input
+        end
+        private_class_method :input_breakdown
+
+        def self.output_breakdown(usage, output)
+          return {} unless usage.key?("output_tokens_details")
+
+          group = usage["output_tokens_details"]
+          return unless output && group.is_a?(Hash)
+
+          reasoning = count(group["reasoning_tokens"])
+          { "reasoning_tokens" => reasoning } if reasoning && reasoning <= output
+        end
+        private_class_method :output_breakdown
 
         # The released synthesis schema uses only closed objects, arrays,
         # strings and integers. Rails validates meaning and citations separately.
@@ -63,11 +98,6 @@ module Foundation
           end
         end
         private_class_method :matches_schema?
-
-        def self.token_details(details, keys)
-          details.is_a?(Hash) ? keys.index_with { |key| count(details[key]) } : {}
-        end
-        private_class_method :token_details
 
         def self.count(value)
           value if value.is_a?(Integer) && value >= 0

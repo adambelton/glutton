@@ -9,13 +9,14 @@ module ActivityMonitoring
       @token = OpenTelemetry::Context.attach(context)
     end
 
-    def record
+    def record(expected_failure: nil)
       yield @record
     rescue StandardError => error
-      @record.record_failure(error)
+      failure = error
+      outcome = expected_failure&.call(error)
       raise
     ensure
-      finish
+      finish(error: failure, expected_failure: outcome)
     end
 
     def finish(error: nil, expected_failure: false)

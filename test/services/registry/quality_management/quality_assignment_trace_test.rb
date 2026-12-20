@@ -131,7 +131,7 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     http = TmdbHttp::Connection.new(response: nil)
     error = assert_raises(Registry::Errors::AssignmentFailed) do
       with_assessment_http(http) do
-        workload_settings = Judge::WORKLOAD_SETTINGS.merge("maximum_cost_usd" => 0.00001)
+        workload_settings = Registry::QualityManagement::AssessInitialFilmQualities::WORKLOAD_SETTINGS.merge("maximum_cost_usd" => 0.00001)
         Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: @film.id, workload_settings:)
       end
     end

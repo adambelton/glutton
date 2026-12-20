@@ -21,8 +21,7 @@ module Ratings
         business_operation_id = SecureRandom.uuid
         attributes = { ActivityMonitoring::Attributes::USER_ID => @user_id,
           ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID => business_operation_id, ActivityMonitoring::Attributes::RATINGS_NOTE_COUNT => evidence.size }
-        superseded = nil
-        revision = ActivityMonitoring.trace_operation("refresh taste profile", links:, attributes:) do |span|
+        ActivityMonitoring.trace_operation("refresh taste profile", links:, attributes:, expected_failure: method(:expected_outcome)) do |span|
           if unchanged && !policy_outdated
             span&.set_outcome(ActivityMonitoring::ProfileRefreshOutcomes::UNCHANGED)
             next current_profile_revision
@@ -36,19 +35,17 @@ module Ratings
           span&.set_profile_synthesis_id(revision.taste_profile_synthesis_id)
           span&.set_outcome(generation.result["synthesis"].present? ? ActivityMonitoring::Outcomes::PUBLISHED : ActivityMonitoring::ProfileRefreshOutcomes::PUBLISHED_WITHOUT_MODEL)
           revision
-        rescue Errors::TasteProfileRefreshFailed => error
-          raise unless error.reason == :stale_inputs
-
-          span&.set_outcome(ActivityMonitoring::AssessmentOutcomes::SUPERSEDED)
-          superseded = error
-          nil
         end
-        raise superseded if superseded.present?
-
-        revision
       end
 
       private
+
+      def expected_outcome(error)
+        return unless error.is_a?(Errors::TasteProfileRefreshFailed)
+        return ActivityMonitoring::AssessmentOutcomes::SUPERSEDED if error.reason == :stale_inputs
+
+        ActivityMonitoring::Outcomes::REJECTED if error.domain_rejection?
+      end
 
       def with_owner_lock
         TasteProfile.transaction(requires_new: true) do

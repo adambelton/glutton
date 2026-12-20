@@ -6,25 +6,33 @@ module Foundation
     class OpenAIResponsesRequest
       SCOPE = :glutton_open_ai_responses_request
 
-      attr_reader :result
+      attr_reader :request, :result
 
       def initialize(schema:)
         @schema = schema
       end
 
-      def run
+      def run(chat:, input:)
         previous = Fiber[SCOPE]
         Fiber[SCOPE] = self
+        chat.before_request do |payload|
+          payload[:input] = input
+          payload.delete(:stream)
+          payload.delete(:include)
+        end
         yield
       ensure
         Fiber[SCOPE] = previous
       end
 
-      def interpret(response, tracker:)
+      def interpret(response, tracker:, payload:)
+        @request = payload.deep_stringify_keys
         body = response.body
-        model = body["model"] if body.is_a?(Hash)
+        @result = if body.is_a?(Hash) && Compatibility::OpenAIResponses.valid_usage?(body["usage"])
+          model = body["model"]
+          Compatibility::OpenAIResponses.structured_result(body, schema: @schema)
+        end
         response.env[RubyLLMInstrumentation::RETURNED_MODEL_FOR_PRICING] = model.is_a?(String) ? model : ""
-        @result = Compatibility::OpenAIResponses.structured_result(body, schema: @schema)
         return if @result.present?
 
         tracker.observe_tokens(Compatibility::OpenAIResponses.reliable_usage(body))
@@ -60,7 +68,7 @@ module Foundation
           unless response.status.between?(200, 299)
             raise RubyLLM::Error.new("Unexpected Responses HTTP status", response:, redact: true), cause: nil
           end
-          request.interpret(response, tracker: usage)
+          request.interpret(response, tracker: usage, payload:)
           response
         end
       end

@@ -141,13 +141,12 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
       sleep 0.15
       super(&block)
     end
-    judge = Registry::QualityManagement::FilmQualityJudge
-    settings = judge::WORKLOAD_SETTINGS.merge("request_timeout_seconds" => 0.02)
+    settings = Registry::QualityManagement::AssessInitialFilmQualities::WORKLOAD_SETTINGS.merge("request_timeout_seconds" => 0.02)
     policy = Foundation::AI::TypeSafeRequest.new(settings:)
     error = assert_raises(RubyLLM::ConnectionError) do
       with_assessment_http(http) do
         policy.run do |context|
-          judge.judge("Synthetic deadline probe", questions: { signal: { type: :probability } }, context:)
+          Registry::QualityManagement::FilmQualityJudge.judge("Synthetic deadline probe", questions: { signal: { type: :probability } }, context:)
         end
       end
     end
@@ -177,7 +176,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
   end
 
   def assess_fixture(source: @legacy.fetch("source"), **limits)
-    assessment_for(source:).call(workload_settings: Registry::QualityManagement::FilmQualityJudge::WORKLOAD_SETTINGS.merge(limits.stringify_keys))
+    assessment_for(source:).call(workload_settings: Registry::QualityManagement::AssessInitialFilmQualities::WORKLOAD_SETTINGS.merge(limits.stringify_keys))
   end
 
   def response_http(response)

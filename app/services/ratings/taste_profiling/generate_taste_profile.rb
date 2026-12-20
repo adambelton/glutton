@@ -1,7 +1,7 @@
 module Ratings
   module TasteProfiling
     class GenerateTasteProfile
-      CONFIGURATION = TasteProfileSpecialist::CONFIGURATION
+      MAXIMUM_REQUEST_BYTES = JSON.parse(Rails.root.join("config/taste_profile_synthesis.json").read).fetch("maximum_request_bytes")
       VERSIONS = %w[1 2].freeze
       CURRENT_VERSION = VERSIONS.last
       INSTRUCTIONS = File.read(File.join(__dir__, "taste_profile_prompt_v#{CURRENT_VERSION}.txt")).freeze
@@ -107,30 +107,26 @@ module Ratings
       def request_synthesis(user:, business_operation_id:, context:)
         evidence = JSON.generate(synthesis_input)
         bytes = evidence.bytesize + INSTRUCTIONS.bytesize + JSON.generate(SCHEMA).bytesize
-        over_limit = bytes > CONFIGURATION.fetch("maximum_request_bytes")
+        over_limit = bytes > MAXIMUM_REQUEST_BYTES
         execution = Foundation::AI::ExecutionContext.new(user:, business_operation_id:, specialist: TasteProfileSpecialist,
           specialist_operation: TasteProfileSpecialist::OPERATION, configuration_version: TasteProfileSpecialist::CONFIGURATION_VERSION,
           instruction_version: CURRENT_VERSION, schema_version: CURRENT_VERSION)
         request = Foundation::AI::OpenAIResponsesRequest.new(schema: SCHEMA)
         response = execution.run(preflight: -> { raise ArgumentError, "Profile synthesis input limit" if over_limit }) do
-          specialist = TasteProfileSpecialist.new(context:).with_instructions(INSTRUCTIONS)
+          chat = TasteProfileSpecialist.new(context:).chat.with_instructions(INSTRUCTIONS)
             .with_schema(name: "taste_profile", schema: SCHEMA, strict: true)
-            .with_provider_options(truncation: :disabled, store: false)
-          specialist.before_request do |payload|
-            payload[:input] = evidence
-            payload.delete(:stream)
-            payload.delete(:include)
-            @input << { "phase" => "synthesize-taste-profile", "request" => payload }
-          end
-          specialist.ask_later(evidence)
-          request.run { specialist.generate }
+          chat.ask_later(evidence)
+          request.run(chat:, input: evidence) { chat.generate }
         end
 
         raw = response.raw
+        sent = request.request
+        @input << { "phase" => "synthesize-taste-profile", "request" => sent }
         @provider_response = request.result
-        @provider_response.merge("provider" => "openai", "model" => raw.body.fetch("model"),
-          "usage" => { "input" => raw.body.dig("usage", "input_tokens"), "output" => raw.body.dig("usage", "output_tokens") },
-          "settings" => CONFIGURATION.except("model").merge("requested_model" => CONFIGURATION.fetch("model")))
+        settings = { "requested_model" => sent.fetch("model"), "effort" => sent.fetch("reasoning").fetch("effort"),
+          "max_output_tokens" => sent.fetch("max_output_tokens"), "maximum_request_bytes" => MAXIMUM_REQUEST_BYTES }
+        @provider_response.merge("provider" => response.provider, "model" => response.model,
+          "usage" => { "input" => raw.body.dig("usage", "input_tokens"), "output" => raw.body.dig("usage", "output_tokens") }, "settings" => settings)
       rescue Foundation::Errors::InvocationFailed => error
         reason = if over_limit
           :input_limit
@@ -155,9 +151,6 @@ module Ratings
         provenance = result.slice("settings").merge("prompt" => self.class.prompt)
         provenance["basis"] = recorded_synthesis_basis if @previous_profile_basis.present?
         [ profile, annotations, summary, provenance.merge("provider" => provider, "model" => model, "usage" => usage.slice("input", "output")) ]
-      rescue Errors::TasteProfileRefreshFailed
-        ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::Outcomes::REJECTED)
-        raise
       end
 
       def validated_summary(summary)
@@ -214,7 +207,7 @@ module Ratings
       end
 
       def invalid_response
-        raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response)
+        raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response, domain_rejection: true)
       end
     end
   end

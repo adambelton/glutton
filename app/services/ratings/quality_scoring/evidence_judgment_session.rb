@@ -20,22 +20,16 @@ module Ratings
         @responses = []
       end
 
-      def configuration(specialist)
+      def configuration
         WORKLOAD_SETTINGS.transform_values { |value| value.is_a?(BigDecimal) ? value.to_f : value }
-          .merge("model" => specialist.model.fetch(:model))
+          .merge("model" => @request_policy.request.fetch("model"))
       end
 
       def judge(specialist, state:, questions:, phase:, instruction_version:)
         execution = Foundation::AI::ExecutionContext.new(user: @user, business_operation_id:,
           specialist:, specialist_operation: specialist::OPERATION, configuration_version: specialist::CONFIGURATION_VERSION,
           instruction_version:)
-        native_questions = questions.transform_values do |question|
-          question.merge("type" => { "noul" => :probability }.fetch(question.fetch("type")))
-        end
-
-        judgment = @request_policy.run do |context|
-          execution.run { specialist.judge(state, questions: native_questions, context:) }
-        end
+        judgment = @request_policy.judge(specialist, state:, questions:, execution:)
         @requests << { "phase" => phase, "request" => @request_policy.request }
         @responses << { "phase" => phase, "response" => judgment.raw.body }
         judgment

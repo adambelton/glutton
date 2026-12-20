@@ -1,6 +1,11 @@
 module Registry
   module QualityManagement
     class AssessInitialFilmQualities
+      WORKLOAD_SETTINGS = Foundation::AI::TypeSafeRequest::CONFIGURATION.then do |settings|
+        settings.slice("input_token_price_usd", "read_timeout_seconds", "request_timeout_seconds")
+          .merge(settings.fetch("defaults")).freeze
+      end
+
       VERSIONS = %w[1].freeze
       CURRENT_VERSION = VERSIONS.last
 
@@ -15,11 +20,11 @@ module Registry
         @input = []
       end
 
-      def call(workload_settings: FilmQualityJudge::WORKLOAD_SETTINGS)
-        @configuration = workload_settings
+      def call(workload_settings: WORKLOAD_SETTINGS)
+        @workload_settings = workload_settings.dup.freeze
         @business_operation_id = SecureRandom.uuid
         ActivityMonitoring.current_operation_span&.set_ai_business_operation_id(@business_operation_id)
-        @policy = Foundation::AI::TypeSafeRequest.new(settings: @configuration)
+        @policy = Foundation::AI::TypeSafeRequest.new(settings: @workload_settings)
         available_state = {
           "film_title" => source.fetch("title"),
           "source_paragraphs" => source.fetch("wikipedia_context").fetch("source_paragraphs"),
@@ -82,13 +87,7 @@ module Registry
         execution = Foundation::AI::ExecutionContext.new(user: nil, business_operation_id: @business_operation_id,
           specialist: FilmQualityJudge, specialist_operation: FilmQualityJudge::OPERATION,
           instruction_version: CURRENT_VERSION, configuration_version: FilmQualityJudge::CONFIGURATION_VERSION)
-        dynamic_questions = questions.transform_values do |question|
-          native_type = { "noul" => :probability }.fetch(question.fetch("type"))
-          question.merge("type" => native_type)
-        end
-        @policy.run do |context|
-          execution.run { FilmQualityJudge.judge(state, questions: dynamic_questions, context:) }
-        end
+        @policy.judge(FilmQualityJudge, state:, questions:, execution:)
       rescue Foundation::Errors::InvocationFailed => error
         reason = @policy.reason || { "preflight" => :configuration, "timeout" => :timeout,
           "connection" => :transport, "rate_limit" => :rate_limited, "invalid_response" => :invalid_response,
@@ -101,13 +100,15 @@ module Registry
       def build_result
         completed_calls = @calls.select { |call| call.fetch("status") == "completed" }
         input_tokens = completed_calls.sum { |call| call.fetch("response").fetch("usage").fetch("input_tokens") }
-        configuration_snapshot = @configuration.transform_values { |value| value.is_a?(BigDecimal) ? value.to_f : value }
+        requested_model = @policy.request&.fetch("model") || FilmQualityJudge.model.fetch(:model)
+        configuration_snapshot = @workload_settings.transform_values { |value| value.is_a?(BigDecimal) ? value.to_f : value }
+          .merge("model" => requested_model)
         {
           "assessed_at" => Time.current.utc.iso8601, "source" => source,
           "definitions" => definitions, "categories" => categories,
           "question_policy" => @contract,
           "minimum_support" => @contract.fetch("minimum_support"), "configuration" => { "provider" => configuration_snapshot },
-          "model" => completed_calls.last&.dig("response", "model") || @configuration.fetch("model"), "trace_id" => @trace_id, "support" => @support, "evidence" => {},
+          "model" => completed_calls.last&.dig("response", "model") || requested_model, "trace_id" => @trace_id, "support" => @support, "evidence" => {},
           "selected_quality_ids" => @selected_quality_ids,
           "calls" => @calls, "call_count" => @calls.count { |call| call.fetch("status") != "not_sent" },
           "selection_decisions" => @selection_decisions,

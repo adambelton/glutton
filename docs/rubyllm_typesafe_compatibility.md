@@ -12,9 +12,11 @@ Verified against RubyLLM **2.2.3**, Faraday **2.16.0** and faraday-net_http **3.
 
 ## Registry entry points
 
-The ordinary public call is `AssignInitialFilmQualities.call(film_id:)`. Previously it forwarded `maximum_requests: nil, maximum_cost_usd: nil` until assessment resolved the defaults. It now uses the judge's effective `WORKLOAD_SETTINGS`.
+The ordinary public call is `AssignInitialFilmQualities.call(film_id:)`. Previously it forwarded `maximum_requests: nil, maximum_cost_usd: nil` until assessment resolved the defaults. It now uses the assessment execution service's `WORKLOAD_SETTINGS`. The native Judge declares the model and provider.
 
 Operators still call `LoadFilm.call(tmdb_id:, maximum_requests: 1, maximum_cost_usd: 0.02)`. Previously the loader passed those two scalars through assignment and assessment. It now validates them, applies them to the default settings once, and passes `AssignInitialFilmQualities.call(film_id:, workload_settings:)`. The batch loader still validates its aggregate allocation before starting any import.
+
+Both executing services pass domain questions to the existing TypeSafe request boundary. It converts the saved `noul` policy representation to the native `:probability` question type while preserving the released policy snapshot and rendered request.
 
 ## Safeguard decisions and removal criteria
 

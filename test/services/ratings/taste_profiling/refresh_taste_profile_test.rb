@@ -274,7 +274,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   end
 
   test "an oversized synthesis input is rejected before contacting the provider" do
-    limit = Ratings::TasteProfiling::GenerateTasteProfile::CONFIGURATION.fetch("maximum_request_bytes")
+    limit = Ratings::TasteProfiling::GenerateTasteProfile::MAXIMUM_REQUEST_BYTES
     assessment = build_assessment([ { "film_id" => 1, "rating_id" => 1, "film_title" => "Film",
       "source_paragraphs" => [ "x" * limit ], "text" => "I liked the atmosphere." },
       { "film_id" => 2, "rating_id" => 2, "film_title" => "Another", "text" => "The atmosphere worked here too." } ])

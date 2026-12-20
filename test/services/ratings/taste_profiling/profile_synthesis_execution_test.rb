@@ -49,6 +49,9 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     saved = revision.taste_profile_synthesis.output
     assert_equal({ "input" => 12, "output" => 4 }, saved.dig("synthesis", "usage"))
     assert_equal "gpt-4.1-mini", saved.dig("synthesis", "model")
+    assert_equal({ "requested_model" => request.fetch("model"), "effort" => request.dig("reasoning", "effort"),
+      "max_output_tokens" => request.fetch("max_output_tokens"), "maximum_request_bytes" => 4_000_000 },
+      saved.dig("synthesis", "settings"))
     assert_equal execution.business_operation_id, saved.fetch("business_operation_id")
     assert_equal 1, Foundation::AI::Execution.where(user: @owner).count
     assert_equal "succeeded", execution.status
@@ -117,6 +120,57 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
       assert_equal [ raw["input_tokens"].is_a?(Integer) ? raw["input_tokens"] : nil, raw["output_tokens"] ],
         attempt.values_at(:input_tokens, :output_tokens), scenario
       assert_nil attempt.cost_usd unless raw.values_at("input_tokens", "output_tokens").all?(Integer)
+    end
+    assert_empty Ratings::TasteProfile.where(user: @owner)
+  end
+
+  test "complete usage with cache reads and writes uses the native billing breakdown" do
+    body = empty_response
+    body.fetch("usage").merge!("total_tokens" => 16,
+      "input_tokens_details" => { "cached_tokens" => 5, "cache_write_tokens" => 2 },
+      "output_tokens_details" => { "reasoning_tokens" => 2 })
+    revision = refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, body ] })
+
+    assert_equal "succeeded", execution.status
+    attempt = execution.attempts.sole
+    assert_equal [ "succeeded", "responded", 5, 4, 5, 2, 2, "estimated" ],
+      attempt.values_at(:status, :delivery, :input_tokens, :output_tokens, :cache_read_tokens, :cache_write_tokens, :reasoning_tokens, :cost_source)
+    assert_equal BigDecimal("0.00002775"), attempt.cost_usd
+    assert_equal({ "input" => 12, "output" => 4 }, revision.taste_profile_synthesis.output.dig("synthesis", "usage"))
+  end
+
+  test "invalid detailed usage fails technically and cannot become a priced allocation" do
+    cases = [
+      [{ "input_tokens_details" => { "cached_tokens" => -1 } }, [ nil, 4, nil, nil, nil ]],
+      [{ "input_tokens_details" => { "cached_tokens" => 1.5 } }, [ nil, 4, nil, nil, nil ]],
+      [{ "input_tokens_details" => [] }, [ nil, 4, nil, nil, nil ]],
+      [{ "input_tokens_details" => nil }, [ nil, 4, nil, nil, nil ]],
+      [{ "input_tokens_details" => { "cache_write_tokens" => 1 } }, [ nil, 4, nil, nil, nil ]],
+      [{ "input_tokens_details" => { "cached_tokens" => 6, "cache_write_tokens" => 7 } }, [ nil, 4, nil, nil, nil ]],
+      [{ "prompt_tokens_details" => { "cached_tokens" => 13 } }, [ nil, 4, nil, nil, nil ]],
+      [{ "input_tokens_details" => { "cached_tokens" => 2 }, "prompt_tokens_details" => { "cached_tokens" => 3 } }, [ nil, 4, nil, nil, nil ]],
+      [{ "input_tokens_details" => { "cached_tokens" => 1, "cache_write_tokens" => "2" } }, [ nil, 4, nil, nil, nil ]],
+      [{ "output_tokens_details" => { "reasoning_tokens" => 5 } }, [ 12, 4, nil, nil, nil ]],
+      [{ "output_tokens_details" => { "reasoning_tokens" => -1 } }, [ 12, 4, nil, nil, nil ]],
+      [{ "output_tokens_details" => { "reasoning_tokens" => "1" } }, [ 12, 4, nil, nil, nil ]],
+      [{ "output_tokens_details" => false }, [ 12, 4, nil, nil, nil ]],
+      [{ "total_tokens" => 15 }, [ 12, 4, nil, nil, nil ]],
+      [{ "input_tokens" => -1 }, [ nil, 4, nil, nil, nil ]]
+    ]
+    cases.each do |fields, expected|
+      body = empty_response
+      body.fetch("usage").merge!(fields)
+      error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
+        refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, body ] })
+      end
+      assert_equal :invalid_response, error.reason
+      assert_equal [ "failed", "invalid_response" ], execution.values_at(:status, :failure_kind)
+
+      attempt = execution.attempts.sole
+      assert_equal [ "failed", "responded", "invalid_response" ], attempt.values_at(:status, :delivery, :failure_kind)
+      assert_equal expected, attempt.values_at(:input_tokens, :output_tokens, :cache_read_tokens, :cache_write_tokens, :reasoning_tokens), fields.inspect
+      assert_nil attempt.cost_usd
+      assert_nil attempt.cost_source
     end
     assert_empty Ratings::TasteProfile.where(user: @owner)
   end
@@ -249,7 +303,13 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     assert_equal [ "failed", "unknown", "timeout" ], execution.attempts.sole.values_at(:status, :delivery, :failure_kind)
   end
 
-  test "a domain citation rejection retains the technically successful attempt" do
+  test "a citation rejection and a technical rejection have distinct operation outcomes" do
+    previous_tracer = ActivityMonitoring.operation_tracer
+    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+
     body = with_text(JSON.generate(profile: "Example claim.", summary: "Example summary.",
       conclusions: [ { anchor: "Example claim.", claim: "Example", explanation: "Example",
         citations: [ { rating_id: @ratings.first.id, quote: "Missing quotation" } ] } ]))
@@ -257,9 +317,26 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
       refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, body ] })
     end
     assert_equal :invalid_response, error.reason
+    assert error.domain_rejection?
     assert_equal "succeeded", execution.status
     assert_equal "succeeded", execution.attempts.sole.status
+
+    error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
+      refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, body.merge("status" => "incomplete") ] })
+    end
+    assert_equal :invalid_response, error.reason
+    refute error.domain_rejection?
+    assert_equal "failed", execution.status
+    rejected, failed = exporter.finished_spans.select { |span| span.name == "refresh taste profile" }
+    assert_equal "rejected", rejected.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
+    assert_equal OpenTelemetry::Trace::Status::UNSET, rejected.status.code
+    assert_equal OpenTelemetry::Trace::Status::ERROR, failed.status.code
+    refute failed.attributes.key?(ActivityMonitoring::Attributes::OUTCOME)
+    refute_includes exporter.finished_spans.map(&:attributes).inspect, "Missing quotation"
     assert_empty Ratings::TasteProfile.where(user: @owner)
+  ensure
+    ActivityMonitoring.operation_tracer = previous_tracer
+    provider&.shutdown
   end
 
   test "a failed publication rolls back the domain proposal while leaving the native execution committed" do

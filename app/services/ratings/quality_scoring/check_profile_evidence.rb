@@ -34,7 +34,7 @@ module Ratings
           "profile_revision_id" => @profile_revision_id, "profile" => @profile,
           "calls" => calls, "question_policy" => @contract,
           "determinations" => determinations(probabilities),
-          "configuration" => (judgment_session.configuration(ProfileEvidenceJudge) if response.present?),
+          "configuration" => (judgment_session.configuration if response.present?),
           "model" => response&.fetch("model") || (@previous_evidence.fetch("model") if source_ids.present?),
           "usage" => response&.fetch("usage")
         }

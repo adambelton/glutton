@@ -31,4 +31,4 @@ Current judgment settings and evidence ownership are described in the [maintaine
 
 ## Existing legacy integration
 
-The OpenAI connectivity diagnostic is the remaining consumer of the direct SDK and isolated exporter. Retire it after approved native workload verification. See [synthesis verification](ai_maintainer_reference.md#native-profile-synthesis) for the bounded harness. The [standardisation plan](ai_architecture_standardisation.md#production-observability) owns retirement criteria and the future evaluation decision.
+The OpenAI connectivity diagnostic is the remaining consumer of the direct SDK and isolated exporter. Its Langfuse protocol fields live alongside the diagnostic. Shared ActivityMonitoring has no dependency on the diagnostic or its vendor settings. Retire it after approved native workload verification. See [synthesis verification](ai_maintainer_reference.md#native-profile-synthesis) for the bounded harness. The [standardisation plan](ai_architecture_standardisation.md#production-observability) owns retirement criteria and the future evaluation decision.

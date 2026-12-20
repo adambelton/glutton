@@ -9,7 +9,7 @@ module Registry
         end
       end
 
-      def self.call(film_id:, workload_settings: FilmQualityJudge::WORKLOAD_SETTINGS)
+      def self.call(film_id:, workload_settings: AssessInitialFilmQualities::WORKLOAD_SETTINGS)
         new(film_id:, workload_settings:).call
       end
 

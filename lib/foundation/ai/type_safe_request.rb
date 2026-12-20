@@ -21,6 +21,15 @@ module Foundation
         @request_sent = false
       end
 
+      def judge(specialist, state:, questions:, execution:)
+        native_questions = questions.transform_values do |question|
+          question.merge("type" => { "noul" => :probability }.fetch(question.fetch("type")))
+        end
+        run do |context|
+          execution.run { specialist.judge(state, questions: native_questions, context:) }
+        end
+      end
+
       def run
         previous = Fiber[SCOPE]
         Fiber[SCOPE] = self

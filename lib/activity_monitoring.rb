@@ -5,22 +5,18 @@ require "opentelemetry/exporter/otlp"
 require "opentelemetry-instrumentation-active_job"
 
 require_relative "activity_monitoring/span_session"
-require_relative "activity_monitoring/ai_span"
 require_relative "activity_monitoring/operation_span"
 
 module ActivityMonitoring
   OPERATION_NOTIFICATION = "operation.glutton".freeze
 
-  AI_WORKFLOW_TAGS = OpenTelemetry::Context.create_key("glutton.ai.workflow.tags")
   OPERATION_CONTEXT = OpenTelemetry::Context.create_key("glutton.operation.context")
   AI_EXECUTION_SCOPE = OpenTelemetry::Context.create_key("glutton.ai.operation")
   TraceReference = Data.define(:trace_id, :span_id)
-  private_constant :AI_WORKFLOW_TAGS, :OPERATION_CONTEXT, :AI_EXECUTION_SCOPE, :TraceReference
+  private_constant :OPERATION_CONTEXT, :AI_EXECUTION_SCOPE, :TraceReference
 
   module Scopes
     OPERATIONS = "glutton.operations".freeze
-    RATINGS = "glutton.ratings".freeze
-    CONNECTION_CHECK = "glutton.ai.connection-check".freeze
     ACTIVE_JOB = OpenTelemetry::Instrumentation::ActiveJob.name
 
     RUBY_LLM = "ruby_llm".freeze
@@ -29,24 +25,7 @@ module ActivityMonitoring
   end
 
   module Attributes
-      module Langfuse
-        TRACE_NAME = "langfuse.trace.name".freeze
-        ENVIRONMENT = "langfuse.environment".freeze
-        TAGS = "langfuse.trace.tags".freeze
-        VERSION = "langfuse.version".freeze
-        TYPE = "langfuse.observation.type".freeze
-        INPUT = "langfuse.observation.input".freeze
-        OUTPUT = "langfuse.observation.output".freeze
-        MODEL = "langfuse.observation.model.name".freeze
-        PARAMETERS = "langfuse.observation.model.parameters".freeze
-        USAGE = "langfuse.observation.usage_details".freeze
-        COST = "langfuse.observation.cost_details".freeze
-        LEVEL = "langfuse.observation.level".freeze
-        RESPONSE_ID = "langfuse.observation.metadata.response_id".freeze
-        RESPONSE_STATUS = "langfuse.observation.metadata.response_status".freeze
-      end
-
-    HTTP_REQUEST_METHOD = OpenTelemetry::SemConv::HTTP::HTTP_REQUEST_METHOD
+      HTTP_REQUEST_METHOD = OpenTelemetry::SemConv::HTTP::HTTP_REQUEST_METHOD
     HTTP_RESPONSE_STATUS = OpenTelemetry::SemConv::HTTP::HTTP_RESPONSE_STATUS_CODE
     ERROR_TYPE = OpenTelemetry::SemConv::ERROR::ERROR_TYPE
     RATINGS_NOTE_COUNT = "ratings.notes.count".freeze
@@ -229,11 +208,11 @@ module ActivityMonitoring
       SpanSession.new(operation_tracer, name, span_class: OperationSpan, parent: operation_context, attributes: { Attributes::DOMAIN => domain })
     end
 
-    def trace_operation(name, attributes: {}, parent: traceparent, links: [], kind: :internal)
+    def trace_operation(name, attributes: {}, parent: traceparent, links: [], kind: :internal, expected_failure: nil)
       return yield unless operation_tracer
 
       session = SpanSession.new(operation_tracer, name, span_class: OperationSpan, parent: context_for(parent), attributes:, links:, kind:)
-      session.record { |span| yield span }
+      session.record(expected_failure:) { |span| yield span }
     end
 
     def trace_http_request(name, request:)
@@ -271,29 +250,11 @@ module ActivityMonitoring
     end
     private :trace_reference
 
-    def trace_ai_workflow(name, scope:, tags:, input:, provider: ai_tracer_provider, environment: Rails.application.config.x.langfuse_environment, version: nil)
-      tracer = ai_tracer(scope, provider:)
-      context = OpenTelemetry::Context.empty.set_value(OPERATION_CONTEXT, operation_context).set_value(AI_WORKFLOW_TAGS, tags)
-      OpenTelemetry::Context.with_current(context) do
-        AiSpan.record(tracer, name, type: "span", trace_name: name, tags:, input:, environment:, version:) do |span|
-          yield span, tracer
-        end
-      end
-    ensure
-      provider&.force_flush(timeout: 5)
-    end
-
-    def trace_ai_generation(name, tracer:, tags: OpenTelemetry::Context.value(AI_WORKFLOW_TAGS), input: nil, environment: Rails.application.config.x.langfuse_environment,
-      model: nil, parameters: nil, trace_name: nil, version: nil, &block)
-      AiSpan.record(tracer, name, type: "generation", tags:, input:, environment:, model:, parameters:, trace_name:, version:, &block)
-    end
-
-    def ai_tracer_provider
-      Rails.application.config.x.langfuse_tracer_provider
-    end
-
-    def ai_tracer(scope, provider:)
-      (provider || OpenTelemetry::Trace::TracerProvider.new).tracer(scope, "1")
+    # Keep application operations on their original trace while the isolated
+    # operation starts its own trace in a dedicated instrumentation pipeline.
+    def with_isolated_trace(&block)
+      context = OpenTelemetry::Context.empty.set_value(OPERATION_CONTEXT, operation_context)
+      OpenTelemetry::Context.with_current(context, &block)
     end
 
     def operation_context

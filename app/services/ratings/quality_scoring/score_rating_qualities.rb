@@ -47,28 +47,23 @@ module Ratings
           ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID => judgment_session.business_operation_id,
           ActivityMonitoring::Attributes::RATINGS_NOTE_COUNT => notes.size, ActivityMonitoring::Attributes::RATINGS_QUALITY_COUNT => qualities.size
         }
-        supersession = nil
-        assessment = ActivityMonitoring.trace_operation(TRACE_NAME, attributes:) do |operation_span|
+        assessment = ActivityMonitoring.trace_operation(TRACE_NAME, attributes:, expected_failure: method(:expected_outcome)) do |operation_span|
           trace_id = ActivityMonitoring.current_trace&.trace_id
           assessment = assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:, judgment_session:)
           operation_span&.set_outcome(assessment_outcome(assessment))
           operation_span&.set_rating_quality_assessment_id(assessment.id) if assessment.present?
           assessment
-        rescue Errors::QualityAssessmentFailed => error
-          raise unless error.reason == :stale_rating
-
-          operation_span&.set_outcome(ActivityMonitoring::AssessmentOutcomes::SUPERSEDED)
-          supersession = error
-          nil
         end
-        # Finish the scoring span before handing supersession back to the job.
-        raise supersession if supersession.present?
 
         ActivityMonitoring.current_operation_span&.set_outcome(assessment_outcome(assessment))
         assessment
       end
 
       private
+
+      def expected_outcome(error)
+        ActivityMonitoring::AssessmentOutcomes::SUPERSEDED if error.is_a?(Errors::QualityAssessmentFailed) && error.reason == :stale_rating
+      end
 
       def assessment_outcome(assessment)
         assessment.present? ? ActivityMonitoring::AssessmentOutcomes::ASSESSED : ActivityMonitoring::AssessmentOutcomes::SUPERSEDED

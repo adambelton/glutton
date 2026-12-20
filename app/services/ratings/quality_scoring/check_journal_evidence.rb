@@ -20,7 +20,7 @@ module Ratings
         if questions.present?
           judgment = judgment_session.judge(JournalEvidenceJudge, state: { notes: @notes, qualities: @qualities },
             questions:, phase: "assess-explicit-quality-evidence", instruction_version: CURRENT_VERSION)
-          configuration = judgment_session.configuration(JournalEvidenceJudge)
+          configuration = judgment_session.configuration
           response = judgment.raw.body
         end
         answers = response&.fetch("answers") || {}
