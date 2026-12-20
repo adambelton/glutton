@@ -156,9 +156,18 @@ ActivityMonitoring reports the business operation and persists its correlation r
 
 The specialist checks explicit completion, non-refusal text, allowed output items and the declared JSON shape before Ratings accepts any evidence. The synthesis records model, reasoning effort and output cap from the configured chat. The rendered request remains evidence. RubyLLM handles provider parsing and redaction. The workload translates native provider errors and validates returned results before acceptance. Unexpected native exceptions follow the existing job failure and recovery path. Native usage can be present for a reply subsequently rejected by Glutton. Technical validation errors mark the business operation as failed. A valid structure with invalid citations is a domain rejection. Both preserve the last valid profile and leave the worker’s existing pending-work rules in place.
 
-#### Increment 3C local live preflight
+#### Increment 3C local live verification
 
-The earlier preflight stopped when the Agent’s default context replaced the harness key and adapter. Offline verification confirms the explicit context now reaches synthetic transport and missing keys fail locally. Initial and incremental live outcomes and hosted trace receipt remain pending approval. Follow the updated [local verification procedure](development.md#profile-synthesis-live-verification). Keep `ai:check`, its v1 assets, the direct SDK and its Langfuse integration until reviewed retirement after the live and hosted gates.
+The local harness passed 26 assertions on implementation commit `85ba3f63`. A read-only lookup confirmed access to `gpt-6.1-terra` with the maintainer-approved Glutton development project key. Two OpenAI Responses inference requests completed with zero retries. Initial synthesis published valid citations. Unchanged evidence kept the same revision without inference. Incremental synthesis published remapped citations while preserving the original citations. Both clearing steps ran without inference.
+
+| Stage | Revision / synthesis | Input tokens | Output tokens | Native estimate in USD |
+| --- | --- | ---: | ---: | ---: |
+| Initial | 1 / 1 | 1,241 | 206 | 0.0025805 |
+| Incremental | 2 / 2 | 1,413 | 235 | 0.0015989 |
+
+Both calls requested and returned `gpt-6.1-terra`. The estimates were recomputed from recorded token usage and RubyLLM’s pinned price catalogue. Provider billing was outside the check. Each native chat trace correlated with its business publication. No legacy execution, attempt or content rows were written. The local log and trace inspection found no sampled journal text, prompt fragment or credential. SQL logs showed filtered synthesis and profile fields. The isolated database was empty of verification records after cleanup and was dropped.
+
+A temporary observer expected the wrong shape for the native request input and missed the detailed persisted snapshots. Tests on the same commit verify v2 policy, incremental basis, native configuration provenance and `store: false` with synthetic transport. Those persisted fields and the generated text were unavailable for direct comparison with the live telemetry after cleanup. Review the evidence gap before approving the hosted gate. Keep `ai:check`, its v1 assets, the direct SDK and its Langfuse integration until the approved retirement after both live gates. [Local procedure](development.md#profile-synthesis-live-verification) · [Verification record](https://github.com/adambelton/glutton/pull/222)
 
 ### Registry native judgments
 
