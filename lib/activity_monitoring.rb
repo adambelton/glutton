@@ -18,7 +18,6 @@ module ActivityMonitoring
   module Scopes
     OPERATIONS = "glutton.operations".freeze
     RATINGS = "glutton.ratings".freeze
-    REGISTRY = "glutton.registry".freeze
     CONNECTION_CHECK = "glutton.ai.connection-check".freeze
     ACTIVE_JOB = OpenTelemetry::Instrumentation::ActiveJob.name
 
@@ -207,10 +206,6 @@ module ActivityMonitoring
 
     def ai_tracer(scope, provider:)
       (provider || OpenTelemetry::Trace::TracerProvider.new).tracer(scope, "1")
-    end
-
-    def within_operation_context(&block)
-      OpenTelemetry::Context.with_current(operation_context, &block)
     end
 
     def operation_context
