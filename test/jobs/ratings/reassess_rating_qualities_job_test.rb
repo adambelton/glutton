@@ -1,16 +1,17 @@
 require "test_helper"
+require Rails.root.join("test/support/ratings_evidence_stub")
 
 require Rails.root.join("test/support/taste_profile_openai_stub")
 
 class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
   include TasteProfileOpenaiStub
+  include RatingsEvidenceStub
   Job = Ratings::ReassessRatingQualitiesJob
   Request = Ratings::RatingQualityReassessmentRequest
 
   setup do
     @adapter = Job.queue_adapter
     Job.queue_adapter = :good_job
-    @provider_constructor = TypeSafeClient.method(:new)
     @user = Identity::UserGuest.create!
     @quality = quality_categories(:tone).qualities.create!(name: "Dread")
     @source = rating_film("Expression source")
@@ -21,7 +22,6 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
 
   teardown do
     Job.queue_adapter = @adapter
-    TypeSafeClient.define_singleton_method(:new, @provider_constructor)
   end
 
   test "only the newest pending revision reassesses each current rating after a backlog" do
@@ -101,7 +101,7 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
     calls = 0
     stub_provider do |questions:, **|
       calls += 1
-      raise TypeSafeClient::Error.new(reason: :timeout, request_sent: true) if calls == 2
+      raise Net::ReadTimeout if calls == 2
 
       response(questions)
     end
@@ -138,15 +138,14 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
   end
 
   def perform_revision(revision)
-    jobs.where("serialized_params->'arguments' = ?::jsonb", [ @user.id, revision.id ].to_json)
-      .perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked)
+    with_typesafe_http(@ratings_http) do
+      jobs.where("serialized_params->'arguments' = ?::jsonb", [ @user.id, revision.id ].to_json)
+        .perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked)
+    end
   end
 
   def stub_provider(&answer)
-    client = Object.new
-    client.define_singleton_method(:answer) { |**request| answer.call(**request) }
-    client.define_singleton_method(:configuration) { { "model" => "jev-1.14.0" } }
-    TypeSafeClient.define_singleton_method(:new) { |**| client }
+    @ratings_http = ratings_http(&answer)
   end
 
   def response(questions)

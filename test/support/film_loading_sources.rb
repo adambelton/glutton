@@ -63,11 +63,10 @@ module FilmLoadingSources
     end
 
     def call(tmdb_id:, maximum_requests:, maximum_cost_usd:)
-      Fiber[:registry_test_http] = @http
-      Registry::CatalogueMaintenance::LoadFilm.call(tmdb_id:, maximum_requests:, maximum_cost_usd:,
-        tmdb_client: self, wikidata_client: self, wikipedia_client: self)
-    ensure
-      Fiber[:registry_test_http] = nil
+      TypeSafeTransportStub.with_http(@http) do
+        Registry::CatalogueMaintenance::LoadFilm.call(tmdb_id:, maximum_requests:, maximum_cost_usd:,
+          tmdb_client: self, wikidata_client: self, wikipedia_client: self)
+      end
     end
 
     private

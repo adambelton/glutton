@@ -71,7 +71,7 @@ Rating quality reconciliation considers current ratings with an applied score se
 | **Profile evidence policy only** | Select ratings that used the old profile evidence questions. Reuse journal judgments when their policy and inputs match, then run the new profile evidence questions for the unresolved qualities. |
 | **Both evidence policies** | Run the journal evidence check with the new questions, then run the profile evidence check with the new questions for whatever remains unresolved. |
 
-Each check uses one effective policy. Its answers can come from different requests when the inputs still match. The new rating quality assessment records its own requests and links any reused answers to their original assessments.
+Each check uses one effective policy. Its answers can come from different requests when the inputs still match. The new rating quality assessment records its own requests and links any reused answers to their original assessments. The business operation UUID identifies the viewer-owned Foundation executions for new model work. Moving the existing policies to native judges does not make saved scores eligible for reconciliation.
 
 A future optimization could compare individual questions across policy versions. For each quality, it would rerun changed questions only where a different answer could affect the result, while retaining the provenance of any reused answers. Today's invalidation works at the policy level.
 

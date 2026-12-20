@@ -37,11 +37,14 @@ module ActivityMonitoring
     REQUEST_ID = "request.id".freeze
     USER_ID = "user.id".freeze
     RATING_ID = "rating.id".freeze
+    RATING_QUALITY_ASSESSMENT_ID = "rating_quality_assessment.id".freeze
     PROFILE_REVISION_ID = "profile_revision.id".freeze
     PROFILE_REFRESH_REQUESTED = "profile_refresh.requested".freeze
     EVENT_ID = "event.id".freeze
     CORRELATION_ID = "correlation.id".freeze
     AI_EXECUTION_ID = "glutton.ai.execution.id".freeze
+    AI_SPECIALIST = "glutton.ai.specialist".freeze
+    AI_SPECIALIST_OPERATION = "glutton.ai.specialist.operation".freeze
     AI_BUSINESS_OPERATION_ID = "glutton.ai.business_operation.id".freeze
     SUBSCRIBER = "subscriber".freeze
     DELIVERY_ID = "delivery.id".freeze

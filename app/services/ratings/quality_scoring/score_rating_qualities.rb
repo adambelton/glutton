@@ -2,28 +2,25 @@ module Ratings
   module QualityScoring
     class ScoreRatingQualities
       TRACE_NAME = "assess-rating-qualities".freeze
-      TRACE_TAGS = [ "ratings", "quality-assessment" ].freeze
 
-      def self.call(rating_id:, client: nil, tracer_provider: ActivityMonitoring.ai_tracer_provider)
+      def self.call(rating_id:)
         Rating.with_connection do |connection|
           # Single-rating and profile-publication jobs can score the same rating.
           # A session lock serializes them without a transaction around provider I/O.
           key = ActiveRecord::Relation::QueryAttribute.new("lock_key", "ratings.quality_scoring:#{rating_id}", ActiveRecord::Type::String.new)
           connection.exec_query("SELECT pg_advisory_lock(hashtextextended($1, 0))::text", "Rating assessment lock", [ key ])
           begin
-            new(rating_id:, client:, tracer_provider:).call
+            new(rating_id:).call
           ensure
             connection.exec_query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", "Rating assessment unlock", [ key ])
           end
         end
       end
 
-      def initialize(rating_id:, client:, tracer_provider:)
+      def initialize(rating_id:)
         @rating_id = rating_id
-        @tracer_provider = tracer_provider
         @journal_policy = CheckJournalEvidence.question_policy
         @profile_policy = CheckProfileEvidence.question_policy
-        @client = client || TypeSafeClient.new(tracer: ActivityMonitoring.ai_tracer(ActivityMonitoring::Scopes::RATINGS, provider: tracer_provider), profile: :ratings)
       end
 
       def call
@@ -44,23 +41,34 @@ module Ratings
         end
 
         notes = rating.notes.present? ? { rating.id.to_s => rating.notes } : {}
-        ActivityMonitoring.trace_ai_workflow(TRACE_NAME, scope: ActivityMonitoring::Scopes::RATINGS, provider: @tracer_provider, tags: TRACE_TAGS,
-          input: { rating_id: rating.id, notes_count: notes.size, quality_count: qualities.size }) do |span|
-          trace_id = span.trace_id
-          assessment = assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:)
-          outcome = assessment.present? ? ActivityMonitoring::AssessmentOutcomes::ASSESSED : ActivityMonitoring::AssessmentOutcomes::SUPERSEDED
-          ActivityMonitoring.current_operation_span&.set_outcome(outcome)
-          span.set_attribute("rating_quality_eval_id", assessment.id) if assessment.present?
+        judgments = EvidenceJudgments.new(user: rating_film.user)
+        attributes = {
+          ActivityMonitoring::Attributes::RATING_ID => rating.id,
+          ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID => judgments.business_operation_id,
+          "ratings.notes.count" => notes.size, "ratings.qualities.count" => qualities.size
+        }
+        assessment = ActivityMonitoring.trace_operation(TRACE_NAME, attributes:) do |operation_span|
+          span = OpenTelemetry::Trace.current_span
+          trace_id = span.context.hex_trace_id if span.context.valid?
+          assessment = assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:, judgments:)
+          operation_span&.set_outcome(assessment_outcome(assessment))
+          span.set_attribute(ActivityMonitoring::Attributes::RATING_QUALITY_ASSESSMENT_ID, assessment.id) if assessment.present?
           assessment
         end
+        ActivityMonitoring.current_operation_span&.set_outcome(assessment_outcome(assessment))
+        assessment
       end
 
       private
 
-      def assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:)
+      def assessment_outcome(assessment)
+        assessment.present? ? ActivityMonitoring::AssessmentOutcomes::ASSESSED : ActivityMonitoring::AssessmentOutcomes::SUPERSEDED
+      end
+
+      def assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:, judgments:)
         assessment = AssessRatingQualities.new(notes:, qualities:, rating_value: rating.value, profile_revision_id: profile_revision&.id,
           profile: profile_revision&.profile, trace_id:, journal_evidence:,
-          profile_evidence: rating.profile_evidence_for_reassessment).call(client: @client)
+          profile_evidence: rating.profile_evidence_for_reassessment).call(judgments:)
         record_and_apply(rating:, assessment:)
       rescue Errors::QualityAssessmentFailed => error
         raise unless error.reason == :explicit_evidence_changed
@@ -69,7 +77,7 @@ module Ratings
         journal_evidence = rating.journal_evidence_for_reassessment(journal_policy: @journal_policy, profile_policy: @profile_policy)
         assessment = AssessRatingQualities.new(notes:, qualities:, rating_value: rating.value, profile_revision_id: profile_revision&.id,
           profile: profile_revision&.profile, trace_id:, journal_evidence:,
-          profile_evidence: rating.profile_evidence_for_reassessment, previous_assessment: assessment).call(client: @client)
+          profile_evidence: rating.profile_evidence_for_reassessment, previous_assessment: assessment).call(judgments:)
         record_and_apply(rating:, assessment:)
       end
 

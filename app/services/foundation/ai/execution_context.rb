@@ -178,6 +178,8 @@ module Foundation
           span = OpenTelemetry::Trace.current_span
           span.set_attribute(ActivityMonitoring::Attributes::AI_EXECUTION_ID, @execution.id)
           span.set_attribute(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID, @execution.business_operation_id)
+          span.set_attribute(ActivityMonitoring::Attributes::AI_SPECIALIST, @execution.specialist)
+          span.set_attribute(ActivityMonitoring::Attributes::AI_SPECIALIST_OPERATION, @execution.specialist_operation)
           return if @span_recorded
 
           persist do

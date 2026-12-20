@@ -1,6 +1,9 @@
 require "test_helper"
+require Rails.root.join("test/support/ratings_evidence_stub")
 
 class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCase
+  include RatingsEvidenceStub
+
   setup do
     @user = Identity::UserGuest.create!
     category = quality_categories(:tone)
@@ -73,14 +76,12 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     Recommendations::RecommendationFilm.new(user: @user, film: evidence).suppress!
 
     qualities = [ @positive, implicit_quality, @negative ]
-    client = Object.new
-    client.define_singleton_method(:configuration) { { "model" => "fixture" } }
     accepted = [ "notes_#{rating.id}_quality_#{@positive.id}_reinforces", "quality_#{implicit_quality.id}_reinforces" ]
-    client.define_singleton_method(:answer) do |questions:, **|
-      { "model" => "fixture", "usage" => { "input_tokens" => 0, "output_tokens" => 0 },
+    http = ratings_http do |questions:, **|
+      { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 0, "output_tokens" => 0 },
         "answers" => questions.keys.index_with { |id| { "type" => "noul", "noul" => (accepted.include?(id) ? 0.95 : 0.05) } } }
     end
-    first = Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil)
+    first = score_with(rating, http)
     assert_equal 3, first.rating_qualities.size
     4.times { assess(quality: @negative, value: "garbage") }
     expected = film("All qualities", *qualities)
@@ -96,7 +97,7 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
       trace_id: nil
     })
     revision = profile.publish_revision!(synthesis: profile_assessment)
-    newest = Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil)
+    newest = score_with(rating, http)
     assert_equal revision.id, newest.profile_revision_id
     Ratings::RatingQualityAssessment.create!(rating:, input: [], output: first.output)
 

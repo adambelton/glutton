@@ -2,9 +2,11 @@ require "test_helper"
 require "rake"
 require "timeout"
 require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/ratings_evidence_stub")
 
 class RatingsReconciliationTest < ActiveSupport::TestCase
   include TasteProfileOpenaiStub
+  include RatingsEvidenceStub
   self.use_transactional_tests = false
 
   RATING_JOB = Ratings::AssessRatingQualitiesJob
@@ -191,9 +193,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     rating = rating_under_previous_policy("Concurrent scoring")
     provider_started, release_provider, second_pid = Queue.new, Queue.new, Queue.new
     requests = Queue.new
-    client = Object.new
-    client.define_singleton_method(:configuration) { { "model" => "jev-1.14.0" } }
-    client.define_singleton_method(:answer) do |questions:, **|
+    http = ratings_http do |questions:, **|
       raise "Rating judgment held a database transaction" if Ratings::Rating.current_transaction.open?
 
       requests << true
@@ -202,7 +202,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
       { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
         "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
     end
-    score = -> { Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil) }
+    score = -> { score_with(rating, http) }
     @threads << Thread.new(&score)
     Timeout.timeout(5) { provider_started.pop }
 
@@ -229,17 +229,15 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
   test "scoring can recover on another database session after provider failure and interruption" do
     rating = rating_under_previous_policy("Interrupted scoring")
     previous = rating.rating_quality_assessments.sole
-    client = Object.new
-    client.define_singleton_method(:configuration) { { "model" => "jev-1.14.0" } }
-    score = -> { Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil) }
+    http = ratings_http { raise Net::ReadTimeout }
+    score = -> { score_with(rating, http) }
     provider_started = Queue.new
     keep_provider_waiting = Queue.new
-    client.define_singleton_method(:answer) { |**| raise TypeSafeClient::Error.new(reason: :timeout) }
     assert_raises(Ratings::Errors::QualityAssessmentFailed) { score.call }
     assert_equal previous, rating.rating_quality_assessments.sole
 
     Ratings::Rating.with_connection do |connection|
-      client.define_singleton_method(:answer) do |**|
+      http = ratings_http do |**|
         provider_started << Ratings::Rating.with_connection { |worker_connection| worker_connection.select_value("SELECT pg_backend_pid()") }
         keep_provider_waiting.pop
       end
@@ -250,7 +248,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
       Timeout.timeout(5) { interrupted.kill.join }
       assert_equal previous, rating.rating_quality_assessments.sole
 
-      client.define_singleton_method(:answer) do |questions:, **|
+      http = ratings_http do |questions:, **|
         { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
           "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
       end
@@ -384,14 +382,12 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     Registry::FilmQuality.create!(film:, quality: @quality)
     rating_film = Ratings::RatingFilm.create!(user: @user, film:)
     rating = rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: "The dread worked.")
-    client = Object.new
-    client.define_singleton_method(:configuration) { { "model" => "jev-1.14.0" } }
-    client.define_singleton_method(:answer) do |questions:, **|
+    http = ratings_http do |questions:, **|
       { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
         "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
     end
     stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
-      Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id, client:, tracer_provider: nil)
+      score_with(rating, http)
     end
     rating
   end
