@@ -10,12 +10,10 @@ gem "pg", "~> 1.1"
 gem "nokogiri"
 # Durable Active Job backend for domain-event polling.
 gem "good_job", "~> 4.22"
-# Rails and Active Job application monitoring for staging.
-# Explicit AI-workflow tracing to Langfuse via OTLP (no automatic request capture).
+# Application, Active Job and native inference telemetry.
 gem "opentelemetry-instrumentation-active_job", "~> 0.13.0", require: false
 gem "opentelemetry-sdk"
 gem "opentelemetry-exporter-otlp"
-gem "openai"
 gem "ruby_llm", "2.2.3"
 # S3-compatible access to the independent R2 account deletion log.
 gem "aws-sdk-s3", "~> 1.242"

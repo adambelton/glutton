@@ -311,7 +311,7 @@ module ActivityMonitoring
     end
 
     def business_session(name, parent:, attributes:, links: [], kind: :internal)
-      SpanSession.new(operation_tracer, name, span_class: Operation, parent:, attributes:, links:, kind:, business_operation: true)
+      SpanSession.new(operation_tracer, name, parent:, attributes:, links:, kind:)
     end
     private :business_session
 
@@ -319,13 +319,6 @@ module ActivityMonitoring
     # reattach to the trace captured with their persisted domain event.
     def without_inherited_trace(&block)
       OpenTelemetry::Context.with_current(OpenTelemetry::Context.empty, &block)
-    end
-
-    # Keep application operations on their original trace while the isolated
-    # operation starts its own trace in a dedicated instrumentation pipeline.
-    def with_isolated_trace(&block)
-      context = OpenTelemetry::Context.empty.set_value(OPERATION_CONTEXT, operation_context)
-      OpenTelemetry::Context.with_current(context, &block)
     end
 
     def operation_context

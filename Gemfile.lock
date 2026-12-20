@@ -224,9 +224,6 @@ GEM
       racc (~> 1.4)
     nokogiri (1.19.7-x86_64-linux-gnu)
       racc (~> 1.4)
-    openai (0.113.0)
-      connection_pool (>= 2.2.3)
-      logger
     opentelemetry-api (1.11.1)
       logger
     opentelemetry-common (0.25.2)
@@ -447,7 +444,6 @@ DEPENDENCIES
   good_job (~> 4.22)
   importmap-rails
   nokogiri
-  openai
   opentelemetry-exporter-otlp
   opentelemetry-instrumentation-active_job (~> 0.13.0)
   opentelemetry-sdk

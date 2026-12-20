@@ -17,7 +17,7 @@ Open [localhost:3000](http://localhost:3000). `bin/dev` builds styles and starts
 
 Rails replays all migrations when `db:prepare` creates a database and applies pending migrations to an existing one. This installs PostgreSQL objects defined in migrations, including the Community report and notification source triggers. Schema dumps are disabled. Use `RAILS_ENV=test bin/rails db:prepare` to set up or update the test database on its own. To discard that test database and rebuild it from migrations, use `RAILS_ENV=test bin/rails db:migrate:reset`.
 
-Use `bin/ci` for style, security, autoloading, Rails tests and the Capybara system suite. GitHub Actions runs the same checks on pull requests and pushes to main. Dependency audits use network access. The `/up` endpoint checks whether Rails boots.
+Use `bin/ci` for style, security, autoloading, Rails tests and the Capybara system suite. GitHub Actions runs the same checks on pull requests and pushes to main. Dependency audits use network access. The `/up` endpoint checks whether Rails boots. Synthetic AI regression tests exercise RubyLLM without live provider calls. [Provider and telemetry settings](ai_configuration.md)
 
 GitHub Actions runs `bin/ci` in the test environment. Its setup step replays migrations on the empty PostgreSQL database, and both test suites run serially against that same database.
 
@@ -97,7 +97,7 @@ The [synthetic cases](../test/live/rating_quality_score_cases.yml) exercise the 
 
 After maintainer approval, use a dedicated local test database named with the `glutton_3c_live_` prefix and an isolated OpenAI project key in `TASTE_PROFILE_LIVE_OPENAI_API_KEY`. Check project, model access and applicable provider limits separately. Budget alerts are notifications. With `TASTE_PROFILE_LIVE_APPROVED=1`, run `bin/rails test test/live/taste_profile_live.rb` for initial and incremental synthesis, exact citation remapping, and unchanged and clearing paths. The harness counts and bounds native request events at two, with zero automatic retries, one generation per refresh and a 3,200-token output cap. Check native usage, model and nullable estimate, then confirm synthetic records were removed.
 
-The harness no longer reserves money or enforces the previous 20,000-byte verification cap. Its fixed synthetic evidence and normal workload admission limit inputs. Review provider usage after the run. Hosted verification and the diagnostic retirement each require their own approval.
+The harness no longer reserves money or enforces the previous 20,000-byte verification cap. Its fixed synthetic evidence and normal workload admission limit inputs. Review provider usage after the run. Any new hosted verification run requires separate approval.
 
 ## Quality vocabulary seed
 
