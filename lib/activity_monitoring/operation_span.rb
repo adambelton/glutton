@@ -1,5 +1,9 @@
 module ActivityMonitoring
   class OperationSpan
+    HEALTHY = :healthy
+    OVERDUE = :overdue
+    private_constant :HEALTHY, :OVERDUE
+
     def initialize(span)
       @span = span
     end
@@ -9,13 +13,13 @@ module ActivityMonitoring
       @span.status = OpenTelemetry::Trace::Status.error
     end
 
-    def record_expected_failure(error, outcome: :rejected)
+    def record_expected_failure(error, outcome:)
       @span.set_attribute(Attributes::REJECTION_TYPE, error.class.name)
       record_outcome(outcome)
     end
 
-    def classify(operation)
-      @span.set_attribute(Attributes::OPERATION, operation)
+    def record_activity(activity)
+      @span.set_attribute(Attributes::OPERATION, ACTIVITY_NAMES.fetch(activity))
     end
 
     def record_outcome(outcome)
@@ -46,7 +50,7 @@ module ActivityMonitoring
     end
 
     def record_worker_health(waiting)
-      record_outcome(waiting.empty? ? :healthy : :overdue)
+      record_outcome(waiting.empty? ? HEALTHY : OVERDUE)
       waiting.each do |kind, seconds|
         @span.set_attribute(Attributes::OVERDUE, true)
         @span.set_attribute(Attributes::WORKER_WAIT_SECONDS.fetch(kind), seconds)

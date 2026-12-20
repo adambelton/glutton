@@ -1,7 +1,8 @@
 module Ratings
   module QualityScoring
     class ScoreRatingQualities
-      TRACE_NAME = "assess-rating-qualities".freeze
+      OPERATION_NAME = "assess-rating-qualities".freeze
+      private_constant :OPERATION_NAME
 
       def self.call(rating_id:)
         Rating.with_connection do |connection|
@@ -29,20 +30,20 @@ module Ratings
         ensure_current!(rating_film, rating)
         profile_revision = TasteProfile.find_by(user_id: rating_film.user_id)&.current_revision
         unless rating.can_assess_qualities_for?(profile_revision&.id, journal_policy: @journal_policy, profile_policy: @profile_policy)
-          ActivityMonitoring.record_outcome(:already_assessed)
+          ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::ALREADY_ASSESSED)
           return
         end
 
         journal_evidence = rating.journal_evidence_for_reassessment(journal_policy: @journal_policy, profile_policy: @profile_policy)
         qualities = journal_evidence&.fetch("qualities") || rating_film.accepted_quality_definitions
         if qualities.empty?
-          ActivityMonitoring.record_outcome(:no_qualities)
+          ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::NO_QUALITIES)
           return
         end
 
         notes = rating.notes.present? ? { rating.id.to_s => rating.notes } : {}
         judgment_session = EvidenceJudgmentSession.new(user: rating_film.user)
-        assessment = ActivityMonitoring.operation(TRACE_NAME, rating_id: rating.id,
+        assessment = ActivityMonitoring.operation(OPERATION_NAME, rating_id: rating.id,
           business_operation_id: judgment_session.business_operation_id, note_count: notes.size, quality_count: qualities.size,
           expected_failure: method(:expected_outcome)) do |operation|
           trace_id = ActivityMonitoring.operation_correlation_id
@@ -59,11 +60,11 @@ module Ratings
       private
 
       def expected_outcome(error)
-        :superseded if error.is_a?(Errors::QualityAssessmentFailed) && error.reason == :stale_rating
+        ActivityMonitoring::BusinessOutcomes::SUPERSEDED if error.is_a?(Errors::QualityAssessmentFailed) && error.reason == :stale_rating
       end
 
       def assessment_outcome(assessment)
-        assessment.present? ? :assessed : :superseded
+        assessment.present? ? ActivityMonitoring::BusinessOutcomes::ASSESSED : ActivityMonitoring::BusinessOutcomes::SUPERSEDED
       end
 
       def assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:, judgment_session:)

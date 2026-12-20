@@ -1,5 +1,8 @@
 module Ratings
   class ReassessRatingQualitiesJob < ApplicationJob
+    OPERATION_NAME = "reassess rating".freeze
+    private_constant :OPERATION_NAME
+
     include GoodJob::ActiveJobExtensions::Concurrency
     include GoodJob::ActiveJobExtensions::InterruptErrors
 
@@ -22,7 +25,7 @@ module Ratings
         Rating.current.joins(:rating_film).where(rating_films: { user_id: }).find_each do |rating|
           break unless request.pending?
 
-          ActivityMonitoring.operation("reassess rating", rating_id: rating.id, profile_revision_id:) { reassess(rating) }
+          ActivityMonitoring.operation(OPERATION_NAME, rating_id: rating.id, profile_revision_id:) { reassess(rating) }
         end
       end
       request.acknowledge!
@@ -34,10 +37,10 @@ module Ratings
       QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     rescue Errors::QualityAssessmentFailed => error
       raise unless error.reason == :stale_rating
-      ActivityMonitoring.record_outcome(:superseded)
+      ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::SUPERSEDED)
     rescue ActiveRecord::RecordNotFound
       raise if Rating.exists?(rating.id)
-      ActivityMonitoring.record_outcome(:removed)
+      ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::REMOVED)
     end
   end
 end

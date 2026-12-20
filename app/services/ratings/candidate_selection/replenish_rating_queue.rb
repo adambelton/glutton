@@ -15,7 +15,7 @@ module Ratings
             FindCatalogueCandidates.film_ids(user:, excluding_film_ids:, limit: shortfall)
           end
           admitted = AdmitCandidates.call(user:, film_ids:)
-          ActivityMonitoring.classify_operation("create rating film") if admitted.present?
+          ActivityMonitoring.record_activity(ActivityMonitoring::Activities::CREATE_RATING_FILM) if admitted.present?
           pending + admitted
         end
       end

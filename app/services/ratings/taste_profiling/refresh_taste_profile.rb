@@ -1,6 +1,9 @@
 module Ratings
   module TasteProfiling
     class RefreshTasteProfile
+      OPERATION_NAME = "refresh taste profile".freeze
+      private_constant :OPERATION_NAME
+
       def self.call(user_id:, context: TasteProfileSpecialist.context)
         new(user_id:, context:).call
       end
@@ -19,10 +22,10 @@ module Ratings
 
         related = Monitoring::TraceContext.references_for_ratings(evidence.pluck("rating_id"))
         business_operation_id = SecureRandom.uuid
-        ActivityMonitoring.operation("refresh taste profile", related:, user_id: @user_id,
+        ActivityMonitoring.operation(OPERATION_NAME, related:, user_id: @user_id,
           business_operation_id:, note_count: evidence.size, expected_failure: method(:expected_outcome)) do |operation|
           if unchanged && !policy_outdated
-            operation.record_outcome(:unchanged)
+            operation.record_outcome(ActivityMonitoring::BusinessOutcomes::UNCHANGED)
             next current_profile_revision
           end
 
@@ -31,7 +34,8 @@ module Ratings
           generation.call(user:, business_operation_id:, context: @context)
           revision = record_and_apply(current_profile_revision:, generation:)
           operation.record_metadata(profile_revision_id: revision.id, profile_synthesis_id: revision.taste_profile_synthesis_id)
-          operation.record_outcome(generation.result["synthesis"].present? ? :published : :published_without_model)
+          outcome = generation.result["synthesis"].present? ? ActivityMonitoring::BusinessOutcomes::PUBLISHED : ActivityMonitoring::BusinessOutcomes::PUBLISHED_WITHOUT_MODEL
+          operation.record_outcome(outcome)
           revision
         end
       end
@@ -40,9 +44,9 @@ module Ratings
 
       def expected_outcome(error)
         return unless error.is_a?(Errors::TasteProfileRefreshFailed)
-        return :superseded if error.reason == :stale_inputs
+        return ActivityMonitoring::BusinessOutcomes::SUPERSEDED if error.reason == :stale_inputs
 
-        :rejected if error.domain_rejection?
+        ActivityMonitoring::BusinessOutcomes::REJECTED if error.domain_rejection?
       end
 
       def with_owner_lock

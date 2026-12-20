@@ -2,7 +2,7 @@ module Recommendations
   module CandidateSelection
     class RankFilms
       def self.call(film_ids:, quality_ids_by_film:, match_calculation:, limit:)
-        ActivityMonitoring.classify_operation("rank recommendation films")
+        ActivityMonitoring.record_activity(ActivityMonitoring::Activities::RANK_RECOMMENDATION_FILMS)
         candidates = film_ids.lazy.map do |film_id|
           match_calculation.candidate(film_id:, quality_ids: quality_ids_by_film.fetch(film_id, []))
         end

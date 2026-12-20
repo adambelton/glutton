@@ -246,12 +246,13 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     ActivityMonitoring.operation("outer", rating_id: 91) do |outer|
       ActivityMonitoring.operation("inner") do
         native_tracer.in_span("native call") do
+          ActivityMonitoring.record_activity(ActivityMonitoring::Activities::OPEN_FILM_DEBRIEF)
           ActivityMonitoring.record_metadata(profile_revision_id: 92)
-          ActivityMonitoring.record_outcome(:assessed)
+          ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::ASSESSED)
           outer.record_metadata(profile_synthesis_id: 93)
         end
       end
-      ActivityMonitoring.record_outcome(:published)
+      ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::PUBLISHED)
     end
 
     @provider.force_flush
@@ -261,8 +262,10 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     assert_equal "published", outer.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
     assert_equal 93, outer.attributes.fetch(ActivityMonitoring::Attributes::TASTE_PROFILE_SYNTHESIS_ID)
     assert_equal "assessed", inner.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
+    assert_equal "open film debrief", inner.attributes.fetch(ActivityMonitoring::Attributes::OPERATION)
     assert_equal 92, inner.attributes.fetch(ActivityMonitoring::Attributes::PROFILE_REVISION_ID)
     refute native.attributes.to_h.key?(ActivityMonitoring::Attributes::OUTCOME)
+    refute native.attributes.to_h.key?(ActivityMonitoring::Attributes::OPERATION)
     refute native.attributes.to_h.key?(ActivityMonitoring::Attributes::PROFILE_REVISION_ID)
   end
 
@@ -271,7 +274,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     result = ActivityMonitoring.operation("offline", user_id: 1) do |operation|
       operation.record_metadata(film_id: 2)
       ActivityMonitoring.registration_unavailable
-      operation.record_outcome(:rejected)
+      operation.record_outcome(ActivityMonitoring::BusinessOutcomes::REJECTED)
       ActivityMonitoring.report_worker_health { flunk "Worker health queries only run when monitored" }
       assert_nil ActivityMonitoring.correlation_reference
       :completed

@@ -4,8 +4,8 @@ module Registry
       extend Monitoring::Instrumentation
       instrument_operations :call, expected_failure: ->(error) do
         if error.is_a?(Errors::AssignmentFailed)
-          { stale_inputs: :superseded,
-            already_assigned: :already_assigned }[error.reason]
+          { stale_inputs: ActivityMonitoring::BusinessOutcomes::SUPERSEDED,
+            already_assigned: ActivityMonitoring::BusinessOutcomes::ALREADY_ASSIGNED }[error.reason]
         end
       end
 

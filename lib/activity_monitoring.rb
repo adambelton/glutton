@@ -15,6 +15,43 @@ module ActivityMonitoring
   TraceReference = Data.define(:trace_id, :span_id)
   private_constant :OPERATION_CONTEXT, :AI_EXECUTION_SCOPE, :TraceReference
 
+  module Activities
+    SEARCH_FILMS = :search_films
+    RANK_RECOMMENDATION_FILMS = :rank_recommendation_films
+    CREATE_RATING_FILM = :create_rating_film
+    PUBLISH_COMMUNITY_CURATION = :publish_community_curation
+    OPEN_FILM_DEBRIEF = :open_film_debrief
+  end
+
+  module BusinessOutcomes
+    ALREADY_ASSESSED = :already_assessed
+    ALREADY_ASSIGNED = :already_assigned
+    ASSESSED = :assessed
+    DUPLICATE = :duplicate
+    NO_QUALITIES = :no_qualities
+    OPENED_EXISTING = :opened_existing
+    PUBLISHED = :published
+    PUBLISHED_WITHOUT_MODEL = :published_without_model
+    REJECTED = :rejected
+    REMOVED = :removed
+    SUPERSEDED = :superseded
+    UNCHANGED = :unchanged
+  end
+
+  ACTIVITY_NAMES = {
+    Activities::SEARCH_FILMS => "search films",
+    Activities::RANK_RECOMMENDATION_FILMS => "rank recommendation films",
+    Activities::CREATE_RATING_FILM => "create rating film",
+    Activities::PUBLISH_COMMUNITY_CURATION => "publish community curation",
+    Activities::OPEN_FILM_DEBRIEF => "open film debrief"
+  }.freeze
+  private_constant :ACTIVITY_NAMES
+
+  REGISTRATION_UNAVAILABLE = :registration_unavailable
+  REGISTRATION_CONFLICT = :registration_conflict
+  SIGN_IN_REQUIRED = :sign_in_required
+  private_constant :REGISTRATION_UNAVAILABLE, :REGISTRATION_CONFLICT, :SIGN_IN_REQUIRED
+
   module Scopes
     OPERATIONS = "glutton.operations".freeze
     ACTIVE_JOB = OpenTelemetry::Instrumentation::ActiveJob.name
@@ -200,20 +237,20 @@ module ActivityMonitoring
       current_operation&.record_metadata(**metadata)
     end
 
-    def classify_operation(activity)
-      current_operation&.classify(activity)
+    def record_activity(activity)
+      current_operation&.record_activity(activity)
     end
 
     def registration_unavailable
-      record_outcome(:registration_unavailable)
+      record_outcome(REGISTRATION_UNAVAILABLE)
     end
 
     def registration_conflict
-      record_outcome(:registration_conflict)
+      record_outcome(REGISTRATION_CONFLICT)
     end
 
     def sign_in_required
-      record_outcome(:sign_in_required)
+      record_outcome(SIGN_IN_REQUIRED)
     end
 
     def profile_refresh_requested

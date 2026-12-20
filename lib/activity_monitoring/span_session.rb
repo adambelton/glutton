@@ -23,7 +23,7 @@ module ActivityMonitoring
     def finish(error: nil, expected_failure: false)
       if error
         if expected_failure
-          outcome = expected_failure == true ? :rejected : expected_failure
+          outcome = expected_failure == true ? BusinessOutcomes::REJECTED : expected_failure
           @record.record_expected_failure(error, outcome:)
         else
           @record.record_failure(error)
