@@ -19,8 +19,6 @@ en:
         invalid_response: The assessment source returned invalid or incomplete answers.
         unsupported_model: The assessment source returned a different model.
         configuration: TypeSafe access is not configured.
-        request_limit: The assessment request limit was reached.
-        budget_exceeded: The assessment cost allowance would be exceeded.
         too_large: The assessment exceeded the supported request or response size.
         authentication: The assessment source rejected access.
         rate_limited: The assessment source rate limit was reached.

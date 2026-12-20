@@ -5,21 +5,53 @@ require "opentelemetry/exporter/otlp"
 require "opentelemetry-instrumentation-active_job"
 
 require_relative "activity_monitoring/span_session"
-require_relative "activity_monitoring/ai_span"
-require_relative "activity_monitoring/operation_span"
+require_relative "activity_monitoring/operation"
 
 module ActivityMonitoring
   OPERATION_NOTIFICATION = "operation.glutton".freeze
 
-  AI_WORKFLOW_TAGS = OpenTelemetry::Context.create_key("glutton.ai.workflow.tags")
   OPERATION_CONTEXT = OpenTelemetry::Context.create_key("glutton.operation.context")
-  private_constant :AI_WORKFLOW_TAGS, :OPERATION_CONTEXT
+  private_constant :OPERATION_CONTEXT
+
+  module Activities
+    SEARCH_FILMS = :search_films
+    RANK_RECOMMENDATION_FILMS = :rank_recommendation_films
+    CREATE_RATING_FILM = :create_rating_film
+    PUBLISH_COMMUNITY_CURATION = :publish_community_curation
+    OPEN_FILM_DEBRIEF = :open_film_debrief
+  end
+
+  module BusinessOutcomes
+    ALREADY_ASSESSED = :already_assessed
+    ALREADY_ASSIGNED = :already_assigned
+    ASSESSED = :assessed
+    DUPLICATE = :duplicate
+    NO_QUALITIES = :no_qualities
+    OPENED_EXISTING = :opened_existing
+    PUBLISHED = :published
+    PUBLISHED_WITHOUT_MODEL = :published_without_model
+    REJECTED = :rejected
+    REMOVED = :removed
+    SUPERSEDED = :superseded
+    UNCHANGED = :unchanged
+  end
+
+  ACTIVITY_NAMES = {
+    Activities::SEARCH_FILMS => "search films",
+    Activities::RANK_RECOMMENDATION_FILMS => "rank recommendation films",
+    Activities::CREATE_RATING_FILM => "create rating film",
+    Activities::PUBLISH_COMMUNITY_CURATION => "publish community curation",
+    Activities::OPEN_FILM_DEBRIEF => "open film debrief"
+  }.freeze
+  private_constant :ACTIVITY_NAMES
+
+  REGISTRATION_UNAVAILABLE = :registration_unavailable
+  REGISTRATION_CONFLICT = :registration_conflict
+  SIGN_IN_REQUIRED = :sign_in_required
+  private_constant :REGISTRATION_UNAVAILABLE, :REGISTRATION_CONFLICT, :SIGN_IN_REQUIRED
 
   module Scopes
     OPERATIONS = "glutton.operations".freeze
-    RATINGS = "glutton.ratings".freeze
-    REGISTRY = "glutton.registry".freeze
-    CONNECTION_CHECK = "glutton.ai.connection-check".freeze
     ACTIVE_JOB = OpenTelemetry::Instrumentation::ActiveJob.name
 
     RUBY_LLM = "ruby_llm".freeze
@@ -28,6 +60,18 @@ module ActivityMonitoring
   end
 
   module Attributes
+    HTTP_REQUEST_METHOD = OpenTelemetry::SemConv::HTTP::HTTP_REQUEST_METHOD
+    HTTP_RESPONSE_STATUS = OpenTelemetry::SemConv::HTTP::HTTP_RESPONSE_STATUS_CODE
+    ERROR_TYPE = OpenTelemetry::SemConv::ERROR::ERROR_TYPE
+    RATINGS_NOTE_COUNT = "ratings.notes.count".freeze
+    RATINGS_QUALITY_COUNT = "ratings.qualities.count".freeze
+    PROFILE_REFRESH_GENERATION = "profile_refresh.generation".freeze
+    TASTE_PROFILE_SYNTHESIS_ID = "taste_profile_synthesis.id".freeze
+    WORKER_WAIT_SECONDS = {
+      job: "wait.job.seconds", profile_refresh: "wait.profile_refresh.seconds",
+      reassessment: "wait.reassessment.seconds", event_delivery: "wait.event_delivery.seconds"
+    }.freeze
+
     DOMAIN = "glutton.domain".freeze
     FILM_ID = "film.id".freeze
     FILM_QUALITY_ASSESSMENT_ID = "film_quality_assessment.id".freeze
@@ -42,9 +86,6 @@ module ActivityMonitoring
     PROFILE_REFRESH_REQUESTED = "profile_refresh.requested".freeze
     EVENT_ID = "event.id".freeze
     CORRELATION_ID = "correlation.id".freeze
-    AI_EXECUTION_ID = "glutton.ai.execution.id".freeze
-    AI_SPECIALIST = "glutton.ai.specialist".freeze
-    AI_SPECIALIST_OPERATION = "glutton.ai.specialist.operation".freeze
     AI_BUSINESS_OPERATION_ID = "glutton.ai.business_operation.id".freeze
     SUBSCRIBER = "subscriber".freeze
     DELIVERY_ID = "delivery.id".freeze
@@ -65,27 +106,18 @@ module ActivityMonitoring
     private_constant :GEN_AI
   end
 
-  module Operations
-    SEARCH_FILMS = "search films".freeze
-    RANK_RECOMMENDATION_FILMS = "rank recommendation films".freeze
-    CREATE_RATING_FILM = "create rating film".freeze
-    PUBLISH_COMMUNITY_CURATION = "publish community curation".freeze
-    OPEN_FILM_DEBRIEF = "open film debrief".freeze
-  end
-
-  module CommunityOutcomes
-    DUPLICATE = "duplicate".freeze
-    PUBLISHED = "published".freeze
-    OPENED_EXISTING = "opened_existing".freeze
-  end
-
-  module AssessmentOutcomes
-    ALREADY_ASSESSED = "already_assessed".freeze
-    NO_QUALITIES = "no_qualities".freeze
-    ASSESSED = "assessed".freeze
-    SUPERSEDED = "superseded".freeze
-    REMOVED = "removed".freeze
-  end
+  OPERATION_METADATA = {
+    domain: Attributes::DOMAIN, user_id: Attributes::USER_ID, film_id: Attributes::FILM_ID, rating_id: Attributes::RATING_ID,
+    film_quality_assessment_id: Attributes::FILM_QUALITY_ASSESSMENT_ID,
+    rating_quality_assessment_id: Attributes::RATING_QUALITY_ASSESSMENT_ID,
+    profile_revision_id: Attributes::PROFILE_REVISION_ID, profile_synthesis_id: Attributes::TASTE_PROFILE_SYNTHESIS_ID,
+    profile_refresh_generation: Attributes::PROFILE_REFRESH_GENERATION,
+    business_operation_id: Attributes::AI_BUSINESS_OPERATION_ID, note_count: Attributes::RATINGS_NOTE_COUNT,
+    quality_count: Attributes::RATINGS_QUALITY_COUNT, event_id: Attributes::EVENT_ID,
+    correlation_id: Attributes::CORRELATION_ID, subscriber: Attributes::SUBSCRIBER, delivery_id: Attributes::DELIVERY_ID,
+    delivery_count: Attributes::DELIVERY_COUNT
+  }.freeze
+  private_constant :OPERATION_METADATA
 
   module ScheduledJobs
     DOMAIN_EVENT_SWEEP = "DispatchDomainEventsJob".freeze
@@ -112,8 +144,8 @@ module ActivityMonitoring
         span = original.dup
         exception_type = Array(original.events).filter_map { |event| event.attributes&.fetch(OpenTelemetry::SemConv::EXCEPTION::EXCEPTION_TYPE, nil) }.first
         if exception_type
-          span.attributes = (original.attributes || {}).merge(OpenTelemetry::SemConv::ERROR::ERROR_TYPE => exception_type)
-          span.total_recorded_attributes += 1 unless original.attributes&.key?(OpenTelemetry::SemConv::ERROR::ERROR_TYPE)
+          span.attributes = (original.attributes || {}).merge(Attributes::ERROR_TYPE => exception_type)
+          span.total_recorded_attributes += 1 unless original.attributes&.key?(Attributes::ERROR_TYPE)
         end
         if span.instrumentation_scope.name == Scopes::RUBY_LLM
           span.attributes = span.attributes.to_h.except(*Attributes::RUBY_LLM_REDACTED_ATTRIBUTES)
@@ -174,69 +206,164 @@ module ActivityMonitoring
     def start_operation(name, domain:)
       return unless operation_tracer
 
-      SpanSession.new(operation_tracer, name, span_class: OperationSpan, parent: operation_context, attributes: { Attributes::DOMAIN => domain })
+      business_session(name, parent: operation_context, attributes: { Attributes::DOMAIN => domain })
     end
 
-    def trace_operation(name, attributes: {}, parent: traceparent, links: [], kind: :internal)
-      return yield unless operation_tracer
+    def operation(name, parent: correlation_reference, related: [], expected_failure: nil, **metadata)
+      return yield Operation.new(OpenTelemetry::Trace::Span::INVALID) unless operation_tracer
 
-      session = SpanSession.new(operation_tracer, name, span_class: OperationSpan, parent: context_for(parent), attributes:, links:, kind:)
-      session.record { |span| yield span }
+      attributes = metadata.transform_keys { |key| OPERATION_METADATA.fetch(key) }
+      session = business_session(name, parent: context_for(parent), attributes:, links: related.filter_map { |reference| link(reference) })
+      session.record(expected_failure:) { |operation| yield operation }
     end
 
-    def trace_ai_workflow(name, scope:, tags:, input:, provider: ai_tracer_provider, environment: Rails.application.config.x.langfuse_environment, version: nil)
-      tracer = ai_tracer(scope, provider:)
-      context = OpenTelemetry::Context.empty.set_value(OPERATION_CONTEXT, operation_context).set_value(AI_WORKFLOW_TAGS, tags)
-      OpenTelemetry::Context.with_current(context) do
-        AiSpan.record(tracer, name, type: "span", trace_name: name, tags:, input:, environment:, version:) do |span|
-          yield span, tracer
-        end
-      end
-    ensure
-      provider&.force_flush(timeout: 5)
+    def http_request(name, request:)
+      return yield Operation.new(OpenTelemetry::Trace::Span::INVALID) unless operation_tracer
+
+      attributes = { Attributes::HTTP_REQUEST_METHOD => request.request_method, Attributes::REQUEST_ID => request.request_id }
+      business_session(name, parent: OpenTelemetry::Context.empty, attributes:, kind: :server).record { |operation| yield operation }
     end
 
-    def trace_ai_generation(name, tracer:, tags: OpenTelemetry::Context.value(AI_WORKFLOW_TAGS), input: nil, environment: Rails.application.config.x.langfuse_environment,
-      model: nil, parameters: nil, trace_name: nil, version: nil, &block)
-      AiSpan.record(tracer, name, type: "generation", tags:, input:, environment:, model:, parameters:, trace_name:, version:, &block)
+    def record_outcome(outcome)
+      current_operation&.record_outcome(outcome)
     end
 
-    def ai_tracer_provider
-      Rails.application.config.x.langfuse_tracer_provider
+    def record_metadata(**metadata)
+      current_operation&.record_metadata(**metadata)
     end
 
-    def ai_tracer(scope, provider:)
-      (provider || OpenTelemetry::Trace::TracerProvider.new).tracer(scope, "1")
+    def record_activity(activity)
+      current_operation&.record_activity(activity)
     end
 
-    def within_operation_context(&block)
-      OpenTelemetry::Context.with_current(operation_context, &block)
+    def registration_unavailable
+      record_outcome(REGISTRATION_UNAVAILABLE)
+    end
+
+    def registration_conflict
+      record_outcome(REGISTRATION_CONFLICT)
+    end
+
+    def sign_in_required
+      record_outcome(SIGN_IN_REQUIRED)
+    end
+
+    def already_assessed
+      record_outcome(BusinessOutcomes::ALREADY_ASSESSED)
+    end
+
+    def superseded
+      record_outcome(BusinessOutcomes::SUPERSEDED)
+    end
+
+    def removed
+      record_outcome(BusinessOutcomes::REMOVED)
+    end
+
+    def no_qualities
+      record_outcome(BusinessOutcomes::NO_QUALITIES)
+    end
+
+    def duplicate_report
+      record_outcome(BusinessOutcomes::DUPLICATE)
+    end
+
+    def search_films
+      record_activity(Activities::SEARCH_FILMS)
+    end
+
+    def rank_recommendation_films
+      record_activity(Activities::RANK_RECOMMENDATION_FILMS)
+    end
+
+    def create_rating_film
+      record_activity(Activities::CREATE_RATING_FILM)
+    end
+
+    def publish_community_curation
+      record_activity(Activities::PUBLISH_COMMUNITY_CURATION)
+    end
+
+    def open_film_debrief
+      record_activity(Activities::OPEN_FILM_DEBRIEF)
+    end
+
+    def profile_refresh_requested
+      current_operation&.profile_refresh_requested
+    end
+
+    def monitor_worker_backlog?
+      operation_tracer.present?
+    end
+
+    def report_worker_health
+      return unless monitor_worker_backlog?
+
+      current_operation&.record_worker_health(yield)
+    end
+
+    def lookup_correlation
+      yield if operation_tracer
+    end
+
+    def operation_correlation_id
+      OpenTelemetry::Trace.current_span(operation_context).context.then { |context| context.hex_trace_id if context.valid? }
+    end
+
+    def business_session(name, parent:, attributes:, links: [], kind: :internal)
+      SpanSession.new(operation_tracer, name, span_class: Operation, parent:, attributes:, links:, kind:, business_operation: true)
+    end
+    private :business_session
+
+    # Wakeup dispatch serves unrelated publishers. Individual deliveries
+    # reattach to the trace captured with their persisted domain event.
+    def without_inherited_trace(&block)
+      OpenTelemetry::Context.with_current(OpenTelemetry::Context.empty, &block)
+    end
+
+    # Keep application operations on their original trace while the isolated
+    # operation starts its own trace in a dedicated instrumentation pipeline.
+    def with_isolated_trace(&block)
+      context = OpenTelemetry::Context.empty.set_value(OPERATION_CONTEXT, operation_context)
+      OpenTelemetry::Context.with_current(context, &block)
     end
 
     def operation_context
-      OpenTelemetry::Context.value(OPERATION_CONTEXT) || OpenTelemetry::Context.current
+      saved = OpenTelemetry::Context.value(OPERATION_CONTEXT)
+      return saved if saved.present?
+
+      span = OpenTelemetry::Trace.current_span
+      if span.is_a?(OpenTelemetry::SDK::Trace::Span) && [ Scopes::ACTIVE_JOB, Scopes::OPERATIONS ].include?(span.instrumentation_scope.name)
+        OpenTelemetry::Context.current
+      else
+        OpenTelemetry::Context.empty
+      end
     end
     private :operation_context
 
-    def current_operation_span
-      OperationSpan.new(OpenTelemetry::Trace.current_span(operation_context)) if operation_tracer
+    def current_operation
+      span = OpenTelemetry::Trace.current_span(operation_context)
+      Operation.new(span) if span.context.valid?
     end
+    private :current_operation
 
-    def traceparent
+    def correlation_reference
       return unless operation_tracer
 
       context = OpenTelemetry::Trace.current_span(operation_context).context
-      "00-#{context.hex_trace_id}-#{context.hex_span_id}-01" if context&.valid?
+      "00-#{context.hex_trace_id}-#{context.hex_span_id}-01" if context.valid?
     end
 
     def context_for(parent)
       OpenTelemetry::Trace::Propagation::TraceContext.text_map_propagator.extract(
         { "traceparent" => parent }, context: OpenTelemetry::Context.empty)
     end
+    private :context_for
 
-    def link(parent)
-      context = OpenTelemetry::Trace.current_span(context_for(parent)).context
+    def link(reference)
+      context = OpenTelemetry::Trace.current_span(context_for(reference)).context
       OpenTelemetry::Trace::Link.new(context) if context.valid?
     end
+    private :link
   end
 end

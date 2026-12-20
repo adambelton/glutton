@@ -120,7 +120,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
       { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
         "answers" => questions.keys.index_with { |id| { "type" => "noul", "noul" => (id.end_with?("_praises_execution") ? 0.9 : 0.1) } } }
     end
-    stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+    stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
       assert_nil perform_next.unhandled_error
       assert_no_difference -> { jobs.count } do
         Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
@@ -158,7 +158,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
       { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
         "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
     end
-    stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+    stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
       2.times { assert_nil perform_next.unhandled_error }
     end
 

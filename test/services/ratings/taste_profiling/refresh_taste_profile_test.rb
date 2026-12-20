@@ -1,10 +1,10 @@
 require "test_helper"
 require_relative "../../../support/film_import_sources"
 
-require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/taste_profile_transport_stub")
 
 class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
-  include TasteProfileOpenaiStub
+  include TasteProfileTransportStub
   include FilmImportSources
   setup do
     @user = Identity::UserGuest.create!
@@ -21,7 +21,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     ratings = 2.times.map do |index|
       film = Registry::Film.create!(title: "Trace fixture #{index}")
       candidate = Ratings::RatingFilm.create!(user: @user, film:)
-      ActivityMonitoring.trace_operation("submit rating") do
+      ActivityMonitoring.operation("submit rating") do
         Ratings::RatingRecording::SubmitRating.call(user_id: @user.id, rating_film_id: candidate.id,
           value: Ratings::Rating::Values::PRETTY_GOOD, notes: "Private note #{index}")
       end
@@ -32,15 +32,14 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       attributes: { OpenTelemetry::SemConv::Incubating::CODE::CODE_NAMESPACE => DispatchDomainEventsJob.name }) do
       DispatchDomainEventsJob.perform_now
     end
-    ai_exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
-    ai_tracer_provider = OpenTelemetry::SDK::Trace::TracerProvider.new
-    ai_tracer_provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(ai_exporter))
+    original_provider = OpenTelemetry.tracer_provider
+    OpenTelemetry.tracer_provider = provider
     enqueue_parent = nil
     on_enqueue = lambda do |event|
       enqueue_parent = OpenTelemetry::Trace.current_span.context.span_id if event.payload[:job].is_a?(Ratings::ReassessRatingQualitiesJob)
     end
     revision = ActiveSupport::Notifications.subscribed(on_enqueue, "enqueue.active_job") do
-      refresh(tracer_provider: ai_tracer_provider) { synthesis }
+      refresh { synthesis }
     end
     Ratings::ReassessRatingQualitiesJob.perform_now(@user.id, revision.id)
     provider.force_flush
@@ -51,8 +50,8 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal ratings.map(&:id), submissions.map { |span| span.attributes.fetch(ActivityMonitoring::Attributes::RATING_ID) }
     refresh_span = spans.select { |span| span.name == "refresh taste profile" }.sole
     assert_equal refresh_span.span_id, enqueue_parent
-    ai_workflow_span = ai_exporter.finished_spans.find { |span| span.name == Ratings::TasteProfiling::RefreshTasteProfile::TRACE_NAME }
-    assert_not_equal refresh_span.trace_id, ai_workflow_span.trace_id
+    model_span = spans.find { |span| span.name.start_with?("chat ") }
+    assert_equal refresh_span.trace_id, model_span.trace_id
     links = refresh_span.links
     assert_equal submissions.map(&:span_id).sort, links.map { |link| link.span_context.span_id }.sort
     deliveries = spans.select { |span| span.name == "deliver RatingSubmitted" }
@@ -63,7 +62,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   ensure
     ActivityMonitoring.operation_tracer = original
     provider&.shutdown
-    ai_tracer_provider&.shutdown
+    OpenTelemetry.tracer_provider = original_provider if original_provider
   end
 
   test "synthesis uses current original notes with film context and persists their provenance" do
@@ -105,26 +104,23 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       notes: "I liked the long wait.\n\nThe anticipation worked.")
     support = add_profile_evidence(@user)
     request = nil
-    responses = Object.new
     narrative = "You enjoyed the dread built through anticipation in Dead Air. The long wait was part of the appeal for you."
     summary = "You enjoy a patient build to dread. The wait itself can be part of the appeal."
     conclusions = [
       { "anchor" => "You enjoyed the dread built through anticipation in Dead Air.", "claim" => "Anticipation can build dread the viewer enjoys.", "explanation" => "Both reactions connect the wait to anticipation.", "citations" => [ citation(rating.id, "The anticipation worked."), citation(support.id, support.notes) ] },
       { "anchor" => "The long wait was part of the appeal for you.", "claim" => "A long wait can work when it builds dread.", "explanation" => "The viewer explicitly praised the long wait.", "citations" => [ citation(rating.id, "I liked the long wait."), citation(support.id, support.notes) ] }
     ]
-    responses.define_singleton_method(:create) do |**payload|
-      request = payload
-      content = [ Struct.new(:type, :text).new(type: :output_text,
-        text: JSON.generate("profile" => narrative, "conclusions" => conclusions, "summary" => summary)) ]
-      Struct.new(:status, :output, :model, :usage).new(status: :completed, output: [ Struct.new(:type, :content).new(type: :message, content:) ],
-        model: "resolved-luna", usage: Struct.new(:input_tokens, :output_tokens).new(input_tokens: 300, output_tokens: 40))
+    responder = lambda do |http_request, url, connection|
+      assert_equal "/v1/responses", url.path
+      assert_equal 0, connection.max_retries
+      request = JSON.parse(http_request.body).with_indifferent_access
+      [ 200, profile_response("profile" => narrative, "conclusions" => conclusions, "summary" => summary,
+        "model" => "resolved-luna", "usage" => { "input" => 300, "output" => 40 }) ]
     end
-    client = Struct.new(:responses).new(responses)
-
-    revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client:)
+    revision = refresh_with_profile_transport(user_id: @user.id, responder:)
     output = revision.taste_profile_synthesis.output
 
-    payload = JSON.parse(request.fetch(:input))
+    payload = profile_input(request)
     assert_nil payload.fetch("previous_profile")
     assert_equal [ film.id, "Dead Air", context.fetch("source_paragraphs"), nil, rating.notes, nil, rating.id ],
       payload.fetch("note_changes").find { |change| change.fetch("film_id") == film.id }.values_at("film_id", "film_title", "source_paragraphs", "before", "after", "before_rating_id", "after_rating_id")
@@ -164,7 +160,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       value: Ratings::Rating::Values::BRILLIANT, notes: "I disliked the long wait.")
     assert_no_difference "Ratings::TasteProfileSynthesis.count" do
       error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
-        Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client:)
+        refresh_with_profile_transport(user_id: @user.id, responder:)
       end
       assert_equal :invalid_response, error.reason
     end
@@ -183,7 +179,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       end
       assert_no_difference "Ratings::TasteProfileRevision.count" do
         error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
-          Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
+          refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(synthesizer))
         end
         assert_equal :invalid_response, error.reason
       end
@@ -202,7 +198,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
         ])
       end
       error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
-        Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
+        refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(synthesizer))
       end
       assert_equal :invalid_response, error.reason
       assert_nil current_revision
@@ -214,7 +210,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
           "citations" => [ *valid_quotes.map { |quote| citation(rating.id, quote) }, citation(support.id, support.notes) ] }
       ])
     end
-    revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
+    revision = refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(synthesizer))
     evidence = revision.taste_profile_synthesis.output.fetch("evidence").find { |entry| entry.fetch("rating_id") == rating.id }
     assert_equal rating.notes, evidence.fetch("text")
     ranges = revision.annotations.sole.fetch("citations").select { |range| range.fetch("rating_id") == rating.id }
@@ -227,13 +223,11 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     rating = submit([ "I liked the quiet dread." ])
     revision = refresh { |**| synthesis }
     revise(rating, [ "The loud shocks worked." ])
-    responses = Object.new
-    responses.define_singleton_method(:create) { |**| Struct.new(:status).new(:incomplete) }
-    client = Struct.new(:responses).new(responses)
+    responder = ->(*) { [ 200, { "status" => "incomplete" } ] }
 
     assert_no_difference "Ratings::TasteProfileSynthesis.count" do
       error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
-        Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client:)
+        refresh_with_profile_transport(user_id: @user.id, responder:)
       end
       assert_equal :invalid_response, error.reason
     end
@@ -264,7 +258,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
         "source_paragraphs" => [ "Source text. " * 2_900 ], "text" => "I liked the atmosphere." }
     end
     assessment = build_assessment(evidence)
-    client = taste_profile_openai_stub(lambda do |input:, **|
+    responder = profile_responder(lambda do |input:, **|
       assert_nil input.fetch("previous_profile")
       changes = input.fetch("note_changes")
       assert_equal evidence.pluck("source_paragraphs"), changes.pluck("source_paragraphs")
@@ -275,18 +269,16 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       ])
     end)
 
-    assessment.call(client:)
+    run_generation(assessment, responder:)
     assert_equal "Likes quiet dread.", assessment.result.fetch("profile")
   end
 
   test "an oversized synthesis input is rejected before contacting the provider" do
-    limit = Ratings::TasteProfiling::GenerateTasteProfile::CONFIGURATION.fetch("maximum_request_bytes")
+    limit = Ratings::TasteProfiling::GenerateTasteProfile::MAXIMUM_REQUEST_BYTES
     assessment = build_assessment([ { "film_id" => 1, "rating_id" => 1, "film_title" => "Film",
       "source_paragraphs" => [ "x" * limit ], "text" => "I liked the atmosphere." },
       { "film_id" => 2, "rating_id" => 2, "film_title" => "Another", "text" => "The atmosphere worked here too." } ])
-    client = taste_profile_openai_stub(->(**) { flunk "Oversized input reached the provider" })
-
-    error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) { assessment.call(client:) }
+    error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) { run_generation(assessment) }
     assert_equal :input_limit, error.reason
   end
 
@@ -343,8 +335,8 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   test "a synthesis policy change rebuilds unchanged evidence without carrying prior conclusions forward" do
     add_profile_evidence(@user)
     submit([ "The ending was unsettling." ])
-    generation = Ratings::TasteProfiling::GenerateTasteProfile
-    previous = stub_const(generation, :INSTRUCTIONS, "Previous synthesis instructions") do
+    specialist = Ratings::TasteProfiling::TasteProfileSpecialist
+    previous = stub_const(specialist, :INSTRUCTIONS, "Previous synthesis instructions") do
       refresh { |**| synthesis }
     end
 
@@ -431,14 +423,15 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     original_rating = changed.submit_rating!(value: "brilliant", notes: "Slow pacing worked.\n\nThe sound built dread.")
     retained = unchanged.submit_rating!(value: "brilliant", notes: "The pace worked for me. Quiet sound built dread.")
     narrative = "Slow pacing works. Sound builds dread."
-    original = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, tracer_provider: nil, client: taste_profile_openai_stub(lambda do |**|
+    responder = profile_responder(lambda do |**|
       synthesis(narrative).merge("conclusions" => [
         { "anchor" => "Slow pacing works.", "claim" => "Likes slow pacing.", "explanation" => "Praised the pace.",
           "citations" => [ citation(original_rating.id, "Slow pacing worked."), citation(retained.id, "The pace worked for me.") ] },
         { "anchor" => "Sound builds dread.", "claim" => "Likes dread through sound.", "explanation" => "Praised the sound.",
           "citations" => [ citation(original_rating.id, "The sound built dread."), citation(retained.id, "Quiet sound built dread.") ] }
       ])
-    end))
+    end)
+    original = refresh_with_profile_transport(user_id: @user.id, responder:)
 
     revised = changed.revise_rating!(previous_rating_id: original_rating.id, value: "brilliant",
       notes: "The slow pace worked for me.\n\nThe sound built dread.\n\nThe gore distracted me.")
@@ -464,7 +457,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       ])
     end
 
-    revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
+    revision = refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(synthesizer))
 
     assert_equal [ added_id, retained_id ], revision.taste_profile_synthesis.output.fetch("annotations").sole.fetch("citations").pluck("rating_id")
     saved_basis = revision.taste_profile_synthesis.output.dig("synthesis", "basis")
@@ -487,7 +480,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     end
 
     error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
-      Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
+      refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(synthesizer))
     end
 
     assert_equal :invalid_response, error.reason
@@ -505,7 +498,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
           "citations" => [ citation(rating.id, rating.notes), citation(other_sound.id, other_sound.notes) ] }
       ])
     end
-    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(initial), tracer_provider: nil)
+    refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(initial))
     revise(rating, [])
     other_sound.rating_film.revise_rating!(previous_rating_id: other_sound.id, value: "brilliant", notes: nil)
 
@@ -547,7 +540,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     end
 
     error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
-      Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer))
+      refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(synthesizer))
     end
     assert_equal :invalid_response, error.reason
     assert_nil current_revision
@@ -684,6 +677,11 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     submit([ "Evidence" ])
     winner = nil
+    original_tracer = ActivityMonitoring.operation_tracer
+    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
 
     error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
       refresh do |**|
@@ -697,6 +695,12 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal winner, Ratings::TasteProfileRevision.sole
     assert_equal "Competing profile", winner.profile
     assert_equal winner.taste_profile_synthesis, Ratings::TasteProfileSynthesis.sole
+    superseded = exporter.finished_spans.select { |span| span.attributes["outcome"] == "superseded" }.sole
+    assert_equal "refresh taste profile", superseded.name
+    assert_equal OpenTelemetry::Trace::Status::UNSET, superseded.status.code
+  ensure
+    ActivityMonitoring.operation_tracer = original_tracer
+    provider&.shutdown
   end
 
   test "an inactive viewer cannot synthesize or record a profile" do
@@ -715,23 +719,36 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     provider = OpenTelemetry::SDK::Trace::TracerProvider.new
     provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
 
-    revision = refresh(tracer_provider: provider) do |**|
-      synthesis("private synthesized profile").merge("secret" => "private-provider-key")
+    original_provider = OpenTelemetry.tracer_provider
+    original_tracer = ActivityMonitoring.operation_tracer
+    OpenTelemetry.tracer_provider = provider
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+    responder = lambda do |http, *|
+      evidence = profile_input(JSON.parse(http.body))
+      profile = "private synthesized profile"
+      result = synthesis(profile).merge("conclusions" => [
+        { "anchor" => profile, "claim" => profile, "explanation" => profile, "citations" => profile_citations(evidence) }
+      ])
+      [ 200, profile_response(result).merge("provider_detail" => "private-provider-detail") ]
     end
+    revision = refresh_with_profile_transport(user_id: @user.id, responder:)
 
     spans = exporter.finished_spans.index_by(&:name)
-    root = spans.fetch("refresh-taste-profile")
-    generation = spans.fetch("synthesize-taste-profile")
-    assert_equal revision.taste_profile_id, root.attributes.fetch("taste_profile_id")
-    assert_equal revision.id, root.attributes.fetch("taste_profile_revision_id")
-    assert_equal revision.taste_profile_synthesis_id, root.attributes.fetch("taste_profile_revision_eval_id")
+    root = spans.fetch("refresh taste profile")
+    generation = spans.values.find { |span| span.name.start_with?("chat ") }
+    assert_equal revision.id, root.attributes.fetch(ActivityMonitoring::Attributes::PROFILE_REVISION_ID)
+    assert_equal revision.taste_profile_synthesis_id, root.attributes.fetch("taste_profile_synthesis.id")
     assert_equal root.trace_id.unpack1("H*"), revision.taste_profile_synthesis.output.fetch("trace_id")
-    assert_equal root.span_id, generation.parent_span_id
-    assert_equal({ "input" => 12, "output" => 4 }, JSON.parse(generation.attributes.fetch("langfuse.observation.usage_details")))
+    assert_equal root.trace_id, generation.trace_id
+    assert_equal root.attributes.fetch(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID),
+      revision.taste_profile_synthesis.output.fetch("business_operation_id")
+    assert_equal [ 12, 4 ], generation.attributes.values_at("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens")
     attributes = spans.values.map(&:attributes).to_json
     refute_includes attributes, "private original notes"
     refute_includes attributes, "private synthesized profile"
-    refute_includes attributes, "private-provider-key"
+    refute_includes attributes, "synthetic-profile-key"
+    refute_includes attributes, "private-provider-detail"
+    refute_includes attributes, Ratings::TasteProfiling::TasteProfileSpecialist::INSTRUCTIONS
     refute_includes revision.taste_profile_synthesis.inspect, "private original notes"
     refute_includes revision.taste_profile_synthesis.inspect, "private synthesized profile"
     refute_includes revision.inspect, "private synthesized profile"
@@ -740,14 +757,21 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       assert_equal "[FILTERED]", ActiveRecord::Base.inspection_filter.filter_param(attribute, "private stored data")
     end
   ensure
+    ActivityMonitoring.operation_tracer = original_tracer
+    OpenTelemetry.tracer_provider = original_provider if original_provider
     provider&.shutdown
   end
 
   private
 
   def build_assessment(evidence)
-    tracer = OpenTelemetry::Trace::TracerProvider.new.tracer("test")
-    Ratings::TasteProfiling::GenerateTasteProfile.new(evidence:, previous_profile_basis: nil, trace_id: nil, tracer:, trace_tags: [])
+    Ratings::TasteProfiling::GenerateTasteProfile.new(evidence:, previous_profile_basis: nil)
+  end
+
+  def run_generation(assessment, responder: nil)
+    with_profile_transport(responder) do
+      assessment.call(business_operation_id: SecureRandom.uuid, context: nil)
+    end
   end
 
   def taste_profile
@@ -768,7 +792,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       previous_rating_id: rating.id, value: Ratings::Rating::Values::BRILLIANT, notes: notes.join("\n\n").presence)
   end
 
-  def refresh(tracer_provider: nil, &synthesizer)
+  def refresh(&synthesizer)
     adapter = lambda do |input:, **options|
       response = synthesizer.call(notes: input, **options)
       profile = response.fetch("profile").strip
@@ -778,7 +802,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       ]
       response.merge("profile" => profile, "conclusions" => conclusions)
     end
-    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(adapter), tracer_provider:)
+    refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(adapter))
   end
 
   def citation(rating_id, quote)

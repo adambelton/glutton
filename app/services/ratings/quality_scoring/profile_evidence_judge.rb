@@ -1,11 +1,13 @@
 module Ratings
   module QualityScoring
     class ProfileEvidenceJudge < RubyLLM::Judge
-      model Foundation::AI::TypeSafeRequest::JEV_1_14,
-        provider: Foundation::AI::TypeSafeRequest::PROVIDER, assume_model_exists: true
+      VERSION = "1".freeze
 
-      CONFIGURATION_VERSION = "1".freeze
-      OPERATION = "assess_profile_evidence".freeze
+      model "jev-1.14.0", provider: :typesafe, assume_model_exists: true
+
+      def self.question_policy
+        JSON.parse(File.read(File.join(__dir__, "check_profile_evidence_v#{VERSION}.json"))).merge("version" => VERSION)
+      end
     end
   end
 end

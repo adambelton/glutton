@@ -19,14 +19,14 @@ class Ratings::ScoreRatingQualitiesPersistenceTest < ActiveSupport::TestCase
     @quality&.destroy!
   end
 
-  test "journal and failed profile executions commit while earlier accepted scores stay current" do
+  test "a failed profile judgment leaves earlier accepted scores current" do
     rating_film = Ratings::RatingFilm.create!(user: @user, film: @film)
     rating = rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: "The gradual build unsettled me.")
     journal_http = ratings_http do |questions:, **|
       refute Ratings::Rating.current_transaction.open?
       journal_response(questions)
     end
-    previous = stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+    previous = stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
       score_with(rating, journal_http)
     end
     prior_score = previous.rating_qualities.sole
@@ -42,28 +42,6 @@ class Ratings::ScoreRatingQualitiesPersistenceTest < ActiveSupport::TestCase
       assert_equal :timeout, assert_raises(Ratings::Errors::QualityAssessmentFailed) { score_with(rating, http) }.reason
     end
     assert_equal 2, http.requests.size
-
-    # Read from a different database session to demonstrate committed visibility.
-    user_id = @user.id
-    prior_operation = previous.output.fetch("business_operation_id")
-    Foundation::AI::Execution.with_connection do
-      executions = Thread.new do
-        Foundation::AI::Execution.where(user_id:).where.not(business_operation_id: prior_operation)
-          .includes(:attempts).order(:started_at).to_a
-      end.value
-      assert_equal %w[assess_journal_evidence assess_profile_evidence], executions.map(&:specialist_operation)
-      journal, profile = executions
-      assert_equal journal.business_operation_id, profile.business_operation_id
-      assert_equal %w[succeeded failed], executions.map(&:status)
-      assert_nil journal.failure_kind
-      assert_equal "timeout", profile.failure_kind
-
-      assert_equal [ "succeeded", "responded", 125, 5, BigDecimal("0.00000525"), "estimated" ],
-        journal.attempts.sole.values_at(:status, :delivery, :input_tokens, :output_tokens, :cost_usd, :cost_source)
-      attempt = profile.attempts.sole
-      assert_equal %w[failed unknown timeout], attempt.values_at(:status, :delivery, :failure_kind)
-      assert_equal [ nil, nil, nil, nil ], attempt.values_at(:input_tokens, :output_tokens, :cost_usd, :cost_source)
-    end
 
     assert_equal previous.id, rating.rating_quality_assessments.sole.id
     assert_equal [ prior_score.id, prior_score.score_source, prior_score.score ],

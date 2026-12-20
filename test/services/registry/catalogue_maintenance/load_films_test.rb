@@ -7,13 +7,11 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
   TMDB_IDS = (8_910_001..8_910_010).freeze
 
   setup do
-    @existing_execution_ids = registry_executions.ids
     @quality = assessment_quality(name: "Batch loading quality")
     @sources = loading_sources
   end
 
   teardown do
-    registry_executions.where.not(id: @existing_execution_ids).delete_all
     # Delete only disposable batch fixtures; do not simulate model mutations.
     film_ids = Registry::Film.where(tmdb_id: TMDB_IDS).ids
     Registry::FilmQuality.where(film_id: film_ids).delete_all
@@ -24,7 +22,6 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
 
   def load_films(**options)
     Registry::CatalogueMaintenance::LoadFilms.call(**{ tmdb_ids: [ TMDB_IDS.first ], maximum_films: 10,
-      maximum_requests_per_film: 1, maximum_cost_usd_per_film: 0.02, maximum_cost_usd: 0.20,
       film_loader: @sources }.merge(options))
   end
 
@@ -57,7 +54,6 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
     assert_equal "completed", Registry::Film.find_by!(tmdb_id: zero).film_quality_assessments.sole.output.fetch("status")
     assert_equal "failed", Registry::Film.find_by!(tmdb_id: unexpected).film_quality_assessments.sole.output.fetch("status")
     assert_equal 7, result.fetch(:limits).fetch(:maximum_requests)
-    assert_equal BigDecimal("0.14"), result.fetch(:limits).fetch(:maximum_cost_usd)
     refute_includes output.string, "private-loading-test-key"
     refute_includes output.string, "private-provider-body"
     refute_match(/translation missing/i, output.string)
@@ -74,53 +70,22 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
     assert_empty @sources.assessment_requests
   end
 
-  test "film count request and cost limits are rejected before acquisition" do
+  test "film count limits are rejected before acquisition" do
     [ 0, -1, "2", 1.5, nil ].each do |maximum_films|
       assert_raises(Registry::Errors::InvalidFilmLoad) { load_films(maximum_films:) }
     end
     assert_raises(Registry::Errors::InvalidFilmLoad) { load_films(tmdb_ids: TMDB_IDS.first(2), maximum_films: 1) }
-    [ 0, -1, "2", 1.5, nil ].each do |maximum_requests_per_film|
-      assert_raises(Registry::Errors::InvalidFilmLoad) { load_films(maximum_requests_per_film:) }
-    end
-    [ 0, -1, "0.02", Float::NAN, Float::INFINITY, Complex(1, 2), Rational(1, 2), nil ].each do |cost|
-      assert_raises(Registry::Errors::InvalidFilmLoad) { load_films(maximum_cost_usd_per_film: cost) }
-      assert_raises(Registry::Errors::InvalidFilmLoad) { load_films(maximum_cost_usd: cost) }
-    end
     assert_empty @sources.source_requests
-  end
-
-  test "the total worst-case allocation is checked before importing any film" do
-    error = assert_raises(Registry::Errors::InvalidFilmLoad) do
-      load_films(tmdb_ids: TMDB_IDS.first(2), maximum_cost_usd_per_film: 0.02, maximum_cost_usd: 0.03)
-    end
-    assert_equal :batch_budget_exceeded, error.reason
-    assert_empty @sources.source_requests
-    assert_empty @sources.assessment_requests
-    assert_not Registry::Film.where(tmdb_id: TMDB_IDS).exists?
-  end
-
-  test "decimal allocations do not reject a fitting budget through float rounding" do
-    error = assert_raises(Registry::Errors::InvalidFilmLoad) do
-      load_films(tmdb_ids: TMDB_IDS.first(3), maximum_cost_usd_per_film: BigDecimal("0.1"),
-        maximum_cost_usd: BigDecimal("0.3") - BigDecimal("1e-23"))
-    end
-    assert_equal :batch_budget_exceeded, error.reason
-    assert_empty @sources.source_requests
-
-    result = load_films(tmdb_ids: TMDB_IDS.first(3), maximum_cost_usd_per_film: 0.1, maximum_cost_usd: 0.3)
-    assert_equal 3, result.fetch(:loaded_film_ids).size
-    assert_equal BigDecimal("0.3"), result.fetch(:limits).fetch(:maximum_cost_usd)
-    assert_empty result.fetch(:warnings)
   end
 
   test "mutating the caller list cannot expand the validated batch" do
     ids = TMDB_IDS.first(2)
     sources = @sources
-    loader = lambda do |tmdb_id:, maximum_requests:, maximum_cost_usd:|
+    loader = lambda do |tmdb_id:|
       ids << TMDB_IDS.first + 2 if tmdb_id == TMDB_IDS.first
-      sources.call(tmdb_id:, maximum_requests:, maximum_cost_usd:)
+      sources.call(tmdb_id:)
     end
-    result = load_films(tmdb_ids: ids, maximum_films: 2, maximum_cost_usd: 0.04, film_loader: loader)
+    result = load_films(tmdb_ids: ids, maximum_films: 2, film_loader: loader)
     assert_equal 3, ids.size
     assert_equal 2, result.fetch(:limits).fetch(:films)
     assert_equal 2, result.fetch(:loaded_film_ids).size
@@ -135,19 +100,11 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
     assert_empty @sources.source_requests
   end
 
-  test "each film completes within its own single-request allocation" do
-    result = load_films(tmdb_ids: TMDB_IDS.first(2), maximum_requests_per_film: 1)
+  test "each film completes within its own single request" do
+    result = load_films(tmdb_ids: TMDB_IDS.first(2))
     assert_equal 2, result.fetch(:loaded_film_ids).size
     assert_empty result.fetch(:warnings)
     assert_equal TMDB_IDS.first(2), @sources.assessment_requests.map { |request| request.fetch(:tmdb_id) }
     assert_equal 2, Registry::Film.where(tmdb_id: TMDB_IDS.first(2)).count
-  end
-
-  test "unused batch budget cannot be borrowed past a per-film spend limit" do
-    result = load_films(tmdb_ids: TMDB_IDS.first(2), maximum_cost_usd_per_film: 0.00000001, maximum_cost_usd: 0.04)
-    assert_empty result.fetch(:loaded_film_ids)
-    assert_equal [ :budget_exceeded, :budget_exceeded ], result.fetch(:warnings).map { |warning| warning.fetch(:failure_reason) }
-    assert_empty @sources.assessment_requests
-    assert_equal BigDecimal("0.00000002"), result.fetch(:limits).fetch(:maximum_cost_usd)
   end
 end

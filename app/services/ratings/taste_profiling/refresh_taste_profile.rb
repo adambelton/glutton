@@ -1,48 +1,52 @@
 module Ratings
   module TasteProfiling
     class RefreshTasteProfile
-      TRACE_NAME = "refresh-taste-profile".freeze
-      TRACE_TAGS = [ "ratings", "taste-profile" ].freeze
+      OPERATION_NAME = "refresh taste profile".freeze
+      private_constant :OPERATION_NAME
 
-      def self.call(user_id:, client: Rails.application.config.x.openai_client, tracer_provider: ActivityMonitoring.ai_tracer_provider)
-        new(user_id:, client:, tracer_provider:).call
+      def self.call(user_id:, context: nil)
+        new(user_id:, context:).call
       end
 
-      def initialize(user_id:, client:, tracer_provider:)
-        @user_id, @client, @tracer_provider = user_id, client, tracer_provider
+      def initialize(user_id:, context:)
+        @user_id, @context = user_id, context
       end
 
       def call
-        current_profile_revision, evidence = with_owner_lock { |user| [ TasteProfile.find_by(user:)&.current_revision, capture_evidence ] }
+        current_profile_revision, evidence = with_owner_lock do |viewer|
+          [ TasteProfile.find_by(user: viewer)&.current_revision, capture_evidence ]
+        end
         notes = texts_by_film(evidence)
         unchanged = notes == texts_by_film(current_profile_revision&.notes || [])
-        policy_outdated = current_profile_revision&.synthesis_policy_outdated?(GenerateTasteProfile.prompt)
-        return current_profile_revision if unchanged && !policy_outdated
+        policy_outdated = current_profile_revision&.synthesis_policy_outdated?(TasteProfileSpecialist.prompt_policy)
 
-        previous_profile_basis = current_profile_revision&.incremental_synthesis_basis unless policy_outdated
+        related = Monitoring::TraceContext.references_for_ratings(evidence.pluck("rating_id"))
+        business_operation_id = SecureRandom.uuid
+        ActivityMonitoring.operation(OPERATION_NAME, related:, user_id: @user_id,
+          business_operation_id:, note_count: evidence.size, expected_failure: method(:expected_outcome)) do |operation|
+          if unchanged && !policy_outdated
+            operation.record_outcome(ActivityMonitoring::BusinessOutcomes::UNCHANGED)
+            next current_profile_revision
+          end
 
-        links = Monitoring::TraceContext.links_for_ratings(evidence.pluck("rating_id"))
-        ActivityMonitoring.trace_operation("refresh taste profile", parent: nil, links:, attributes: { ActivityMonitoring::Attributes::USER_ID => @user_id }) do
-          revision = generate_and_apply(current_profile_revision:, evidence:, previous_profile_basis:)
-          ActivityMonitoring.current_operation_span&.set_profile_revision_id(revision.id)
+          previous_profile_basis = current_profile_revision&.incremental_synthesis_basis unless policy_outdated
+          generation = GenerateTasteProfile.new(evidence:, previous_profile_basis:)
+          generation.call(business_operation_id:, context: @context)
+          revision = record_and_apply(current_profile_revision:, generation:)
+          operation.record_metadata(profile_revision_id: revision.id, profile_synthesis_id: revision.taste_profile_synthesis_id)
+          outcome = generation.result["synthesis"].present? ? ActivityMonitoring::BusinessOutcomes::PUBLISHED : ActivityMonitoring::BusinessOutcomes::PUBLISHED_WITHOUT_MODEL
+          operation.record_outcome(outcome)
           revision
         end
       end
 
       private
 
-      def generate_and_apply(current_profile_revision:, evidence:, previous_profile_basis:)
-        ActivityMonitoring.trace_ai_workflow(TRACE_NAME, scope: ActivityMonitoring::Scopes::RATINGS, provider: @tracer_provider, tags: TRACE_TAGS,
-          input: { notes_count: evidence.size }) do |span, tracer|
-          generation = GenerateTasteProfile.new(evidence:, previous_profile_basis:,
-            trace_id: span.trace_id, tracer:, trace_tags: TRACE_TAGS)
-          generation.call(client: @client)
-          revision = ActivityMonitoring.within_operation_context { record_and_apply(current_profile_revision:, generation:) }
-          span.set_attribute("taste_profile_id", revision.taste_profile_id)
-          span.set_attribute("taste_profile_revision_id", revision.id)
-          span.set_attribute("taste_profile_revision_eval_id", revision.taste_profile_synthesis_id)
-          revision
-        end
+      def expected_outcome(error)
+        return unless error.is_a?(Errors::TasteProfileRefreshFailed)
+        return ActivityMonitoring::BusinessOutcomes::SUPERSEDED if error.reason == :stale_inputs
+
+        ActivityMonitoring::BusinessOutcomes::REJECTED if error.domain_rejection?
       end
 
       def with_owner_lock

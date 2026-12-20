@@ -89,7 +89,15 @@ The retained Community alert jobs used the `default` queue. The application skip
 
 ### Rating quality prompt benchmark
 
-The [synthetic cases](../test/live/rating_quality_score_cases.yml) exercise the native evidence judges. With approval for an estimated USD 0.02 allocation and the development TypeSafe key configured, select one case. For example, run `RATING_QUALITY_LIVE_CASE=unrelated_journal_uses_profile RATING_QUALITY_LIVE_BUDGET_USD=0.02 bin/rails test test/live/rating_quality_scores_live.rb` in an isolated local test database. This case is expected to send one journal request and one profile request. The diagnostic uses a fresh synthetic guest, compares the score and evidence source, writes a private report under ignored `tmp/` and removes the guest and its technical records. Review any mismatch before releasing a prompt change.
+The [synthetic cases](../test/live/rating_quality_score_cases.yml) exercise the native evidence judges. After case and credential approval, set `RATING_QUALITY_LIVE_CASE` to the approved case and supply the isolated key in `RATING_QUALITY_LIVE_TYPESAFE_API_KEY`. Run `bin/rails test test/live/rating_quality_scores_live.rb`. The diagnostic runs one configured assessment with one journal check and at most one profile check. It writes a private report under ignored `tmp/`.
+
+### Profile synthesis live verification
+
+[Offline context and response tests](../test/services/ratings/taste_profiling/profile_synthesis_execution_test.rb) must pass before requesting approval. Run `bin/rails test test/live/taste_profile_live.rb -n /offline/` to exercise the actual harness guard with synthetic transport. Verify the supplied dummy key and adapter reach transport, missing credentials fail locally, and the native request preserves the schema, output cap and no-storage option.
+
+After maintainer approval, use a dedicated local test database named with the `glutton_3c_live_` prefix and an isolated OpenAI project key in `TASTE_PROFILE_LIVE_OPENAI_API_KEY`. Check project, model access and applicable provider limits separately. Budget alerts are notifications. With `TASTE_PROFILE_LIVE_APPROVED=1`, run `bin/rails test test/live/taste_profile_live.rb` for initial and incremental synthesis, exact citation remapping, and unchanged and clearing paths. The harness counts and bounds native request events at two, with zero automatic retries, one generation per refresh and a 3,200-token output cap. Check native usage, model and nullable estimate, then confirm synthetic records were removed.
+
+The harness no longer reserves money or enforces the previous 20,000-byte verification cap. Its fixed synthetic evidence and normal workload admission limit inputs. Review provider usage after the run. Hosted verification and the diagnostic retirement each require their own approval.
 
 ## Quality vocabulary seed
 
@@ -174,36 +182,31 @@ Seed the quality vocabulary first and configure the existing TMDB, Wikipedia/Wik
 
 ```ruby
 result = Registry::CatalogueMaintenance::LoadFilm.call(
-  tmdb_id: selected_candidate.fetch(:tmdb_id),
-  maximum_requests: 1,
-  maximum_cost_usd: 0.02
+  tmdb_id: selected_candidate.fetch(:tmdb_id)
 )
 result.fetch(:film)
-result.fetch(:film_quality_eval).output
+result.fetch(:film_quality_assessment).output
 result.fetch(:film_qualities)
 result.fetch(:warnings)
 ```
 
-Request and cost limits apply to TypeSafe. They are required positive integer/finite decimal bounds; decimal amounts can be Integer, Float or BigDecimal values. Loading must start outside a database transaction. The source lookups finish before Film creation, and import commits before quality assessment. With verified TMDB metadata and no ready Wikipedia context, the loader retains the film and returns a readiness warning without running assignment. An assessment/application failure propagates while retaining the imported Film and any recorded assessment. Zero supported qualities return a localized warning with the completed assessment and empty quality list. Existing identities are explicit conflicts, including concurrent loads. Assess an already imported film through the separate assignment operation below.
+Loading must start outside a database transaction. The source lookups finish before Film creation, and import commits before quality assessment. With verified TMDB metadata and no ready Wikipedia context, the loader retains the film and returns a readiness warning without running assignment. An assessment/application failure propagates while retaining the imported Film and any recorded assessment. Zero supported qualities return a localized warning with the completed assessment and empty quality list. Existing identities are explicit conflicts, including concurrent loads. Assess an already imported film through the separate assignment operation below.
 
 For an explicit batch, supply the complete TMDB ID list and its limits:
 
 ```ruby
 summary = Registry::CatalogueMaintenance::LoadFilms.call(
   tmdb_ids: selected_tmdb_ids,
-  maximum_films: 10,
-  maximum_requests_per_film: 1,
-  maximum_cost_usd_per_film: 0.02,
-  maximum_cost_usd: 0.20
+  maximum_films: 10
 )
 summary.fetch(:loaded_film_ids)
 summary.fetch(:warnings)
 summary.fetch(:limits)
 ```
 
-The entire list is validated and copied before work starts. The batch rejects more than `maximum_films` or a worst-case allocation (`list size × per-film cost limit`) above the total cost ceiling, using exact decimal arithmetic. Duplicate IDs remain explicit attempts/conflicts and count toward that envelope. Unused allocations are not borrowed across films. `limits` reports the film count and maximum TypeSafe requests/cost for the validated list, rather than actual billed usage.
+The entire list is validated and copied before work starts. The operation accepts at most `maximum_films`. Duplicate IDs remain explicit conflicts and count toward the list limit. `limits` reports the validated film count and its maximum judgment count. Each eligible film can make one judgment.
 
-The batch runs films independently in list order, reports each import/assessment/unexpected failure or zero-quality warning, and continues. `loaded_film_ids` contains only films that finished with qualities. Warnings identify the TMDB ID and the persisted Film ID when available, without raw private exception text. `Registry::Film.without_qualities` finds imported films requiring assessment or intervention. Independent workers can call `LoadFilm` with their own explicit bounds; no scheduler, automatic catalogue execution or process pool is installed.
+The batch runs films independently in list order, reports each import/assessment/unexpected failure or zero-quality warning, and continues. `loaded_film_ids` contains only films that finished with qualities. Warnings identify the TMDB ID and the persisted Film ID when available, without raw private exception text. `Registry::Film.without_qualities` finds imported films requiring assessment or intervention. Independent workers can call `LoadFilm` for individual films; no scheduler, automatic catalogue execution or process pool is installed.
 
 ## Assign initial film qualities
 

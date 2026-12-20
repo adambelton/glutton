@@ -1,5 +1,5 @@
-module ActivityMonitoring
-  class AiSpan
+class AiConnectionCheck
+  class LangfuseSpan
     module Fields
       TRACE_NAME = "langfuse.trace.name".freeze
       ENVIRONMENT = "langfuse.environment".freeze
@@ -11,9 +11,12 @@ module ActivityMonitoring
       MODEL = "langfuse.observation.model.name".freeze
       PARAMETERS = "langfuse.observation.model.parameters".freeze
       USAGE = "langfuse.observation.usage_details".freeze
-      COST = "langfuse.observation.cost_details".freeze
       LEVEL = "langfuse.observation.level".freeze
+      RESPONSE_ID = "langfuse.observation.metadata.response_id".freeze
+      RESPONSE_STATUS = "langfuse.observation.metadata.response_status".freeze
     end
+
+    private_constant :Fields
 
     def self.record(tracer, name, type:, tags:, input:, environment:, trace_name: nil, version: nil, model: nil, parameters: nil, &block)
       attributes = {
@@ -21,7 +24,7 @@ module ActivityMonitoring
         Fields::TRACE_NAME => trace_name, Fields::VERSION => version, Fields::MODEL => model,
         Fields::INPUT => input&.to_json, Fields::PARAMETERS => parameters&.to_json
       }.compact
-      session = SpanSession.new(tracer, name, span_class: self, parent: OpenTelemetry::Context.current, attributes:)
+      session = ActivityMonitoring::SpanSession.new(tracer, name, span_class: self, parent: OpenTelemetry::Context.current, attributes:)
       session.record(&block)
     end
 
@@ -50,17 +53,9 @@ module ActivityMonitoring
       @span.set_attribute(Fields::USAGE, usage.to_json)
     end
 
-    def set_cost(cost)
-      @span.set_attribute(Fields::COST, cost.to_json)
-    end
-
     def set_response(id:, status:)
-      @span.set_attribute("langfuse.observation.metadata.response_id", id)
-      @span.set_attribute("langfuse.observation.metadata.response_status", status.to_s)
-    end
-
-    def set_attribute(key, value)
-      @span.set_attribute(key, value)
+      @span.set_attribute(Fields::RESPONSE_ID, id)
+      @span.set_attribute(Fields::RESPONSE_STATUS, status.to_s)
     end
   end
 end

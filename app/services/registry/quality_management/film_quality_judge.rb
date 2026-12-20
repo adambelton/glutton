@@ -1,15 +1,12 @@
 module Registry
   module QualityManagement
     class FilmQualityJudge < RubyLLM::Judge
-      model Foundation::AI::TypeSafeRequest::JEV_1_14,
-        provider: Foundation::AI::TypeSafeRequest::PROVIDER, assume_model_exists: true
+      VERSION = "1".freeze
 
-      CONFIGURATION_VERSION = "1".freeze
+      model "jev-1.14.0", provider: :typesafe, assume_model_exists: true
 
-      WORKLOAD_SETTINGS = Foundation::AI::TypeSafeRequest::CONFIGURATION.then do |settings|
-        settings.slice("input_token_price_usd", "read_timeout_seconds", "request_timeout_seconds")
-          .merge(settings.fetch("defaults"))
-          .merge("model" => model.fetch(:model)).freeze
+      def self.question_policy
+        JSON.parse(File.read(File.join(__dir__, "assess_initial_film_qualities_v#{VERSION}.json"))).merge("version" => VERSION)
       end
     end
   end

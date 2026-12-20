@@ -12,7 +12,7 @@ module RatingsEvidenceStub
     def request(request)
       @requests << request
       payload = JSON.parse(request.body)
-      yield TmdbHttp::Response.new(code: 200, body: JSON.generate(@reply.call(payload)))
+      TmdbHttp::Response.new(code: 200, headers: { "content-type" => "application/json" }, body: JSON.generate(@reply.call(payload))).tap { |reply| yield reply }
     end
   end
 

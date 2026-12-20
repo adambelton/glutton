@@ -1,9 +1,9 @@
 require "test_helper"
 
-require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/taste_profile_transport_stub")
 
 class AccountBrowserTest < ActionDispatch::IntegrationTest
-  include TasteProfileOpenaiStub
+  include TasteProfileTransportStub
   include ActiveJob::TestHelper
 
   test "only registered viewers can read Glutton Profile and only superusers can queue a refresh" do
@@ -266,6 +266,6 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
         "profile" => "Enjoys quiet dread.", "summary" => "You enjoy quiet dread.",
         "conclusions" => [ { "anchor" => "Enjoys quiet dread.", "claim" => "Enjoys quiet dread.", "explanation" => "The source describes dread.", "citations" => profile_citations(input) } ] }
     end
-    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
+    refresh_with_profile_transport(user_id: user.id, responder: profile_responder(synthesizer))
   end
 end

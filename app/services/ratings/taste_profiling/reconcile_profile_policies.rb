@@ -2,7 +2,7 @@ module Ratings
   module TasteProfiling
     class ReconcileProfilePolicies
       def self.enqueue!
-        prompt = GenerateTasteProfile.prompt
+        prompt = TasteProfileSpecialist.prompt_policy
         eligible_user_ids = Set.new
         enqueued = 0
 

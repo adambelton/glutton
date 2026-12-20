@@ -2,37 +2,41 @@ module Registry
   module QualityManagement
     class AssignInitialFilmQualities
       extend Monitoring::Instrumentation
-      instrument_operations :call
-
-      def self.call(film_id:, workload_settings: FilmQualityJudge::WORKLOAD_SETTINGS)
-        new(film_id:, workload_settings:).call
+      instrument_operations :call, expected_failure: ->(error) do
+        if error.is_a?(Errors::AssignmentFailed)
+          { stale_inputs: ActivityMonitoring::BusinessOutcomes::SUPERSEDED,
+            already_assigned: ActivityMonitoring::BusinessOutcomes::ALREADY_ASSIGNED }[error.reason]
+        end
       end
 
-      def initialize(film_id:, workload_settings:)
+      def self.call(film_id:, context: nil)
+        new(film_id:, context:).call
+      end
+
+      def initialize(film_id:, context:)
         @film_id = film_id
-        @workload_settings = workload_settings
+        @context = context
       end
 
       def call
         film = Film.find(@film_id)
-        ActivityMonitoring.current_operation_span&.set_film_id(film.id)
+        ActivityMonitoring.record_metadata(film_id: film.id)
         raise Errors::AssignmentFailed.new(reason: :unready_film) unless film.has_source_context?
         raise Errors::AssignmentFailed.new(reason: :already_assigned) if film.has_film_qualities?
         source = { "title" => film.title, "tmdb_id" => film.tmdb_id, "tmdb_metadata" => film.tmdb_metadata,
           "wikidata_id" => film.wikidata_id, "wikipedia_context" => film.wikipedia_context }.deep_dup
         definitions, categories = capture_vocabulary
-        span = OpenTelemetry::Trace.current_span.context
-        assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:, trace_id: (span.hex_trace_id if span.valid?))
+        assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:, trace_id: ActivityMonitoring.operation_correlation_id)
         assessment_error = nil
         begin
-          assessment.call(workload_settings: @workload_settings)
+          assessment.call(context: @context)
         rescue StandardError => error
           assessment_error = error
         end
         film_quality_assessment = Film.transaction do
           FilmQualityAssessment.record!(film: Film.lock.find(@film_id), assessment:)
         end
-        OpenTelemetry::Trace.current_span.set_attribute(ActivityMonitoring::Attributes::FILM_QUALITY_ASSESSMENT_ID, film_quality_assessment.id)
+        ActivityMonitoring.record_metadata(film_quality_assessment_id: film_quality_assessment.id)
         raise assessment_error if assessment_error
 
         assigned_film = Film.transaction do

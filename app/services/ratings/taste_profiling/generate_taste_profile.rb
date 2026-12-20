@@ -1,24 +1,14 @@
 module Ratings
   module TasteProfiling
     class GenerateTasteProfile
-      CONFIGURATION = JSON.parse(Rails.root.join("config/taste_profile_synthesis.json").read).freeze
-      VERSIONS = %w[1 2].freeze
-      CURRENT_VERSION = VERSIONS.last
-      INSTRUCTIONS = File.read(File.join(__dir__, "taste_profile_prompt_v#{CURRENT_VERSION}.txt")).freeze
-      SCHEMA = JSON.parse(File.read(File.join(__dir__, "taste_profile_schema_v#{CURRENT_VERSION}.json"))).freeze
-
+      MAXIMUM_REQUEST_BYTES = 4_000_000
       MAXIMUM_PROFILE_LENGTH = 6_000
       MAXIMUM_SUMMARY_LENGTH = 500
 
       attr_reader :input, :result
 
-      def self.prompt
-        { "version" => CURRENT_VERSION, "instructions" => INSTRUCTIONS,
-          "sha256" => Digest::SHA256.hexdigest(INSTRUCTIONS), "schema" => SCHEMA }
-      end
-
-      def initialize(evidence:, previous_profile_basis:, trace_id:, tracer:, trace_tags:)
-        @evidence, @trace_id, @tracer, @trace_tags = evidence, trace_id, tracer, trace_tags
+      def initialize(evidence:, previous_profile_basis:)
+        @evidence = evidence
         @notes_by_rating = evidence.index_by { |note| note.fetch("rating_id") }
         @previous_profile_basis = previous_profile_basis
         @input = []
@@ -30,12 +20,18 @@ module Ratings
           .map { |note| note_change(note, note) }
       end
 
-      def call(client:)
+      def call(business_operation_id:, context:)
         has_enough_films = @evidence.pluck("film_id").uniq.size >= TasteProfile::MINIMUM_SUPPORTING_FILMS
-        profile, annotations, summary, synthesis = has_enough_films ? synthesize(client) : [ "", [], "", nil ]
+        profile, annotations, summary, synthesis = if has_enough_films
+          response = request_synthesis(context:)
+          validated_synthesis(response)
+        else
+          [ "", [], "", nil ]
+        end
         @result = { "evidence" => @evidence, "profile" => profile, "summary" => summary,
-          "annotations" => annotations, "synthesis" => synthesis, "trace_id" => @trace_id,
+          "annotations" => annotations, "synthesis" => synthesis, "trace_id" => ActivityMonitoring.operation_correlation_id,
           "provider_response" => @provider_response }
+        @result["business_operation_id"] = business_operation_id if synthesis.present?
         self
       end
 
@@ -98,64 +94,29 @@ module Ratings
         (@note_changes.pluck("after_rating_id") + prior_ids).compact.to_set
       end
 
-      def synthesize(client)
-        ActivityMonitoring.trace_ai_generation("synthesize-taste-profile", tracer: @tracer, tags: @trace_tags) do |span|
-          profile, annotations, summary, synthesis = validated_synthesis(request_synthesis(client))
-          span.set_model(synthesis.fetch("model"))
-          span.set_usage(synthesis.fetch("usage"))
-          [ profile, annotations, summary, synthesis ]
-        end
-      end
-
-      def request_synthesis(client)
-        request = openai_request
-        response = request_completion(client, request)
-        invalid_response unless response.status.to_s == "completed"
-
-        parts = response.output.select { |item| item.type.to_s == "message" }.flat_map(&:content)
-        invalid_response unless parts.all? { |part| part.type.to_s == "output_text" }
-
-        result = JSON.parse(parts.map(&:text).join("\n"))
-        invalid_response unless result.is_a?(Hash)
-
-        @input << { "phase" => "synthesize-taste-profile", "request" => request }
-        @provider_response = result
-        result.slice("profile", "conclusions", "summary").merge(
-          "provider" => "openai", "model" => response.model,
-          "usage" => { "input" => response.usage&.input_tokens, "output" => response.usage&.output_tokens },
-          "settings" => CONFIGURATION.except("model").merge("requested_model" => CONFIGURATION.fetch("model")))
-      rescue JSON::ParserError
-        invalid_response
-      end
-
-      def openai_request
-        input = JSON.generate(synthesis_input)
-        if input.bytesize + INSTRUCTIONS.bytesize + JSON.generate(SCHEMA).bytesize > CONFIGURATION.fetch("maximum_request_bytes")
+      def request_synthesis(context:)
+        chat = TasteProfileSpecialist.chat(request_context: context).ask_later(JSON.generate(synthesis_input))
+        request = chat.render.deep_stringify_keys
+        if JSON.generate(request).bytesize > MAXIMUM_REQUEST_BYTES
           raise Errors::TasteProfileRefreshFailed.new(reason: :input_limit)
         end
 
-        { model: CONFIGURATION.fetch("model"), instructions: INSTRUCTIONS, input:,
-          reasoning: { effort: CONFIGURATION.fetch("effort") }, max_output_tokens: CONFIGURATION.fetch("max_output_tokens"),
-          store: false, truncation: :disabled, text: { format: { type: "json_schema", name: "taste_profile", schema: SCHEMA, strict: true } } }
-      end
-
-      def request_completion(client, request)
-        raise Errors::TasteProfileRefreshFailed.new(reason: :provider_failure) unless client.present?
-
-        client.responses.create(**request)
-      rescue StandardError
+        response = chat.generate
+        @input << { "phase" => "synthesize-taste-profile", "request" => request }
+        @provider_response, usage = TasteProfileSpecialist.parse_result(response)
+        @provider_response.merge("provider" => response.provider, "model" => response.model, "usage" => usage,
+          "estimated_cost_usd" => TasteProfileSpecialist.estimated_cost(response),
+          "settings" => { "requested_model" => chat.model_id, "effort" => chat.thinking&.fetch(:effort, nil)&.to_s,
+            "max_output_tokens" => chat.max_output_tokens, "maximum_request_bytes" => MAXIMUM_REQUEST_BYTES })
+      rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError
         raise Errors::TasteProfileRefreshFailed.new(reason: :provider_failure), cause: nil
+      rescue RubyLLM::Error => error
+        reason = error.response&.status&.between?(200, 299) ? :invalid_response : :provider_failure
+        raise Errors::TasteProfileRefreshFailed.new(reason:), cause: nil
       end
 
       def validated_synthesis(result)
-        raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response) unless result.is_a?(Hash)
-
         profile, conclusions, summary, provider, model, usage = result.values_at("profile", "conclusions", "summary", "provider", "model", "usage")
-        unless [ provider, model ].all? { |text| text.is_a?(String) && text.present? } &&
-            usage.is_a?(Hash) && usage.values_at("input", "output").all? { |count| count.is_a?(Integer) && count >= 0 }
-          raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response)
-        end
-
         if profile == "" && conclusions == [] && summary == ""
           annotations = []
         else
@@ -164,7 +125,7 @@ module Ratings
           annotations = validated_conclusions(profile, conclusions)
           summary = validated_summary(summary)
         end
-        provenance = result.slice("settings").merge("prompt" => self.class.prompt)
+        provenance = result.slice("settings", "estimated_cost_usd").merge("prompt" => TasteProfileSpecialist.prompt_policy)
         provenance["basis"] = recorded_synthesis_basis if @previous_profile_basis.present?
         [ profile, annotations, summary, provenance.merge("provider" => provider, "model" => model, "usage" => usage.slice("input", "output")) ]
       end
@@ -223,7 +184,7 @@ module Ratings
       end
 
       def invalid_response
-        raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response)
+        raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response, domain_rejection: true)
       end
     end
   end

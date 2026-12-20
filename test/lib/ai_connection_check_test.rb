@@ -37,6 +37,49 @@ class AiConnectionCheckTest < ActiveSupport::TestCase
     assert generation.attributes.keys.none? { |key| key.match?(/authorization|api_key/i) }
   end
 
+  test "a diagnostic failure restores the application span and isolates the two exporters" do
+    original_tracer = ActivityMonitoring.operation_tracer
+    application_exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    application_provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    application_provider.add_span_processor(ActivityMonitoring::Processor.new(application_exporter))
+    ActivityMonitoring.operation_tracer = application_provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+
+    responses = Object.new
+    responses.define_singleton_method(:create) do |**|
+      ActivityMonitoring.record_outcome(:interrupted)
+      Identity::Authentication::Authenticate.call(email_address: "private@example.com", password: "private")
+      Struct.new(:model, :output_text, :id, :status, :usage).new(
+        "returned-model", "private provider response", "response-fixture", :incomplete,
+        Struct.new(:input_tokens, :output_tokens, :total_tokens).new(2, 1, 3))
+    end
+    diagnostic = AiConnectionCheck.new(client: Struct.new(:responses).new(responses), provider: @provider, environment: "test")
+
+    ActivityMonitoring.operation("workflow") do
+      assert_raises(RuntimeError) { diagnostic.call(model: "synthetic-model") }
+      ActivityMonitoring.operation("recovery") { nil }
+    end
+
+    application_provider.force_flush
+    command, recovery, workflow = application_exporter.finished_spans
+    assert_equal [ "Identity::Authentication::Authenticate.call", "recovery", "workflow" ], [ command, recovery, workflow ].map(&:name)
+    assert_equal [ workflow.span_id, workflow.span_id ], [ command, recovery ].map(&:parent_span_id)
+    assert_equal "interrupted", workflow.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
+    generation, assessment = @exporter.finished_spans
+    assert_equal [ "check-openai-response", "check-ai-connection" ], @exporter.finished_spans.map(&:name)
+    assert_equal assessment.span_id, generation.parent_span_id
+    assert_not_equal workflow.trace_id, assessment.trace_id
+    assert_equal [ "connection-check" ], generation.attributes.fetch("langfuse.trace.tags")
+    assert_equal({ "input" => 2, "output" => 1, "total" => 3 }, JSON.parse(generation.attributes.fetch("langfuse.observation.usage_details")))
+    @exporter.finished_spans.each do |span|
+      assert_equal OpenTelemetry::Trace::Status::ERROR, span.status.code
+      assert_empty Array(span.events)
+      refute_includes span.status.description, "private"
+    end
+  ensure
+    ActivityMonitoring.operation_tracer = original_tracer
+    application_provider&.shutdown
+  end
+
   test "request failures remain failures but secret-bearing exception text is not exported" do
     responses = Object.new
     responses.define_singleton_method(:create) { |**| raise "private request secret" }

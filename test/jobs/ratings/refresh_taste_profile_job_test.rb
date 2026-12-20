@@ -1,8 +1,9 @@
 require "test_helper"
-require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/taste_profile_transport_stub")
+require "opentelemetry/instrumentation/active_job/handlers"
 
 class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
-  include TasteProfileOpenaiStub
+  include TasteProfileTransportStub
   Job = Ratings::RefreshTasteProfileJob
   Dispatcher = Ratings::DispatchPendingProfileRefreshesJob
   ManualRefresh = Ratings::TasteProfiling::RefreshOwnTasteProfile
@@ -10,7 +11,6 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
   setup do
     @job_adapter = Job.queue_adapter
     @dispatcher_adapter = Dispatcher.queue_adapter
-    @openai_client = Rails.application.config.x.openai_client
     @existing_jobs = GoodJob::Job.ids
     Job.queue_adapter = :good_job
     Dispatcher.queue_adapter = :good_job
@@ -19,7 +19,6 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
   teardown do
     Job.queue_adapter = @job_adapter
     Dispatcher.queue_adapter = @dispatcher_adapter
-    Rails.application.config.x.openai_client = @openai_client
   end
 
   test "queued evidence reports the next enabled check" do
@@ -75,6 +74,108 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
     revision = Ratings::TasteProfile.find_by!(user: viewer).current_revision
     assert_equal revision.id, Ratings::RatingQualityReassessmentRequest.find_by!(user: viewer).taste_profile_revision_id
+  end
+
+  test "domain rejection fails the worker and preserves the request for the next dispatch" do
+    previous_tracer = ActivityMonitoring.operation_tracer
+    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+    tracer = provider.tracer(ActivityMonitoring::Scopes::ACTIVE_JOB)
+
+    # Use the same perform subscriber as production, without installing global callbacks.
+    active_job = OpenTelemetry::Instrumentation::ActiveJob
+    handler = active_job::Handlers::Perform.new(active_job, active_job::Mappers::Attribute.new,
+      { span_naming: :job_class, propagation_style: :child })
+    handler.define_singleton_method(:tracer) { tracer }
+    handler.define_singleton_method(:start_span) do |name, id, payload|
+      payload.fetch(:job).define_singleton_method(:__otel_headers) { {} }
+      super(name, id, payload)
+    end
+    subscription = ActiveSupport::Notifications.subscribe("perform.active_job", handler)
+
+    viewer = Identity::UserGuest.create!
+    first = add_profile_evidence(viewer, notes: "The silence made the scene tense.")
+    second = add_profile_evidence(viewer, notes: "The pauses gave the scene weight.")
+    pending = Ratings::TasteProfileRefreshRequest.find_by!(user: viewer)
+    generation = pending.generation
+    profile = "Silence can build tension."
+    install_provider do
+      synthesis.merge("profile" => profile, "summary" => "You enjoy quiet tension.",
+        "conclusions" => [ { "anchor" => profile, "claim" => profile, "explanation" => "Both films use silence.",
+          "citations" => [ { "rating_id" => first.id, "quote" => "The withheld soundtrack" },
+            { "rating_id" => second.id, "quote" => second.notes } ] } ])
+    end
+
+    dispatch
+    failed_job = jobs.sole
+    error = perform_refresh.unhandled_error
+    assert_equal :invalid_response, error.reason
+    assert error.domain_rejection?
+    assert failed_job.reload.finished?
+    assert_equal generation, pending.reload.generation
+    assert_nil pending.processing_job_id
+    assert_nil pending.processing_generation
+    assert_nil Ratings::TasteProfile.find_by(user: viewer)
+
+    operation = exporter.finished_spans.find { |span| span.name == "refresh taste profile" }
+    worker = exporter.finished_spans.find { |span| span.name == "#{Job.name} process" }
+    assert_equal worker.span_id, operation.parent_span_id
+    assert_equal "rejected", operation.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
+    assert_equal OpenTelemetry::Trace::Status::UNSET, operation.status.code
+    assert_equal OpenTelemetry::Trace::Status::ERROR, worker.status.code
+
+    install_provider { synthesis }
+    travel 15.minutes
+    dispatch
+    assert_nil perform_refresh(jobs.unfinished).unhandled_error
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
+    assert Ratings::TasteProfile.find_by!(user: viewer).current_revision
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscription) if subscription.present?
+    ActivityMonitoring.operation_tracer = previous_tracer
+    provider&.shutdown
+  end
+
+  test "failed inference keeps provider content out of logs, job records and spans" do
+    viewer = Identity::UserGuest.create!
+    2.times { add_profile_evidence(viewer) }
+    dispatch
+    failed_job = jobs.sole
+
+    marker = "SYNTHETIC_PRIVATE_PROFILE_OUTPUT_72f19"
+    body = profile_response(synthesis).merge("output" => marker)
+    install_profile_transport { [ 200, body ] }
+    log = StringIO.new
+    logger = ActiveSupport::Logger.new(log)
+    previous_llm_logger = RubyLLM.config.logger
+    RubyLLM.config.logger = logger
+    Rails.logger.broadcast_to(logger)
+    previous_provider = OpenTelemetry.tracer_provider
+    previous_tracer = ActivityMonitoring.operation_tracer
+    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
+    OpenTelemetry.tracer_provider = provider
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+
+    error = perform_refresh.unhandled_error
+    assert error
+    assert failed_job.reload.error.present?
+    refute_includes failed_job.error, marker
+    refute_includes log.string, marker
+    spans = exporter.finished_spans
+    assert spans.any? { |span| span.name.start_with?("chat ") }
+    assert_equal OpenTelemetry::Trace::Status::ERROR, spans.find { |span| span.name == "refresh taste profile" }.status.code
+    refute_includes spans.map { |span| [ span.attributes, span.events, span.status.description ] }.inspect, marker
+    assert_nil Ratings::TasteProfileRefreshRequest.find_by!(user: viewer).processing_job_id
+  ensure
+    OpenTelemetry.tracer_provider = previous_provider if previous_provider
+    ActivityMonitoring.operation_tracer = previous_tracer if provider
+    provider&.shutdown
+    Rails.logger.stop_broadcasting_to(logger) if logger
+    RubyLLM.config.logger = previous_llm_logger if logger
   end
 
   test "manual refresh queues immediately without manufacturing pending evidence" do
@@ -153,7 +254,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     end
 
     dispatch
-    assert_equal :stale_inputs, perform_refresh.unhandled_error.reason
+    assert_nil perform_refresh.unhandled_error
     pending = Ratings::TasteProfileRefreshRequest.find_by!(user: viewer)
     refute_equal first_generation, pending.generation
     assert_nil pending.processing_job_id
@@ -232,7 +333,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
   end
 
   def install_provider(&answer)
-    Rails.application.config.x.openai_client = taste_profile_openai_stub(->(input:, **) { answer.call(input) })
+    install_profile_transport(&profile_responder(->(input:, **) { answer.call(input) }))
   end
 
   def synthesis

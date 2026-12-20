@@ -1,6 +1,6 @@
 # AI architecture standardisation
 
-Status **Increments 1A, 1B, 2, 3A and 3B complete. Increment 3C remains planned.**  
+Status **Increments 1A, 1B, 2, 3A and 3B complete. Increment 3C is in review and still requires live verification and legacy retirement.**  
 Supporting owner **Foundation**. Registry and Ratings own changes to their application workflows and records.
 
 The [maintainer reference](ai_maintainer_reference.md) describes the running application. The [AI model services design](ai_model_services_design.md) explains current domain patterns and their migration boundary. The [reference index](ai_and_film_analysis_references.md) identifies the evidence behind these decisions. This plan establishes the prerequisites for the [Film Analysis domain and workflow](film_analysis_proposal.md).
@@ -49,7 +49,7 @@ Increment 1A mapped the renamed models and associations to the original physical
 
 Foundation owns shared execution infrastructure under `Foundation::AI`. Use uppercase `AI` for the acronym in new Ruby constants and lowercase `ai` in paths and SQL. Rails applies the namespace inflection at the Foundation path. Product domains own specialist classes, model selection, prompts, questions, schemas, workload limits, evidence, interpretation, proposals and acceptance.
 
-RubyLLM 2.2.3 is pinned and provides the native `RubyLLM::Agent` and `RubyLLM::Judge` classes. Foundation configures credentials, transport defaults, execution accounting and metadata-only tracing. Increment 3 is the migration gate for production workloads. Keep `ProviderRequest` available to TMDB, Wikidata, Wikipedia and any existing client that still needs it. [Implementation and operations](ai_maintainer_reference.md#foundation-ai)
+RubyLLM 2.2.3 is pinned and provides the native `RubyLLM::Agent` and `RubyLLM::Judge` classes. Foundation configures credentials, minimal safety settings, the Jev price and metadata-only tracing. RubyLLM owns transport, lifecycle and token accounting. Increment 3 is the migration gate for production workloads. Keep `ProviderRequest` available to TMDB, Wikidata, Wikipedia and any existing client that still needs it. [Implementation and operations](ai_maintainer_reference.md#foundation-ai)
 
 ### AI integration conventions
 
@@ -57,9 +57,7 @@ Prefer native RubyLLM capabilities for provider communication, typed results, ac
 
 ## Technical execution persistence
 
-`Foundation::AI::Execution` is one logical model invocation, `ExecutionAttempt` is one observed provider attempt, and `ExecutionContent` is optional private payload storage. The caller supplies a `business_operation_id` UUID that can span jobs and several specialists. `specialist_operation` names the work of one specialist. The transient `ExecutionContext` scopes that specialist’s technical execution without storing coordination state. A fallback stays under the same execution. Each later model round after tool activity creates another execution. Retry after domain validation requires a new execution. Business proposal and acceptance lifecycles remain with the domain.
-
-The admission and finalisation writes require an autocommit boundary. Foundation persists the execution and reserves each attempt before dispatch. The user foreign key cascades through attempts and content, including after restore and account deletion replay. Capture is disabled by default. The current content interface requires an explicit workload decision and a user owner. The schema allows system-owned content. Its authorisation and retention will be designed alongside Film Analysis.
+The deployed Foundation execution, attempt and content schema remains available for historical investigation and account deletion replay. PR #222 stops recording new technical rows. Durable pre-dispatch admission, monetary reservations and customer-level attribution are outside current requirements. Domain proposal provenance and native telemetry provide current visibility without additional usage persistence. [Maintainer reference](ai_maintainer_reference.md#persistence-and-recovery)
 
 ## Durable workflow orchestration alongside Film Analysis
 
@@ -78,16 +76,7 @@ Foundation AI remains independently usable. Existing film quality assessment, ra
 
 ## Increment 3 behavioural parity
 
-Migrate one owning workflow at a time. Verify the actual provider request, failure translation, usage, existing persisted evidence and observable business outcomes against its current client. Use provider doubles at the configured client boundary before considering a live check.
-
-| Workload | Native or configurable | Application verification and remaining integration |
-| --- | --- | --- |
-| TypeSafe judgments | Native System One protocol and typed probability answers. Pin `jev-1.14.0`, select `typesafe` explicitly and preserve structured state, question IDs, instructions and criteria. Keep zero automatic retries. | Validate the exact model echo, entire answer key set, answer types, finite probabilities and usage before typed conversion. The 2.2.3 parser iterates requested questions and can discard unexpected answers. Validate duplicate keys on the original JSON bytes before generic JSON parsing. A narrowly scoped raw response boundary must therefore run before both parsers. Verify request and response byte ceilings, per-workload call and spend limits, existing read and elapsed-time limits, failure translation and Ratings trace privacy. Preserve Registry's separate evidence policy. |
-| OpenAI Glutton Profile | Select the Responses endpoint and pin `gpt-6.1-terra`. The offline render probe used the current v2 instructions and strict named schema, low reasoning, 3,200 output tokens, `truncation: disabled` and `store: false`. | The probe rendered the same instructions and schema, but wrapped the JSON input in a user message and added `stream: false` and `include: ["reasoning.encrypted_content"]`. Verify the complete rendered request at migration, including parity or deliberate handling of those differences. Retain request size checks, timeout and retry policies, refusal and incomplete handling, usage validation, citation checks, exact evidence and provenance, and privacy restrictions. Compare existing connection diagnostics before considering retirement of the OpenAI SDK. |
-
-Use the existing implementations as behavioural reference points and remove a custom safeguard only when the native replacement satisfies the same contract. [TypeSafe protocol](https://docs.typesafe.ai/go/api.md) · [Native judgments](https://rubyllm.com/judgments/) · [RubyLLM instrumentation events](https://rubyllm.com/instrumentation-events/)
-
-Registry and Ratings opt into raw System One compatibility on an isolated native RubyLLM context. Glutton owns workload budgets, independent execution persistence, correlation and domain acceptance. RubyLLM owns model selection, provider rendering, typed conversion, instrumentation and native accounting. Keep the remaining wire extensions removable, and reassess them alongside dependency upgrades. [Compatibility boundaries and upgrade criteria](rubyllm_typesafe_compatibility.md)
+Verify actual provider requests, technical response integrity, applicable policy and domain acceptance with configured synthetic transport. Registry and Ratings use native typed probability judgments with complete expected answers and verified model identity. Profile uses native Responses formatting with its strict schema, output cap and explicit no-storage option. Preserve released policy evidence and accepted history when transport formatting changes. Retain response validation where a native accessor loses information needed for correctness. [TypeSafe checks](rubyllm_typesafe_compatibility.md) · [Maintainer reference](ai_maintainer_reference.md#native-profile-synthesis)
 
 ## Production observability
 
@@ -125,7 +114,7 @@ When an operator authorises asynchronous reconciliation of saved user results af
 | Reconciliation | Select records or parts of a result for reassessment, regeneration or review. Admit work explicitly and support recovery. |
 | Acceptance | Decide when a replacement can supersede an accepted result. Preserve the current result until its replacement qualifies. |
 
-Foundation owns reusable execution accounting and technical provenance. Introduce shared reconciliation infrastructure only after multiple domain implementations demonstrate the same need.
+RubyLLM supplies technical execution metadata and usage, and each domain owns its persisted proposal provenance. Introduce shared reconciliation infrastructure only after multiple domain implementations demonstrate the same need.
 
 - **Registry** owns film-quality compatibility and any future editorial reassessment of accepted qualities. Initial attribution remains an initial-only operation.
 - **Ratings** owns the applicability of the journal and profile evidence policies, evidence reuse, reconciliation and score-set acceptance. Glutton Profile has its own synthesis compatibility, refresh eligibility and publication rules within Ratings. [Operator commands and recovery](assessment_reruns.md#assessment-policy-changes)
@@ -160,7 +149,7 @@ Increment 1A established the application terminology on the legacy schema. Incre
 | 2. Foundation AI, RubyLLM adoption and technical execution persistence | Complete. Verified native specialists with provider doubles, durable invocation and attempt boundaries, private content handling and shared OpenTelemetry while preserving the existing production entry points and traces. |
 | 3A. Registry film quality assessment | Migrate first to a native judge and prove wire, failure, limits, evidence, acceptance and accounting parity. Complete. Deterministic parity, controlled local verification, production import and assignment, durable accounting and hosted privacy checks passed. [Verification scope](ai_maintainer_reference.md#increment-3a-verification) |
 | 3B. Ratings quality assessment | Complete. Native journal and profile judgments share the assessment allocation. Existing policy comparison, reuse, provenance, chronological acceptance and reconciliation continue. Local parity, the production job and score application, execution accounting, hosted privacy and synthetic data cleanup passed verification. [Verification scope](ai_maintainer_reference.md#increment-3b-verification) |
-| 3C. Profile synthesis | Migrate the strict OpenAI Responses request. Preserve existing policy comparison, evidence reuse, provenance, chronological acceptance and reconciliation, including dependent rating reassessment on publication. Verify rendering, usage, refusals, incomplete replies, privacy and citations. Retire legacy integrations when their last retained consumers have moved. |
+| 3C. Profile synthesis | Native OpenAI Responses preserves the v2 evidence policy, accepted provenance and transactional reassessment. PR #222 adopts the native wire envelope and simplifies Foundation across all three workloads. Complete bounded local inference and controlled hosted verification before retiring the legacy diagnostic and its dedicated integration. [Synthesis and verification](ai_maintainer_reference.md#native-profile-synthesis) |
 | 4. Domain assessment, synthesis and acceptance standardisation | Define the schema for dedicated policy version identifiers on applicable assessments and syntheses. Backfill from verified provenance and handle unknown historical versions explicitly. Introduce consistent version-based reconciliation queries and remove content comparisons that the version contract supersedes. Prefer conventional development and CI checks for released-policy immutability and forward progression. Verify independent proposals, reused execution links, identifiable outcomes and atomic, freshness-checked acceptance, including duplicate or superseded work and recovery. |
 | 5. Accepted-state versioning and provenance | Reassess accepted-state needs against actual domain requirements. Preserve chronological Ratings score sets and profile revisions. Consider historical reuse only when its value justifies the compatibility and provenance work. Ratings has no current requirement for automatic historical restoration or policy-aware historical selection. Registry and Film Analysis may need explicit editorial acceptance. Verify current reads, historical origins and unknown legacy fields without triggering reassignment. |
 | 6. Conventional AI evaluation infrastructure | Run deterministic assertions and an approved, representative evaluation suite through its normal entry points. Verify data permissions, criteria, reproducibility, reported limitations and separation from domain acceptance. |

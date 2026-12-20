@@ -13,7 +13,7 @@ module Ratings
 
     after_create do
       Monitoring::TraceContext.capture!(rating_id: id) if notes.present?
-      ActivityMonitoring.current_operation_span&.set_rating_id(id)
+      ActivityMonitoring.record_metadata(rating_id: id)
     end
 
     belongs_to :rating_film
@@ -45,8 +45,8 @@ module Ratings
       rating_film.with_lock(requires_new: true) do
         raise Errors::QualityAssessmentFailed.new(reason: :stale_rating) unless rating_film.ratings.maximum(:id) == id
         raise Errors::QualityApplicationUnavailable unless assessment.persisted? && assessment.rating == self
-        journal_policy = QualityScoring::CheckJournalEvidence.question_policy
-        profile_policy = QualityScoring::CheckProfileEvidence.question_policy
+        journal_policy = QualityScoring::JournalEvidenceJudge.question_policy
+        profile_policy = QualityScoring::ProfileEvidenceJudge.question_policy
         next if policies_outdated_for?(assessment, journal_policy:, profile_policy:)
         next unless can_assess_qualities_for?(assessment.profile_revision_id, journal_policy:, profile_policy:)
 

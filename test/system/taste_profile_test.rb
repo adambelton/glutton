@@ -1,9 +1,9 @@
 require "application_system_test_case"
 
-require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/taste_profile_transport_stub")
 
 class TasteProfileTest < ApplicationSystemTestCase
-  include TasteProfileOpenaiStub
+  include TasteProfileTransportStub
 
   test "the rating flow groups score changes and clears activity on reload" do
     adapter = Ratings::AssessRatingQualitiesJob.queue_adapter
@@ -253,7 +253,6 @@ class TasteProfileTest < ApplicationSystemTestCase
   end
 
   test "the focused Ratings sidebar refreshes without replacing an in-progress journal" do
-    original_openai_client = Rails.application.config.x.openai_client
     password = "a long test password"
     user = Identity::UserRegistered.create!(email_address: "rating-feedback@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current)
@@ -280,13 +279,12 @@ class TasteProfileTest < ApplicationSystemTestCase
 
     profile = "You enjoy tension that builds slowly."
     summary = ([ profile ] * 13).join(" ")
-    client = taste_profile_openai_stub(lambda do |input:, **|
+    responder = profile_responder(lambda do |input:, **|
       { "model" => "stub", "usage" => { "input" => 0, "output" => 0 }, "profile" => profile, "summary" => summary,
         "conclusions" => [ { "anchor" => profile, "claim" => "Enjoys gradual tension.", "explanation" => "Two journals describe the build favourably.",
           "citations" => profile_citations(input) } ] }
     end)
-    Rails.application.config.x.openai_client = client
-    Ratings::RefreshTasteProfileJob.perform_now(user.id, manual: false)
+    with_profile_transport(responder) { Ratings::RefreshTasteProfileJob.perform_now(user.id, manual: false) }
 
     page.driver.with_playwright_page { |browser_page| browser_page.clock.fast_forward(15_000) }
     assert_selector ".page-sidebar .profile-activity-summary", exact_text: summary
@@ -360,7 +358,6 @@ class TasteProfileTest < ApplicationSystemTestCase
     assert_in_delta element_rectangle(sidebar).y + element_rectangle(sidebar).height,
       element_rectangle(history_footer).y + element_rectangle(history_footer).height, 1
   ensure
-    Rails.application.config.x.openai_client = original_openai_client
     reset_viewport
   end
 
@@ -388,7 +385,7 @@ class TasteProfileTest < ApplicationSystemTestCase
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
         "profile" => profile, "conclusions" => conclusions, "summary" => preview }
     end
-    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
+    refresh_with_profile_transport(user_id: user.id, responder: profile_responder(synthesizer))
 
     visit new_session_path
     fill_in I18n.t("identity.sessions.email"), with: user.email_address

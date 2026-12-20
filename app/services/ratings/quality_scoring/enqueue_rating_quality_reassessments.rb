@@ -4,8 +4,8 @@ module Ratings
       BATCH_SIZE = 50
 
       def self.enqueue!
-        journal_policy = CheckJournalEvidence.question_policy
-        profile_policy = CheckProfileEvidence.question_policy
+        journal_policy = JournalEvidenceJudge.question_policy
+        profile_policy = ProfileEvidenceJudge.question_policy
         assessed_ids = RatingQualityAssessment.joins(:rating_qualities).select(:rating_id)
         counts = { eligible: 0, enqueued: 0 }
 

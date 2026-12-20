@@ -32,7 +32,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     assert_equal [ "LandingController#show", "GuestSessionsController#create", "RecommendationsController#availability",
       "RecommendationsController#show", "RecommendationsController#show", "RatingsController#new", "RatingsController#new" ], spans.map(&:name)
     operations = spans.filter_map { |span| span.attributes[ActivityMonitoring::Attributes::OPERATION] }
-    assert_equal [ ActivityMonitoring::Operations::RANK_RECOMMENDATION_FILMS, ActivityMonitoring::Operations::CREATE_RATING_FILM ], operations
+    assert_equal [ "rank recommendation films", "create rating film" ], operations
   end
 
   test "a signed-out Community request records the response and sign-in requirement" do
@@ -115,7 +115,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     requests = @exporter.finished_spans.select { |span| span.name == "RatingsController#new" }
     assert_equal 2, requests.size
     request = requests.select { |span| span.attributes.key?(ActivityMonitoring::Attributes::OPERATION) }.sole
-    assert_equal ActivityMonitoring::Operations::CREATE_RATING_FILM, request.attributes.fetch(ActivityMonitoring::Attributes::OPERATION)
+    assert_equal "create rating film", request.attributes.fetch(ActivityMonitoring::Attributes::OPERATION)
   end
 
   test "creating a rating film during Library event delivery leaves the delivery operation intact" do
@@ -165,14 +165,14 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     submission = @exporter.finished_spans.select { |span| span.name == "Ratings::RatingRecording::SubmitRating.call" }.sole
     assert_equal rating.id, submission.attributes.fetch(ActivityMonitoring::Attributes::RATING_ID)
     event = DomainEvents::DomainEvent.joins(:domain_event_stream).where(name: Ratings::Events::RATING_SUBMITTED, domain_event_streams: { user_id: user.id }).sole
-    parent = ActivityMonitoring.link(Monitoring::TraceContext.parent_for_event(event.id)).span_context
-    assert_equal [ submission.trace_id, submission.span_id ], [ parent.trace_id, parent.span_id ]
+    reference = Monitoring::TraceContext.reference_for_event(event.id)
+    assert_equal [ submission.hex_trace_id, submission.hex_span_id ], reference.split("-")[1, 2]
   end
 
   test "business commands across domains nest in the request, preserve returns and redact failed inputs" do
     user = Identity::UserGuest.create!
     film = Registry::Film.create!(title: "Command trace")
-    ActivityMonitoring.trace_operation("business workflow") do
+    ActivityMonitoring.operation("business workflow") do
       assert_nil Identity::Authentication::Authenticate.call(email_address: "private@example.com", password: "private password")
       entry = Library::CollectionManagement::AddToWatchlist.call(user_id: user.id, film_id: film.id)
       assert_equal film.id, entry.film_id
@@ -192,46 +192,6 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     assert_equal film.id, assignment.attributes.fetch(ActivityMonitoring::Attributes::FILM_ID)
     assert_empty Array(assignment.events)
     refute_includes commands.map(&:attributes).inspect, "private"
-  end
-
-  test "AI workflow failures restore the parent operation and each exporter receives only its own spans" do
-    ai_exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
-    ai_tracer_provider = OpenTelemetry::SDK::Trace::TracerProvider.new
-    ai_tracer_provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(ai_exporter))
-
-    ActivityMonitoring.trace_operation("workflow") do
-      assert_raises(RuntimeError) do
-        ActivityMonitoring.trace_ai_workflow("assessment", scope: ActivityMonitoring::Scopes::RATINGS, provider: ai_tracer_provider,
-          tags: [ "assessment" ], input: { count: 1 }) do |_ai_span, tracer|
-          ActivityMonitoring.trace_ai_generation("generation", tracer:) do |generation|
-            generation.set_usage(input: 2, output: 1)
-            ActivityMonitoring.current_operation_span.set_outcome("interrupted")
-            Identity::Authentication::Authenticate.call(email_address: "private@example.com", password: "private")
-            raise "private provider response"
-          end
-        end
-      end
-      ActivityMonitoring.trace_operation("recovery") { nil }
-    end
-
-    @provider.force_flush
-    command, recovery, workflow = @exporter.finished_spans
-    assert_equal [ "Identity::Authentication::Authenticate.call", "recovery", "workflow" ], [ command, recovery, workflow ].map(&:name)
-    assert_equal [ workflow.span_id, workflow.span_id ], [ command, recovery ].map(&:parent_span_id)
-    assert_equal "interrupted", workflow.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
-    generation, assessment = ai_exporter.finished_spans
-    assert_equal [ "generation", "assessment" ], ai_exporter.finished_spans.map(&:name)
-    assert_equal assessment.span_id, generation.parent_span_id
-    assert_not_equal workflow.trace_id, assessment.trace_id
-    assert_equal [ "assessment" ], generation.attributes.fetch("langfuse.trace.tags")
-    assert_equal({ "input" => 2, "output" => 1 }, JSON.parse(generation.attributes.fetch("langfuse.observation.usage_details")))
-    ai_exporter.finished_spans.each do |span|
-      assert_equal OpenTelemetry::Trace::Status::ERROR, span.status.code
-      assert_empty Array(span.events)
-      refute_includes span.status.description, "private"
-    end
-  ensure
-    ai_tracer_provider&.shutdown
   end
 
   test "scheduled jobs export enqueues, idle runs, overdue work and failures" do
@@ -266,11 +226,11 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
   end
 
   test "durable parent and span links connect delayed work and errors omit exception text" do
-    parent = ActivityMonitoring.trace_operation("rating") { ActivityMonitoring.traceparent }
+    parent = ActivityMonitoring.operation("rating") { ActivityMonitoring.correlation_reference }
     assert_raises(RuntimeError) do
-      ActivityMonitoring.trace_operation("delivery", parent:) { raise "private input" }
+      ActivityMonitoring.operation("delivery", parent:) { raise "private input" }
     end
-    ActivityMonitoring.trace_operation("profile", parent: nil, links: [ ActivityMonitoring.link(parent) ]) { nil }
+    ActivityMonitoring.operation("profile", parent: nil, related: [ parent ]) { nil }
     @provider.force_flush
     rating, delivery, profile = @exporter.finished_spans
     assert_equal rating.span_id, delivery.parent_span_id
@@ -279,5 +239,47 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     assert_equal rating.span_id, profile.links.first.span_context.span_id
     assert_not_equal rating.trace_id, profile.trace_id
     assert_empty Array(delivery.events)
+  end
+
+  test "business metadata targets its operation through nested native instrumentation" do
+    native_tracer = @provider.tracer(ActivityMonitoring::Scopes::RUBY_LLM)
+    ActivityMonitoring.operation("outer", rating_id: 91) do |outer|
+      ActivityMonitoring.operation("inner") do
+        native_tracer.in_span("native call") do
+          ActivityMonitoring.record_activity(ActivityMonitoring::Activities::OPEN_FILM_DEBRIEF)
+          ActivityMonitoring.record_metadata(profile_revision_id: 92)
+          ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::ASSESSED)
+          outer.record_metadata(profile_synthesis_id: 93)
+        end
+      end
+      ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::PUBLISHED)
+    end
+
+    @provider.force_flush
+    native, inner, outer = @exporter.finished_spans
+    assert_equal outer.span_id, inner.parent_span_id
+    assert_equal inner.span_id, native.parent_span_id
+    assert_equal "published", outer.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
+    assert_equal 93, outer.attributes.fetch(ActivityMonitoring::Attributes::TASTE_PROFILE_SYNTHESIS_ID)
+    assert_equal "assessed", inner.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
+    assert_equal "open film debrief", inner.attributes.fetch(ActivityMonitoring::Attributes::OPERATION)
+    assert_equal 92, inner.attributes.fetch(ActivityMonitoring::Attributes::PROFILE_REVISION_ID)
+    refute native.attributes.to_h.key?(ActivityMonitoring::Attributes::OUTCOME)
+    refute native.attributes.to_h.key?(ActivityMonitoring::Attributes::OPERATION)
+    refute native.attributes.to_h.key?(ActivityMonitoring::Attributes::PROFILE_REVISION_ID)
+  end
+
+  test "business callers have a usable no-op operation when monitoring is unavailable" do
+    ActivityMonitoring.operation_tracer = nil
+    result = ActivityMonitoring.operation("offline", user_id: 1) do |operation|
+      operation.record_metadata(film_id: 2)
+      ActivityMonitoring.registration_unavailable
+      operation.record_outcome(ActivityMonitoring::BusinessOutcomes::REJECTED)
+      ActivityMonitoring.report_worker_health { flunk "Worker health queries only run when monitored" }
+      assert_nil ActivityMonitoring.correlation_reference
+      :completed
+    end
+    assert_equal :completed, result
+    assert_empty @exporter.finished_spans
   end
 end
