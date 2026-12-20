@@ -62,7 +62,7 @@ Glutton Profile [v2 instructions](../app/services/ratings/taste_profiling/taste_
 
 ## Tracing and privacy
 
-Define fixed workflow trace names and tags as `TRACE_NAME` and `TRACE_TAGS` on the orchestration service. Use them for the root span and propagate the relevant tags and environment to generation observations. Link spans to the persisted assessment or synthesis, and include model and usage on generation spans. Keep credentials, private notes and private model payloads out of trace attributes and exception details. Any payload capture must follow the domain's explicit privacy policy.
+Native specialists use the application OpenTelemetry pipeline. Correlate domain spans with native judgment spans and execution records through the business operation UUID. Profile synthesis and the OpenAI connectivity diagnostic use their fixed legacy workflow names and tags for scoped Langfuse observations. Link spans to the persisted assessment or synthesis, and include model and usage on generation spans. Keep credentials, private notes and private model payloads out of trace attributes and exception details. Any payload capture must follow the domain's explicit privacy policy.
 
 ## Verification
 
@@ -82,6 +82,6 @@ The three implemented workflows have distinct persistence rules.
 | Rating quality scoring | `ScoreRatingQualities` captures current and reusable evidence. `AssessRatingQualities` combines the journal evidence check (`CheckJournalEvidence`) and the profile evidence check (`CheckProfileEvidence`). The assessment and the complete score set commit atomically. Failed or obsolete work leaves the last applied set intact. |
 | Taste profile synthesis | `DispatchPendingProfileRefreshes` queues work for debounced journal requests. `ReconcileProfilePolicies` queues stale profiles and pending evidence immediately. `RefreshOwnTasteProfile` authorises and queues a superuser’s own refresh. All three use `RefreshTasteProfileJob`, which rechecks manual authorisation and delegates to `RefreshTasteProfile` for evidence, synthesis and publication. `GenerateTasteProfile` uses `NoteComparison` and validates generated citations. The synthesis, profile revision and rating quality reassessment request commit atomically. A failure preserves the last good revision. |
 
-Both rating evidence checks return themselves with `result` and `provider_calls` readers so `AssessRatingQualities` can capture evidence consistently. Quality assessment records accept the named `assessment:` collaborator. Code uses `TasteProfile` for the Glutton Profile and `implicit_assessment` for the saved profile evidence results within a rating quality assessment.
+Both rating evidence checks return themselves with their interpreted result. `EvidenceJudgments` keeps the shared allocation and captures the operation’s newly sent requests and responses for `AssessRatingQualities`. Quality assessment records accept the named `assessment:` collaborator. Code uses `TasteProfile` for the Glutton Profile and `implicit_assessment` for the saved profile evidence results within a rating quality assessment.
 
 An incremental Glutton Profile assessment can use a `previous_profile_basis`. The saved synthesis `basis` identifies the previous profile revision and the journal changes considered during the refresh.

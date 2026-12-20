@@ -1,12 +1,13 @@
 require "test_helper"
+require Rails.root.join("test/support/ratings_evidence_stub")
 
 class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
+  include RatingsEvidenceStub
   Job = Ratings::AssessRatingQualitiesJob
 
   setup do
     @adapter = Job.queue_adapter
     Job.queue_adapter = :good_job
-    @original_client_constructor = TypeSafeClient.method(:new)
     stub_provider { flunk "Unexpected TypeSafe request" }
     @user = Identity::UserGuest.create!
     film = Registry::Film.create!(title: "Assessed film")
@@ -17,7 +18,6 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
 
   teardown do
     Job.queue_adapter = @adapter
-    TypeSafeClient.define_singleton_method(:new, @original_client_constructor)
   end
 
   test "submission and revision enqueue only the exact saved rating IDs" do
@@ -98,7 +98,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
 
   test "a provider timeout leaves a failed job and no partial scores or pending retry" do
     rating = submit(expressions: [ "Dread builds slowly." ])
-    stub_provider { |**| raise TypeSafeClient::Error.new(reason: :timeout, request_sent: true) }
+    stub_provider { |**| raise Net::ReadTimeout }
 
     perform_next
 
@@ -190,13 +190,10 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
   end
 
   def perform_next
-    jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked)
+    with_typesafe_http(@ratings_http) { jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked) }
   end
 
   def stub_provider(&answer)
-    client = Object.new
-    client.define_singleton_method(:answer) { |**request| answer.call(**request) }
-    client.define_singleton_method(:configuration) { { "model" => "jev-1.14.0" } }
-    TypeSafeClient.define_singleton_method(:new) { |**| client }
+    @ratings_http = ratings_http(&answer)
   end
 end

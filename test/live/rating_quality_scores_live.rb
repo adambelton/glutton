@@ -3,37 +3,44 @@ require "dotenv"
 
 # Opt-in with bin/rails test test/live/rating_quality_scores_live.rb.
 class RatingQualityScoresLiveTest < ActiveSupport::TestCase
-  test "journal and profile questions produce the expected quality scores" do
-    budget = ENV["RATING_QUALITY_LIVE_BUDGET_USD"]
-    skip "Set RATING_QUALITY_LIVE_BUDGET_USD to opt into live TypeSafe requests" unless budget.present?
+  self.use_transactional_tests = false
 
-    budget = BigDecimal(budget, exception: false)
-    assert budget && budget.positive? && budget <= BigDecimal("0.02"), "Set an approved budget of up to US$0.02"
+  test "one authorized synthetic case produces the expected quality score" do
+    case_id = ENV["RATING_QUALITY_LIVE_CASE"]
+    skip "Set RATING_QUALITY_LIVE_CASE to select an approved synthetic case" unless case_id.present?
+
+    budget = BigDecimal(ENV.fetch("RATING_QUALITY_LIVE_BUDGET_USD", ""), exception: false)
+    assert_equal Ratings::QualityScoring::EvidenceJudgments::WORKLOAD_SETTINGS.fetch("maximum_cost_usd"), budget,
+      "Approve the configured US$0.02 workload allowance"
     settings = Dotenv.parse(Rails.root.join(".env.development").to_s).merge(ENV.to_h)
     token = settings["TYPESAFE_API_KEY"]
     assert token.present?, "A TypeSafe API key is required"
 
     dataset = YAML.safe_load_file(File.join(__dir__, "rating_quality_score_cases.yml"))
-    cases = dataset.fetch("cases")
-    assert_equal cases.size, cases.pluck("id").uniq.size, "Case IDs must be unique"
-    maximum_requests = cases.size + cases.count { |example| example.key?("profile") }
-    client = TypeSafeClient.new(token:, profile: :ratings, maximum_requests:, maximum_cost_usd: budget.to_f, trace_payload: false)
-    results = cases.map { |example| evaluate(example, dataset.fetch("qualities"), client) }
+    example = dataset.fetch("cases").select { |entry| entry.fetch("id") == case_id }.sole
+    previous_token = RubyLLM.config.typesafe_api_key
+    RubyLLM.config.typesafe_api_key = token
+    user = Identity::UserGuest.create!
+    judgments = Ratings::QualityScoring::EvidenceJudgments.new(user:)
+    result = evaluate(example, dataset.fetch("qualities"), judgments)
 
     report = Rails.root.join("tmp", "rating-quality-live-#{Process.pid}.json")
-    File.write(report, JSON.pretty_generate({ model: client.model, maximum_requests:, results: }), perm: 0o600)
+    File.write(report, JSON.pretty_generate(result), perm: 0o600)
     puts "\nReport: #{report}"
-    assert_empty results.reject { |result| result[:pass] }.pluck(:id), "Review the saved scores, questions and answers for the failed cases"
+    assert result[:pass], "Review the saved synthetic score, questions and answers"
+  ensure
+    user&.destroy_with_activity!
+    RubyLLM.config.typesafe_api_key = previous_token if user.present?
   end
 
   private
 
-  def evaluate(example, definitions, client)
+  def evaluate(example, definitions, judgments)
     id, rating, quality, notes, profile = example.values_at("id", "rating", "quality", "notes", "profile")
     expectation = example.slice("score", "source").symbolize_keys
     assessment = Ratings::QualityScoring::AssessRatingQualities.new(notes: { "1" => notes },
       qualities: { "1" => definitions.fetch(quality) }, rating_value: rating, profile_revision_id: (1 if profile.present?),
-      profile:, trace_id: nil).call(client:)
+      profile:, trace_id: nil).call(judgments:)
     direct = assessment.result.fetch("decisions").sole.fetch("determination")
     inferred = assessment.result.dig("implicit_assessment", "determinations", "1")
     _, score = Ratings::RatingQualityScores.for(rating_value: rating, direct:, inferred:)

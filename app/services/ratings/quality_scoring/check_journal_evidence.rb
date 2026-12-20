@@ -8,23 +8,26 @@ module Ratings
         JSON.parse(File.read(File.join(__dir__, "check_journal_evidence_v#{CURRENT_VERSION}.json"))).merge("version" => CURRENT_VERSION)
       end
 
-      attr_reader :provider_calls, :result
+      attr_reader :result
 
       def initialize(notes:, qualities:, rating_value:, trace_id:)
         @notes, @qualities, @rating_value, @trace_id = notes, qualities, rating_value, trace_id
         @contract = self.class.question_policy
       end
 
-      def call(client:)
+      def call(judgments:)
         questions = build_questions
-        configuration = client.configuration if questions.present?
-        @provider_calls = []
-        response = answer(client, questions, configuration) if questions.present?
+        if questions.present?
+          judgment = judgments.judge(JournalEvidenceJudge, state: { notes: @notes, qualities: @qualities },
+            questions:, phase: "assess-explicit-quality-evidence", instruction_version: CURRENT_VERSION)
+          configuration = judgments.configuration(JournalEvidenceJudge)
+          response = judgment.raw.body
+        end
         answers = response&.fetch("answers") || {}
         exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => answers.fetch(id) } }
         @result = {
           "notes" => @notes, "qualities" => @qualities, "calls" => exchanges.present? ? [ exchanges ] : [],
-          "decisions" => decisions(answers), "question_policy" => @contract,
+          "decisions" => decisions(judgment), "question_policy" => @contract,
           "minimum_support" => @contract.fetch("minimum_support"),
           "configuration" => { "maximum_pairs" => @contract.fetch("maximum_pairs"), "provider" => configuration },
           "model" => response&.fetch("model"), "usage" => response&.fetch("usage"), "trace_id" => @trace_id
@@ -49,22 +52,11 @@ module Ratings
         end
       end
 
-      def answer(client, questions, configuration)
-        phase = "assess-explicit-quality-evidence"
-        state = { notes: @notes, qualities: @qualities }
-        request = { "model" => configuration.fetch("model"), "state" => state, "questions" => questions }
-        response = client.answer(state:, questions:, phase:)
-        @provider_calls << { "phase" => phase, "request" => request, "response" => response }
-        response
-      rescue TypeSafeClient::Error => error
-        raise Errors::QualityAssessmentFailed.new(reason: error.reason), cause: nil
-      end
-
-      def decisions(answers)
+      def decisions(judgment)
         @qualities.keys.map do |quality_id|
           rating_id = @notes.keys.first
           ids = @contract.fetch("questions").keys.index_with { |judgment| "notes_#{rating_id}_quality_#{quality_id}_#{judgment}" } if rating_id.present?
-          probabilities = ids&.transform_values { |id| answers.fetch(id).fetch("noul") } || {}
+          probabilities = ids&.transform_values { |id| judgment.fetch(id).probability } || {}
           determination = InterpretQualityEvidence.call(probabilities:, policy: @contract,
             positive: RatingQualityScores::UNEXPRESSED.fetch(@rating_value).positive?)
           { "quality_id" => quality_id.to_i, "determination" => determination,

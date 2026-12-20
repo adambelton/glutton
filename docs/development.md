@@ -89,7 +89,7 @@ The retained Community alert jobs used the `default` queue. The application skip
 
 ### Rating quality prompt benchmark
 
-Run the [synthetic journal cases](../test/live/rating_quality_score_cases.yml) when changing the journal or profile scoring questions. With an approved budget and the development TypeSafe key configured, run `RATING_QUALITY_LIVE_BUDGET_USD=0.02 bin/rails test test/live/rating_quality_scores_live.rb`. The suite compares each final score and evidence source with the expected result and writes the requests and responses under the ignored `tmp/` directory. Review any mismatch before releasing a prompt change. The suite is opt-in and uses synthetic data.
+The [synthetic cases](../test/live/rating_quality_score_cases.yml) exercise the native evidence judges. With approval for an estimated USD 0.02 allocation and the development TypeSafe key configured, select one case. For example, run `RATING_QUALITY_LIVE_CASE=unrelated_journal_uses_profile RATING_QUALITY_LIVE_BUDGET_USD=0.02 bin/rails test test/live/rating_quality_scores_live.rb` in an isolated local test database. This case is expected to send one journal request and one profile request. The diagnostic uses a fresh synthetic guest, compares the score and evidence source, writes a private report under ignored `tmp/` and removes the guest and its technical records. Review any mismatch before releasing a prompt change.
 
 ## Quality vocabulary seed
 

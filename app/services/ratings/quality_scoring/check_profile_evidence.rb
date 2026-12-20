@@ -4,7 +4,7 @@ module Ratings
       VERSIONS = %w[1].freeze
       CURRENT_VERSION = VERSIONS.last
 
-      attr_reader :provider_calls, :result
+      attr_reader :result
 
       def self.question_policy
         JSON.parse(File.read(File.join(__dir__, "check_profile_evidence_v#{CURRENT_VERSION}.json"))).merge("version" => CURRENT_VERSION)
@@ -16,21 +16,25 @@ module Ratings
         @previous_evidence = previous_evidence
       end
 
-      def call(client:)
-        inherited_calls, source_ids = reusable_evidence(client)
+      def call(judgments:)
+        inherited_calls, source_ids = reusable_evidence
         qualities_to_assess = @qualities.except(*source_ids.keys)
         questions = build_questions(qualities_to_assess)
-        @provider_calls = []
-        response = answer(client, questions, qualities_to_assess) if questions.present?
+        if questions.present?
+          judgment = judgments.judge(ProfileEvidenceJudge, state: { taste_profile: @profile, qualities: qualities_to_assess },
+            questions:, phase: "assess-implicit-quality-evidence", instruction_version: CURRENT_VERSION)
+          response = judgment.raw.body
+        end
         exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => response.fetch("answers").fetch(id) } }
         calls = inherited_calls + [ exchanges ].reject(&:empty?)
-        answers = calls.flatten(1).to_h { |exchange| exchange.values_at("id", "result") }
+        probabilities = inherited_calls.flatten(1).to_h { |exchange| [ exchange.fetch("id"), exchange.dig("result", "noul") ] }
+        questions.each_key { |id| probabilities[id] = judgment.fetch(id).probability }
 
         @result = {
           "profile_revision_id" => @profile_revision_id, "profile" => @profile,
           "calls" => calls, "question_policy" => @contract,
-          "determinations" => determinations(answers),
-          "configuration" => (client.configuration if response.present?),
+          "determinations" => determinations(probabilities),
+          "configuration" => (judgments.configuration(ProfileEvidenceJudge) if response.present?),
           "model" => response&.fetch("model") || (@previous_evidence.fetch("model") if source_ids.present?),
           "usage" => response&.fetch("usage")
         }
@@ -40,11 +44,11 @@ module Ratings
 
       private
 
-      def reusable_evidence(client)
+      def reusable_evidence
         previous = @previous_evidence
         return [ [], {} ] unless previous.present? && previous.fetch("profile_revision_id") == @profile_revision_id &&
           previous.fetch("profile") == @profile && previous["question_policy"]&.except("version") == @contract.except("version") &&
-          previous["model"] == client.configuration.fetch("model")
+          previous["model"] == ProfileEvidenceJudge.model.fetch(:model)
 
         calls = previous.fetch("calls")
         answered_ids = calls.flatten(1).pluck("id").to_set
@@ -80,25 +84,14 @@ module Ratings
         "quality_#{quality_id}_#{judgment}"
       end
 
-      def answer(client, questions, qualities)
-        state = { taste_profile: @profile, qualities: }
-        phase = "assess-implicit-quality-evidence"
-        request = { "model" => client.configuration.fetch("model"), "state" => state, "questions" => questions }
-        response = client.answer(state:, questions:, phase:)
-        @provider_calls << { "phase" => phase, "request" => request, "response" => response }
-        response
-      rescue TypeSafeClient::Error => error
-        raise Errors::QualityAssessmentFailed.new(reason: error.reason), cause: nil
-      end
-
-      def determinations(answers)
-        return {} if answers.empty?
+      def determinations(probabilities)
+        return {} if probabilities.empty?
 
         @qualities.keys.filter_map do |quality_id|
-          probabilities = @contract.fetch("questions").keys.index_with do |judgment|
-            answers.fetch(question_id(quality_id, judgment)).fetch("noul")
+          quality_probabilities = @contract.fetch("questions").keys.index_with do |judgment|
+            probabilities.fetch(question_id(quality_id, judgment))
           end
-          determination = InterpretQualityEvidence.call(probabilities:, policy: @contract, positive: false)
+          determination = InterpretQualityEvidence.call(probabilities: quality_probabilities, policy: @contract, positive: false)
           [ quality_id, determination ] if determination.present?
         end.to_h
       end

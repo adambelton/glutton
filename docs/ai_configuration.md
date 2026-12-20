@@ -2,9 +2,9 @@
 
 Owner: Foundation / observability.
 
-Rails configures the official OpenAI Ruby client and an isolated OpenTelemetry provider for Langfuse. No requests run at boot. The former generated-analysis runner is retired; current quality matching uses supplied source context and JEV. The scoped Langfuse exporter receives explicitly instrumented legacy operations only. The separate native exporter handles application and Registry metadata.
+Rails configures the official OpenAI Ruby client and an isolated OpenTelemetry provider for Langfuse. No requests run at boot. The former generated-analysis runner is retired; current quality matching uses supplied source context and JEV. The scoped Langfuse exporter receives explicitly instrumented legacy operations only. The separate native exporter handles application metadata and native Registry and Ratings judgments.
 
-For native specialists, see the [Foundation provider defaults and execution boundary](ai_maintainer_reference.md#running-a-specialist) and the [application OpenTelemetry exporter](ai_maintainer_reference.md#native-tracing-and-exporters). Registry initializes its native specialist and bounded TypeSafe context on demand. Ratings and the connectivity diagnostic use the legacy clients and Langfuse traces.
+For native specialists, see the [Foundation provider defaults and execution boundary](ai_maintainer_reference.md#running-a-specialist) and the [application OpenTelemetry exporter](ai_maintainer_reference.md#native-tracing-and-exporters). Registry and Ratings initialize native judges and a bounded TypeSafe context on demand. Profile synthesis and the OpenAI connectivity diagnostic retain the configured OpenAI SDK and scoped Langfuse traces.
 
 ## Environment
 
@@ -12,7 +12,7 @@ Set secrets in `.env.development` locally (already ignored by Git), or through t
 
 | Variable | Purpose |
 | --- | --- |
-| `TYPESAFE_API_KEY` | TypeSafe organization inference key used by native Registry and legacy Ratings judgments. |
+| `TYPESAFE_API_KEY` | TypeSafe organization inference key used by native Registry and Ratings judgments. |
 | `OPENAI_API_KEY` | OpenAI project API key. |
 | `OPENAI_MODEL` | Required by the diagnostic command; choose explicitly. It is not a default analysis-model choice. |
 | `LANGFUSE_BASE_URL` | Langfuse origin, e.g. `https://cloud.langfuse.com`; match the project's region or deployment. |
@@ -27,8 +27,8 @@ The OpenAI client uses a 60-second timeout and zero automatic retries so a diagn
 
 ## Native provider and observability
 
-Registry's current judge, settings and evidence ownership are described in the [maintainer reference](ai_maintainer_reference.md#registry-native-judgments). The shared exporter uses an explicit `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` when set, or the Honeycomb settings described under [native tracing](ai_maintainer_reference.md#native-tracing-and-exporters). The [operator diagnostics](operations/third_party_services.md#native-ai-traces) describe how to check hosted receipt and privacy.
+Current judgment settings and evidence ownership are described in the [maintainer reference](ai_maintainer_reference.md#ratings-native-judgments). The shared exporter uses an explicit `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_HEADERS` when set, or the Honeycomb settings described under [native tracing](ai_maintainer_reference.md#native-tracing-and-exporters). The [operator diagnostics](operations/third_party_services.md#native-ai-traces) describe how to check hosted receipt and privacy.
 
 ## Existing legacy integration
 
-Ratings uses the direct TypeSafe and OpenAI clients. Ratings and the OpenAI connectivity diagnostic retain scoped legacy Langfuse support where configured. The [standardisation plan](ai_architecture_standardisation.md#production-observability) owns retirement criteria and the future evaluation decision.
+The legacy OpenAI SDK path remains in use for Glutton Profile synthesis and the OpenAI connectivity diagnostic. Both retain scoped Langfuse support where configured. The [standardisation plan](ai_architecture_standardisation.md#production-observability) owns retirement criteria and the future evaluation decision.
