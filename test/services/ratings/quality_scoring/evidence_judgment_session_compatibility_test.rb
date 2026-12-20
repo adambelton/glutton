@@ -1,7 +1,7 @@
 require "test_helper"
 require_relative "../../../support/ratings_evidence_stub"
 
-class Ratings::EvidenceJudgmentsCompatibilityTest < ActiveSupport::TestCase
+class Ratings::EvidenceJudgmentSessionCompatibilityTest < ActiveSupport::TestCase
   include RatingsEvidenceStub
 
   test "both active policies render the exact captured legacy requests and preserve their results" do
@@ -9,10 +9,10 @@ class Ratings::EvidenceJudgmentsCompatibilityTest < ActiveSupport::TestCase
     responses = legacy.fetch("responses")
     http = Http.new { |payload| responses.fetch(payload.fetch("state").key?("notes") ? 0 : 1).fetch("response") }
     user = Identity::UserGuest.create!
-    judgments = Ratings::QualityScoring::EvidenceJudgments.new(user:)
+    judgment_session = Ratings::QualityScoring::EvidenceJudgmentSession.new(user:)
     assessment = with_typesafe_http(http) do
       Ratings::QualityScoring::AssessRatingQualities.new(notes: legacy.fetch("notes"), qualities: legacy.fetch("qualities"),
-        rating_value: legacy.fetch("rating_value"), profile_revision_id: 12, profile: legacy.fetch("profile"), trace_id: nil).call(judgments:)
+        rating_value: legacy.fetch("rating_value"), profile_revision_id: 12, profile: legacy.fetch("profile"), trace_id: nil).call(judgment_session:)
     end
 
     assert_equal legacy.fetch("serialized_requests"), http.requests.map(&:body)
@@ -25,7 +25,7 @@ class Ratings::EvidenceJudgmentsCompatibilityTest < ActiveSupport::TestCase
   end
 
   test "scoped native choice parsing preserves confidence and rejects incomplete or foreign options" do
-    settings = Ratings::QualityScoring::EvidenceJudgments::WORKLOAD_SETTINGS
+    settings = Ratings::QualityScoring::EvidenceJudgmentSession::WORKLOAD_SETTINGS
     policy = Foundation::AI::TypeSafeRequest.new(settings:)
     options = { "left" => "Turns left.", "right" => "Turns right." }
     questions = { direction: { type: :choice, instructions: "Which way?", options: } }

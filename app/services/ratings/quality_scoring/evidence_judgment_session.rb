@@ -2,7 +2,7 @@ module Ratings
   module QualityScoring
     # One allocation and one record of newly sent evidence across both checks
     # and any retry of business application after explicit evidence changes.
-    class EvidenceJudgments
+    class EvidenceJudgmentSession
       WORKLOAD_SETTINGS = Foundation::AI::TypeSafeRequest::CONFIGURATION.then do |settings|
         settings.slice("input_token_price_usd", "read_timeout_seconds", "request_timeout_seconds")
           .merge(settings.fetch("defaults")).merge(settings.fetch("ratings")).freeze
