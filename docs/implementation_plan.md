@@ -6,11 +6,11 @@ The personal horror discovery loop is available. Guests can find and rate films,
 
 ## AI standardisation and Film Analysis
 
-Increments 1A, 1B, 2 and 3A are complete. Registry uses native RubyLLM judgments, Foundation execution accounting and shared metadata-only OpenTelemetry. [Registry verification](ai_maintainer_reference.md#increment-3a-verification)
+Increments 1A, 1B, 2, 3A and 3B are complete. Registry and Ratings use native RubyLLM judgments, Foundation execution accounting and shared metadata-only OpenTelemetry. Ratings shares one workload allocation across journal and profile judgments. [Registry verification](ai_maintainer_reference.md#increment-3a-verification) · [Ratings verification](ai_maintainer_reference.md#increment-3b-verification)
 
 PR #218 removed deployment-triggered reconciliation. CI-gated automatic web and worker deploy and the ordinary migration path remain in use. [On-demand operation](assessment_reruns.md#assessment-policy-changes)
 
-Increment 3B moves Ratings journal and profile evidence to native RubyLLM with one shared assessment allocation. Its live and hosted verification gates remain open. Increment 3C covers Glutton Profile synthesis. Carry forward existing compatibility and chronological acceptance in both increments. The [standardisation plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) owns forward-only policy versions, the remaining increments and their gates. The [Film Analysis plan](film_analysis_proposal.md#validation-and-rollout) owns the future workflow and editorial validation.
+Increment 3C covers Glutton Profile synthesis and remains planned. Carry forward existing compatibility and chronological acceptance. The [standardisation plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) owns forward-only policy versions, the remaining increments and their gates. The [Film Analysis plan](film_analysis_proposal.md#validation-and-rollout) owns the future workflow and editorial validation.
 
 ## Delivery order
 
