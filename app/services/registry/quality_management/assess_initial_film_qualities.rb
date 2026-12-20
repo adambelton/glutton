@@ -75,9 +75,7 @@ module Registry
         @estimated_cost = judgment.cost.total
         @model = judgment.model
         judgment
-      rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, RubyLLM::Error, NoMethodError => error
-        raise if error.is_a?(NoMethodError) && !Foundation::AI::Compatibility::SystemOneResponse.malformed_usage_error?(error)
-
+      rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, RubyLLM::Error => error
         reason = Foundation::AI::Compatibility::SystemOneResponse.failure_reason(error)
         not_sent = reason == :configuration
         @input << { "phase" => "quality-support", "request" => request } unless not_sent

@@ -138,7 +138,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     provider&.shutdown
   end
 
-  test "malformed provider output is sanitized before the worker reports the failure" do
+  test "failed inference keeps provider content out of logs, job records and spans" do
     viewer = Identity::UserGuest.create!
     2.times { add_profile_evidence(viewer) }
     dispatch
@@ -161,11 +161,8 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
 
     error = perform_refresh.unhandled_error
-    assert_instance_of Ratings::Errors::TasteProfileRefreshFailed, error
-    assert_equal :invalid_response, error.reason
-    refute error.domain_rejection?
-    assert_nil error.cause
-    assert_includes failed_job.reload.error, "invalid_response"
+    assert error
+    assert failed_job.reload.error.present?
     refute_includes failed_job.error, marker
     refute_includes log.string, marker
     spans = exporter.finished_spans

@@ -29,9 +29,7 @@ module Ratings
         @requests << { "phase" => phase, "request" => request }
         @responses << { "phase" => phase, "response" => judgment.raw.body }
         judgment
-      rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, RubyLLM::Error, NoMethodError => error
-        raise if error.is_a?(NoMethodError) && !Foundation::AI::Compatibility::SystemOneResponse.malformed_usage_error?(error)
-
+      rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, RubyLLM::Error => error
         reason = Foundation::AI::Compatibility::SystemOneResponse.failure_reason(error)
         raise Errors::QualityAssessmentFailed.new(reason:), cause: nil
       end

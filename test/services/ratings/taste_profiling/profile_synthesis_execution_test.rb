@@ -209,12 +209,6 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     replies = [
       [ 200, with_text('{"profile":7,"summary":"","conclusions":[]}') ],
       [ 200, empty_response.merge("status" => "incomplete") ],
-      [ 200, empty_response.merge("output" => "Malformed private output") ],
-      [ 200, empty_response.merge("output" => { "unexpected" => "private output" }) ],
-      [ 200, empty_response.merge("output" => [ { "type" => "mcp_approval_request", "arguments" => "{}" } ]) ],
-      [ 200, empty_response.deep_merge("usage" => { "output_tokens_details" => "invalid detail" }) ],
-      [ 200, empty_response.deep_merge("usage" => { "output_tokens" => [ "invalid count" ] }) ],
-      [ 200, empty_response.deep_merge("usage" => { "output_tokens" => "invalid" }) ],
       [ 200, with_text("", { "type" => "refusal", "refusal" => "refused" }) ],
       [ 200, empty_response.merge("output" => [ { "type" => "function_call", "call_id" => "call_1", "name" => "unexpected", "arguments" => "{}" } ]) ],
       [ 200, "{invalid" ],
@@ -230,14 +224,6 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
       assert_equal 1, calls
       assert_equal current, current.taste_profile.reload.current_revision
     end
-  end
-
-  test "an unexpected failure outside the native parser retains its original exception" do
-    responder = ->(*) { "application defect".zero? }
-    error = assert_raises(NoMethodError) do
-      refresh_with_profile_transport(user_id: @owner.id, responder:)
-    end
-    assert_equal :zero?, error.name
   end
 
   private

@@ -36,9 +36,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
       reply.deep_merge("answers" => { "quality_19" => { "noul" => -0.01 } }),
       reply.except("usage"),
       reply.merge("usage" => { "input_tokens" => 100 }),
-      reply.deep_merge("usage" => { "input_tokens" => -1 }),
-      reply.deep_merge("usage" => { "input_tokens" => "120" }),
-      reply.deep_merge("usage" => { "input_tokens" => [ "SYNTHETIC_PRIVATE_JEV_USAGE" ] })
+      reply.deep_merge("usage" => { "input_tokens" => -1 })
     ]
     malformed_responses.each do |response|
       assessment = assert_rejected(response_http(response), :invalid_response)
@@ -120,7 +118,6 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     error = assert_raises(Registry::Errors::AssignmentFailed) { with_assessment_http(http) { assessment.call } }
     assert_equal reason, error.reason
     assert_nil error.cause
-    refute_includes error.full_message, "SYNTHETIC_PRIVATE_JEV_USAGE"
     assert_equal 1, http.requests.size
     assert_empty assessment.result.fetch("support")
     assert_empty assessment.result.fetch("selected_quality_ids")

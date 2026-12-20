@@ -108,10 +108,6 @@ module Ratings
           "estimated_cost_usd" => TasteProfileSpecialist.estimated_cost(response),
           "settings" => { "requested_model" => chat.model_id, "effort" => chat.thinking&.fetch(:effort, nil)&.to_s,
             "max_output_tokens" => chat.max_output_tokens, "maximum_request_bytes" => MAXIMUM_REQUEST_BYTES })
-      rescue NoMethodError, TypeError, KeyError => error
-        raise unless TasteProfileSpecialist.malformed_response_error?(error)
-
-        raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response), cause: nil
       rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError
         raise Errors::TasteProfileRefreshFailed.new(reason: :provider_failure), cause: nil
       rescue RubyLLM::Error => error

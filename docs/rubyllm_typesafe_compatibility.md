@@ -12,7 +12,7 @@ Registry and Ratings use RubyLLM 2.2.3's native TypeSafe transport, typed questi
 
 ## Response integrity
 
-The native parser fetches all requested IDs. After native conversion, Glutton checks that the response came from the pinned model, the answer IDs match exactly, replies are Nouls with finite probabilities between zero and one, and usage totals are nonnegative integers. This catches issues the typed projection can lose. RubyLLM handles malformed JSON and HTTP errors. Its accounting can raise while handling invalid string token counts before returning a result. The boundary translates the known pinned error as an invalid response.
+The native parser fetches all requested IDs. After native conversion, Glutton checks that the response came from the pinned model, the answer IDs match exactly, replies are Nouls with finite probabilities between zero and one, and usage totals are nonnegative integers. This catches issues the typed projection can lose. RubyLLM handles malformed JSON and HTTP errors. Unexpected exceptions during native parsing or accounting follow the existing failure path.
 
 Glutton uses the native JSON duplicate-key behavior, standard phase timeouts and buffered reads. Previous per-attempt byte limits, elapsed timers, monetary reservation, raw transport patches and independent technical accounting were removed in PR #222. Existing domain and technical history remains readable at its original schema. The previous wire-boundary design and verification are recoverable in this document at commit `a9d05e3c`.
 

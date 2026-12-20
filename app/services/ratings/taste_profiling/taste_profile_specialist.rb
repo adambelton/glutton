@@ -39,23 +39,6 @@ module Ratings
         invalid_response
       end
 
-      # RubyLLM 2.2.3 can raise ordinary Ruby errors on malformed provider values
-      # before returning a Message. Match its response parser or token costing,
-      # so application exceptions still propagate with their original backtrace.
-      def self.malformed_response_error?(error)
-        library = "#{Gem.loaded_specs.fetch("ruby_llm").full_gem_path}/lib/ruby_llm"
-        frames = error.backtrace_locations || []
-        origin = frames.first&.absolute_path
-        if origin == "#{library}/cost.rb"
-          return error.is_a?(NoMethodError) && error.name == :zero?
-        end
-
-        parser = "#{library}/protocols/responses/"
-        origin&.start_with?(parser) && frames.any? do |frame|
-          frame.absolute_path == "#{parser}chat.rb" && frame.base_label == "parse_completion_body"
-        end
-      end
-
       def self.estimated_cost(message)
         # RubyLLM can fall back to the requested model's price on a catalogue miss.
         RubyLLM.models.find(message.model, provider: :openai)

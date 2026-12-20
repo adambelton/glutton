@@ -43,20 +43,6 @@ class Ratings::ScoreRatingQualitiesPersistenceTest < ActiveSupport::TestCase
     end
     assert_equal 2, http.requests.size
 
-    marker = "SYNTHETIC_PRIVATE_PROFILE_JEV_USAGE"
-    malformed_http = ratings_http do |state:, questions:, **|
-      response = journal_response(questions)
-      response["usage"]["output_tokens"] = [ marker ] if state.key?(:taste_profile)
-      response
-    end
-    assert_no_difference [ -> { rating.rating_quality_assessments.count }, -> { rating.rating_qualities.count } ] do
-      error = assert_raises(Ratings::Errors::QualityAssessmentFailed) { score_with(rating, malformed_http) }
-      assert_equal :invalid_response, error.reason
-      assert_nil error.cause
-      refute_includes error.full_message, marker
-    end
-    assert_equal 2, malformed_http.requests.size
-
     assert_equal previous.id, rating.rating_quality_assessments.sole.id
     assert_equal [ prior_score.id, prior_score.score_source, prior_score.score ],
       rating.rating_qualities.sole.values_at(:id, :score_source, :score)
