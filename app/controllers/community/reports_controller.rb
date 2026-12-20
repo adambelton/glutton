@@ -8,7 +8,7 @@ module Community
     rescue_from Errors::MembershipRequired, with: -> { head :forbidden }
     rescue_from ActiveRecord::RecordNotFound, Errors::NominationUnavailable, Errors::ReportTargetUnavailable, with: -> { head :not_found }
     rescue_from Errors::ReportAlreadyOpen do
-      ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::CommunityOutcomes::DUPLICATE)
+      ActivityMonitoring.record_outcome(:duplicate)
       redirect_to return_path, alert: t("community.reports.already_open"), status: :see_other
     end
 

@@ -23,7 +23,7 @@ module Registry
       def call(workload_settings: WORKLOAD_SETTINGS)
         @workload_settings = workload_settings.dup.freeze
         @business_operation_id = SecureRandom.uuid
-        ActivityMonitoring.current_operation_span&.set_ai_business_operation_id(@business_operation_id)
+        ActivityMonitoring.record_metadata(business_operation_id: @business_operation_id)
         @policy = Foundation::AI::TypeSafeRequest.new(settings: @workload_settings)
         available_state = {
           "film_title" => source.fetch("title"),

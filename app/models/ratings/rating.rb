@@ -13,7 +13,7 @@ module Ratings
 
     after_create do
       Monitoring::TraceContext.capture!(rating_id: id) if notes.present?
-      ActivityMonitoring.current_operation_span&.set_rating_id(id)
+      ActivityMonitoring.record_metadata(rating_id: id)
     end
 
     belongs_to :rating_film

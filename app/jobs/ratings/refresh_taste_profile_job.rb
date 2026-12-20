@@ -20,7 +20,7 @@ module Ratings
       TasteProfiling::RefreshOwnTasteProfile.authorize!(user_id:) if manual
       request = TasteProfileRefreshRequest.find_by(user_id:)
       if request.present?
-        ActivityMonitoring.current_operation_span&.set_profile_refresh_generation(request.generation)
+        ActivityMonitoring.record_metadata(profile_refresh_generation: request.generation)
         request.begin_processing!(job_id:)
       end
       TasteProfiling::RefreshTasteProfile.call(user_id:)
@@ -28,7 +28,7 @@ module Ratings
     rescue Errors::TasteProfileRefreshFailed => error
       raise unless error.reason == :stale_inputs
 
-      ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::AssessmentOutcomes::SUPERSEDED)
+      ActivityMonitoring.record_outcome(:superseded)
     rescue Identity::Errors::SuperuserRequired, Identity::Errors::Unavailable
       nil
     ensure

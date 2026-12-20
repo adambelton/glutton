@@ -17,13 +17,12 @@ module Ratings
         unchanged = notes == texts_by_film(current_profile_revision&.notes || [])
         policy_outdated = current_profile_revision&.synthesis_policy_outdated?(GenerateTasteProfile.prompt)
 
-        links = Monitoring::TraceContext.links_for_ratings(evidence.pluck("rating_id"))
+        related = Monitoring::TraceContext.references_for_ratings(evidence.pluck("rating_id"))
         business_operation_id = SecureRandom.uuid
-        attributes = { ActivityMonitoring::Attributes::USER_ID => @user_id,
-          ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID => business_operation_id, ActivityMonitoring::Attributes::RATINGS_NOTE_COUNT => evidence.size }
-        ActivityMonitoring.trace_operation("refresh taste profile", links:, attributes:, expected_failure: method(:expected_outcome)) do |span|
+        ActivityMonitoring.operation("refresh taste profile", related:, user_id: @user_id,
+          business_operation_id:, note_count: evidence.size, expected_failure: method(:expected_outcome)) do |operation|
           if unchanged && !policy_outdated
-            span&.set_outcome(ActivityMonitoring::ProfileRefreshOutcomes::UNCHANGED)
+            operation.record_outcome(:unchanged)
             next current_profile_revision
           end
 
@@ -31,9 +30,8 @@ module Ratings
           generation = GenerateTasteProfile.new(evidence:, previous_profile_basis:)
           generation.call(user:, business_operation_id:, context: @context)
           revision = record_and_apply(current_profile_revision:, generation:)
-          span&.set_profile_revision_id(revision.id)
-          span&.set_profile_synthesis_id(revision.taste_profile_synthesis_id)
-          span&.set_outcome(generation.result["synthesis"].present? ? ActivityMonitoring::Outcomes::PUBLISHED : ActivityMonitoring::ProfileRefreshOutcomes::PUBLISHED_WITHOUT_MODEL)
+          operation.record_metadata(profile_revision_id: revision.id, profile_synthesis_id: revision.taste_profile_synthesis_id)
+          operation.record_outcome(generation.result["synthesis"].present? ? :published : :published_without_model)
           revision
         end
       end
@@ -42,9 +40,9 @@ module Ratings
 
       def expected_outcome(error)
         return unless error.is_a?(Errors::TasteProfileRefreshFailed)
-        return ActivityMonitoring::AssessmentOutcomes::SUPERSEDED if error.reason == :stale_inputs
+        return :superseded if error.reason == :stale_inputs
 
-        ActivityMonitoring::Outcomes::REJECTED if error.domain_rejection?
+        :rejected if error.domain_rejection?
       end
 
       def with_owner_lock

@@ -89,7 +89,7 @@ module Community
     private
 
     def publish_curation
-      ActivityMonitoring.current_operation_span&.set_operation(ActivityMonitoring::Operations::PUBLISH_COMMUNITY_CURATION)
+      ActivityMonitoring.classify_operation("publish community curation")
       title, description, film_ids, film_comments = publication_fields
       if (retry_after = request_retry_after(:curation))
         return head :forbidden unless Membership::PostingAccess.allowed?(user: current_user)
@@ -108,7 +108,7 @@ module Community
     end
 
     def open_film_debrief
-      ActivityMonitoring.current_operation_span&.set_operation(ActivityMonitoring::Operations::OPEN_FILM_DEBRIEF)
+      ActivityMonitoring.classify_operation("open film debrief")
       film_id = discussion_id(params[:film_id])
       if (retry_after = request_retry_after(:debrief))
         return head :forbidden unless Membership::PostingAccess.allowed?(user: current_user)
@@ -119,11 +119,11 @@ module Community
 
       debrief = FilmDebriefs::OpenFilmDebrief.call(community_user: current_user.community_user, film_id:)
       outcome = if debrief.previously_new_record?
-        ActivityMonitoring::CommunityOutcomes::PUBLISHED
+        :published
       else
-        ActivityMonitoring::CommunityOutcomes::OPENED_EXISTING
+        :opened_existing
       end
-      ActivityMonitoring.current_operation_span&.set_outcome(outcome)
+      ActivityMonitoring.record_outcome(outcome)
       redirect_to community_post_path(debrief), status: :see_other
     end
 

@@ -14,7 +14,7 @@ module Ratings
     end
 
     def perform(user_id, profile_revision_id)
-      ActivityMonitoring.current_operation_span&.set_profile_revision_id(profile_revision_id)
+      ActivityMonitoring.record_metadata(profile_revision_id: profile_revision_id)
       request = RatingQualityReassessmentRequest.find_by(user_id:, taste_profile_revision_id: profile_revision_id)
       return unless request.present?
 
@@ -22,11 +22,7 @@ module Ratings
         Rating.current.joins(:rating_film).where(rating_films: { user_id: }).find_each do |rating|
           break unless request.pending?
 
-          attributes = {
-            ActivityMonitoring::Attributes::RATING_ID => rating.id,
-            ActivityMonitoring::Attributes::PROFILE_REVISION_ID => profile_revision_id
-          }
-          ActivityMonitoring.trace_operation("reassess rating", attributes:) { reassess(rating) }
+          ActivityMonitoring.operation("reassess rating", rating_id: rating.id, profile_revision_id:) { reassess(rating) }
         end
       end
       request.acknowledge!
@@ -38,10 +34,10 @@ module Ratings
       QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     rescue Errors::QualityAssessmentFailed => error
       raise unless error.reason == :stale_rating
-      ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::AssessmentOutcomes::SUPERSEDED)
+      ActivityMonitoring.record_outcome(:superseded)
     rescue ActiveRecord::RecordNotFound
       raise if Rating.exists?(rating.id)
-      ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::AssessmentOutcomes::REMOVED)
+      ActivityMonitoring.record_outcome(:removed)
     end
   end
 end

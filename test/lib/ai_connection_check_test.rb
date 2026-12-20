@@ -46,7 +46,7 @@ class AiConnectionCheckTest < ActiveSupport::TestCase
 
     responses = Object.new
     responses.define_singleton_method(:create) do |**|
-      ActivityMonitoring.current_operation_span.set_outcome("interrupted")
+      ActivityMonitoring.record_outcome(:interrupted)
       Identity::Authentication::Authenticate.call(email_address: "private@example.com", password: "private")
       Struct.new(:model, :output_text, :id, :status, :usage).new(
         "returned-model", "private provider response", "response-fixture", :incomplete,
@@ -54,9 +54,9 @@ class AiConnectionCheckTest < ActiveSupport::TestCase
     end
     diagnostic = AiConnectionCheck.new(client: Struct.new(:responses).new(responses), provider: @provider, environment: "test")
 
-    ActivityMonitoring.trace_operation("workflow") do
+    ActivityMonitoring.operation("workflow") do
       assert_raises(RuntimeError) { diagnostic.call(model: "synthetic-model") }
-      ActivityMonitoring.trace_operation("recovery") { nil }
+      ActivityMonitoring.operation("recovery") { nil }
     end
 
     application_provider.force_flush

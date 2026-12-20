@@ -39,7 +39,7 @@ module Ratings
           [ "", [], "", nil ]
         end
         @result = { "evidence" => @evidence, "profile" => profile, "summary" => summary,
-          "annotations" => annotations, "synthesis" => synthesis, "trace_id" => ActivityMonitoring.current_trace&.trace_id,
+          "annotations" => annotations, "synthesis" => synthesis, "trace_id" => ActivityMonitoring.operation_correlation_id,
           "provider_response" => @provider_response }
         @result["business_operation_id"] = business_operation_id if synthesis.present?
         self

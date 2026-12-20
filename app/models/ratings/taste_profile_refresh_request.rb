@@ -3,7 +3,7 @@ module Ratings
     belongs_to :user, class_name: "Identity::User"
 
     def self.request_or_supersede!(user_id:)
-      ActivityMonitoring.current_operation_span&.profile_refresh_requested
+      ActivityMonitoring.profile_refresh_requested
       upsert({ user_id:, generation: SecureRandom.uuid, processing_job_id: nil, processing_generation: nil,
         updated_at: Time.current }, unique_by: :user_id)
     end

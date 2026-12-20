@@ -141,21 +141,21 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
 
   test "invalid detailed usage fails technically and cannot become a priced allocation" do
     cases = [
-      [{ "input_tokens_details" => { "cached_tokens" => -1 } }, [ nil, 4, nil, nil, nil ]],
-      [{ "input_tokens_details" => { "cached_tokens" => 1.5 } }, [ nil, 4, nil, nil, nil ]],
-      [{ "input_tokens_details" => [] }, [ nil, 4, nil, nil, nil ]],
-      [{ "input_tokens_details" => nil }, [ nil, 4, nil, nil, nil ]],
-      [{ "input_tokens_details" => { "cache_write_tokens" => 1 } }, [ nil, 4, nil, nil, nil ]],
-      [{ "input_tokens_details" => { "cached_tokens" => 6, "cache_write_tokens" => 7 } }, [ nil, 4, nil, nil, nil ]],
-      [{ "prompt_tokens_details" => { "cached_tokens" => 13 } }, [ nil, 4, nil, nil, nil ]],
-      [{ "input_tokens_details" => { "cached_tokens" => 2 }, "prompt_tokens_details" => { "cached_tokens" => 3 } }, [ nil, 4, nil, nil, nil ]],
-      [{ "input_tokens_details" => { "cached_tokens" => 1, "cache_write_tokens" => "2" } }, [ nil, 4, nil, nil, nil ]],
-      [{ "output_tokens_details" => { "reasoning_tokens" => 5 } }, [ 12, 4, nil, nil, nil ]],
-      [{ "output_tokens_details" => { "reasoning_tokens" => -1 } }, [ 12, 4, nil, nil, nil ]],
-      [{ "output_tokens_details" => { "reasoning_tokens" => "1" } }, [ 12, 4, nil, nil, nil ]],
-      [{ "output_tokens_details" => false }, [ 12, 4, nil, nil, nil ]],
-      [{ "total_tokens" => 15 }, [ 12, 4, nil, nil, nil ]],
-      [{ "input_tokens" => -1 }, [ nil, 4, nil, nil, nil ]]
+      [ { "input_tokens_details" => { "cached_tokens" => -1 } }, [ nil, 4, nil, nil, nil ] ],
+      [ { "input_tokens_details" => { "cached_tokens" => 1.5 } }, [ nil, 4, nil, nil, nil ] ],
+      [ { "input_tokens_details" => [] }, [ nil, 4, nil, nil, nil ] ],
+      [ { "input_tokens_details" => nil }, [ nil, 4, nil, nil, nil ] ],
+      [ { "input_tokens_details" => { "cache_write_tokens" => 1 } }, [ nil, 4, nil, nil, nil ] ],
+      [ { "input_tokens_details" => { "cached_tokens" => 6, "cache_write_tokens" => 7 } }, [ nil, 4, nil, nil, nil ] ],
+      [ { "prompt_tokens_details" => { "cached_tokens" => 13 } }, [ nil, 4, nil, nil, nil ] ],
+      [ { "input_tokens_details" => { "cached_tokens" => 2 }, "prompt_tokens_details" => { "cached_tokens" => 3 } }, [ nil, 4, nil, nil, nil ] ],
+      [ { "input_tokens_details" => { "cached_tokens" => 1, "cache_write_tokens" => "2" } }, [ nil, 4, nil, nil, nil ] ],
+      [ { "output_tokens_details" => { "reasoning_tokens" => 5 } }, [ 12, 4, nil, nil, nil ] ],
+      [ { "output_tokens_details" => { "reasoning_tokens" => -1 } }, [ 12, 4, nil, nil, nil ] ],
+      [ { "output_tokens_details" => { "reasoning_tokens" => "1" } }, [ 12, 4, nil, nil, nil ] ],
+      [ { "output_tokens_details" => false }, [ 12, 4, nil, nil, nil ] ],
+      [ { "total_tokens" => 15 }, [ 12, 4, nil, nil, nil ] ],
+      [ { "input_tokens" => -1 }, [ nil, 4, nil, nil, nil ] ]
     ]
     cases.each do |fields, expected|
       body = empty_response

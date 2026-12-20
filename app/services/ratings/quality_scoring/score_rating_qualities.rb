@@ -29,44 +29,41 @@ module Ratings
         ensure_current!(rating_film, rating)
         profile_revision = TasteProfile.find_by(user_id: rating_film.user_id)&.current_revision
         unless rating.can_assess_qualities_for?(profile_revision&.id, journal_policy: @journal_policy, profile_policy: @profile_policy)
-          ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::AssessmentOutcomes::ALREADY_ASSESSED)
+          ActivityMonitoring.record_outcome(:already_assessed)
           return
         end
 
         journal_evidence = rating.journal_evidence_for_reassessment(journal_policy: @journal_policy, profile_policy: @profile_policy)
         qualities = journal_evidence&.fetch("qualities") || rating_film.accepted_quality_definitions
         if qualities.empty?
-          ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::AssessmentOutcomes::NO_QUALITIES)
+          ActivityMonitoring.record_outcome(:no_qualities)
           return
         end
 
         notes = rating.notes.present? ? { rating.id.to_s => rating.notes } : {}
         judgment_session = EvidenceJudgmentSession.new(user: rating_film.user)
-        attributes = {
-          ActivityMonitoring::Attributes::RATING_ID => rating.id,
-          ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID => judgment_session.business_operation_id,
-          ActivityMonitoring::Attributes::RATINGS_NOTE_COUNT => notes.size, ActivityMonitoring::Attributes::RATINGS_QUALITY_COUNT => qualities.size
-        }
-        assessment = ActivityMonitoring.trace_operation(TRACE_NAME, attributes:, expected_failure: method(:expected_outcome)) do |operation_span|
-          trace_id = ActivityMonitoring.current_trace&.trace_id
+        assessment = ActivityMonitoring.operation(TRACE_NAME, rating_id: rating.id,
+          business_operation_id: judgment_session.business_operation_id, note_count: notes.size, quality_count: qualities.size,
+          expected_failure: method(:expected_outcome)) do |operation|
+          trace_id = ActivityMonitoring.operation_correlation_id
           assessment = assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:, judgment_session:)
-          operation_span&.set_outcome(assessment_outcome(assessment))
-          operation_span&.set_rating_quality_assessment_id(assessment.id) if assessment.present?
+          operation.record_outcome(assessment_outcome(assessment))
+          operation.record_metadata(rating_quality_assessment_id: assessment.id) if assessment.present?
           assessment
         end
 
-        ActivityMonitoring.current_operation_span&.set_outcome(assessment_outcome(assessment))
+        ActivityMonitoring.record_outcome(assessment_outcome(assessment))
         assessment
       end
 
       private
 
       def expected_outcome(error)
-        ActivityMonitoring::AssessmentOutcomes::SUPERSEDED if error.is_a?(Errors::QualityAssessmentFailed) && error.reason == :stale_rating
+        :superseded if error.is_a?(Errors::QualityAssessmentFailed) && error.reason == :stale_rating
       end
 
       def assessment_outcome(assessment)
-        assessment.present? ? ActivityMonitoring::AssessmentOutcomes::ASSESSED : ActivityMonitoring::AssessmentOutcomes::SUPERSEDED
+        assessment.present? ? :assessed : :superseded
       end
 
       def assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:, judgment_session:)

@@ -2,10 +2,11 @@ module ActivityMonitoring
   # A Rails notification starts and finishes in separate callbacks. Block-based
   # callers use the same lifecycle, including restoration of the enclosing span.
   class SpanSession
-    def initialize(tracer, name, span_class:, parent:, attributes:, links: [], kind: :internal)
+    def initialize(tracer, name, span_class:, parent:, attributes:, links: [], kind: :internal, business_operation: false)
       @span = tracer.start_span(name, with_parent: parent, attributes:, links:, kind:)
       @record = span_class.new(@span)
       context = OpenTelemetry::Trace.context_with_span(@span, parent_context: parent)
+      context = context.set_value(OPERATION_CONTEXT, context) if business_operation
       @token = OpenTelemetry::Context.attach(context)
     end
 
@@ -22,7 +23,7 @@ module ActivityMonitoring
     def finish(error: nil, expected_failure: false)
       if error
         if expected_failure
-          outcome = expected_failure == true ? Outcomes::REJECTED : expected_failure
+          outcome = expected_failure == true ? :rejected : expected_failure
           @record.record_expected_failure(error, outcome:)
         else
           @record.record_failure(error)

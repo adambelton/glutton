@@ -19,7 +19,7 @@ module Foundation
       private_constant :FailureKinds
 
       def self.current
-        ActivityMonitoring.ai_execution_scope
+        ActivityMonitoring.active_model_execution
       end
 
       def self.invocation
@@ -83,7 +83,7 @@ module Foundation
         @requested_provider = declared[:provider].to_s if declared[:provider].is_a?(String) || declared[:provider].is_a?(Symbol)
         @requested_model = declared[:model] if declared[:model].is_a?(String)
 
-        ActivityMonitoring.with_ai_execution_scope(self) do
+        ActivityMonitoring.within_model_execution(self) do
           preflight&.call
           yield(**selection).tap { raise Errors::ExecutionUnavailable if @unavailable }
         rescue Errors::ExecutionUnavailable
@@ -145,7 +145,7 @@ module Foundation
       private
 
       def create_execution(resolved_provider: nil, resolved_model: nil, rejected: false)
-        trace = ActivityMonitoring.current_trace
+        trace = ActivityMonitoring.model_execution_reference
         Execution.transaction do
           if @user.present?
             owner = Identity::User.lock.find_by(id: @user.id, deletion_replay_id: @user.deletion_replay_id)

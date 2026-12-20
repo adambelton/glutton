@@ -25,7 +25,7 @@ module ActivityMonitoring
   end
 
   module Attributes
-      HTTP_REQUEST_METHOD = OpenTelemetry::SemConv::HTTP::HTTP_REQUEST_METHOD
+    HTTP_REQUEST_METHOD = OpenTelemetry::SemConv::HTTP::HTTP_REQUEST_METHOD
     HTTP_RESPONSE_STATUS = OpenTelemetry::SemConv::HTTP::HTTP_RESPONSE_STATUS_CODE
     ERROR_TYPE = OpenTelemetry::SemConv::ERROR::ERROR_TYPE
     RATINGS_NOTE_COUNT = "ratings.notes.count".freeze
@@ -74,49 +74,18 @@ module ActivityMonitoring
     private_constant :GEN_AI
   end
 
-  module Operations
-    SEARCH_FILMS = "search films".freeze
-    RANK_RECOMMENDATION_FILMS = "rank recommendation films".freeze
-    CREATE_RATING_FILM = "create rating film".freeze
-    PUBLISH_COMMUNITY_CURATION = "publish community curation".freeze
-    OPEN_FILM_DEBRIEF = "open film debrief".freeze
-  end
-
-  module Outcomes
-    REJECTED = "rejected".freeze
-    PUBLISHED = "published".freeze
-  end
-
-  module CommunityOutcomes
-    DUPLICATE = "duplicate".freeze
-    PUBLISHED = Outcomes::PUBLISHED
-    OPENED_EXISTING = "opened_existing".freeze
-  end
-
-  module ProfileRefreshOutcomes
-    UNCHANGED = "unchanged".freeze
-    PUBLISHED_WITHOUT_MODEL = "published_without_model".freeze
-  end
-
-  module IdentityOutcomes
-    SIGN_IN_REQUIRED = "sign_in_required".freeze
-    REGISTRATION_UNAVAILABLE = "registration_unavailable".freeze
-    REGISTRATION_CONFLICT = "registration_conflict".freeze
-  end
-
-  module WorkerOutcomes
-    HEALTHY = "healthy".freeze
-    OVERDUE = "overdue".freeze
-  end
-
-  module AssessmentOutcomes
-    ALREADY_ASSIGNED = "already_assigned".freeze
-    ALREADY_ASSESSED = "already_assessed".freeze
-    NO_QUALITIES = "no_qualities".freeze
-    ASSESSED = "assessed".freeze
-    SUPERSEDED = "superseded".freeze
-    REMOVED = "removed".freeze
-  end
+  OPERATION_METADATA = {
+    domain: Attributes::DOMAIN, user_id: Attributes::USER_ID, film_id: Attributes::FILM_ID, rating_id: Attributes::RATING_ID,
+    film_quality_assessment_id: Attributes::FILM_QUALITY_ASSESSMENT_ID,
+    rating_quality_assessment_id: Attributes::RATING_QUALITY_ASSESSMENT_ID,
+    profile_revision_id: Attributes::PROFILE_REVISION_ID, profile_synthesis_id: Attributes::TASTE_PROFILE_SYNTHESIS_ID,
+    profile_refresh_generation: Attributes::PROFILE_REFRESH_GENERATION,
+    business_operation_id: Attributes::AI_BUSINESS_OPERATION_ID, note_count: Attributes::RATINGS_NOTE_COUNT,
+    quality_count: Attributes::RATINGS_QUALITY_COUNT, event_id: Attributes::EVENT_ID,
+    correlation_id: Attributes::CORRELATION_ID, subscriber: Attributes::SUBSCRIBER, delivery_id: Attributes::DELIVERY_ID,
+    delivery_count: Attributes::DELIVERY_COUNT
+  }.freeze
+  private_constant :OPERATION_METADATA
 
   module ScheduledJobs
     DOMAIN_EVENT_SWEEP = "DispatchDomainEventsJob".freeze
@@ -205,20 +174,74 @@ module ActivityMonitoring
     def start_operation(name, domain:)
       return unless operation_tracer
 
-      SpanSession.new(operation_tracer, name, span_class: OperationSpan, parent: operation_context, attributes: { Attributes::DOMAIN => domain })
+      business_session(name, parent: operation_context, attributes: { Attributes::DOMAIN => domain })
     end
 
-    def trace_operation(name, attributes: {}, parent: traceparent, links: [], kind: :internal, expected_failure: nil)
-      return yield unless operation_tracer
+    def operation(name, parent: correlation_reference, related: [], expected_failure: nil, **metadata)
+      return yield OperationSpan.new(OpenTelemetry::Trace::Span::INVALID) unless operation_tracer
 
-      session = SpanSession.new(operation_tracer, name, span_class: OperationSpan, parent: context_for(parent), attributes:, links:, kind:)
-      session.record(expected_failure:) { |span| yield span }
+      attributes = metadata.transform_keys { |key| OPERATION_METADATA.fetch(key) }
+      session = business_session(name, parent: context_for(parent), attributes:, links: related.filter_map { |reference| link(reference) })
+      session.record(expected_failure:) { |operation| yield operation }
     end
 
-    def trace_http_request(name, request:)
+    def http_request(name, request:)
+      return yield OperationSpan.new(OpenTelemetry::Trace::Span::INVALID) unless operation_tracer
+
       attributes = { Attributes::HTTP_REQUEST_METHOD => request.request_method, Attributes::REQUEST_ID => request.request_id }
-      trace_operation(name, parent: nil, kind: :server, attributes:) { |span| yield span }
+      business_session(name, parent: OpenTelemetry::Context.empty, attributes:, kind: :server).record { |operation| yield operation }
     end
+
+    def record_outcome(outcome)
+      current_operation&.record_outcome(outcome)
+    end
+
+    def record_metadata(**metadata)
+      current_operation&.record_metadata(**metadata)
+    end
+
+    def classify_operation(activity)
+      current_operation&.classify(activity)
+    end
+
+    def registration_unavailable
+      record_outcome(:registration_unavailable)
+    end
+
+    def registration_conflict
+      record_outcome(:registration_conflict)
+    end
+
+    def sign_in_required
+      record_outcome(:sign_in_required)
+    end
+
+    def profile_refresh_requested
+      current_operation&.profile_refresh_requested
+    end
+
+    def monitor_worker_backlog?
+      operation_tracer.present?
+    end
+
+    def report_worker_health
+      return unless monitor_worker_backlog?
+
+      current_operation&.record_worker_health(yield)
+    end
+
+    def lookup_correlation
+      yield if operation_tracer
+    end
+
+    def operation_correlation_id
+      OpenTelemetry::Trace.current_span(operation_context).context.then { |context| context.hex_trace_id if context.valid? }
+    end
+
+    def business_session(name, parent:, attributes:, links: [], kind: :internal)
+      SpanSession.new(operation_tracer, name, span_class: OperationSpan, parent:, attributes:, links:, kind:, business_operation: true)
+    end
+    private :business_session
 
     # Wakeup dispatch serves unrelated publishers. Individual deliveries
     # reattach to the trace captured with their persisted domain event.
@@ -226,15 +249,15 @@ module ActivityMonitoring
       OpenTelemetry::Context.with_current(OpenTelemetry::Context.empty, &block)
     end
 
-    def ai_execution_scope
+    def active_model_execution
       OpenTelemetry::Context.value(AI_EXECUTION_SCOPE)
     end
 
-    def with_ai_execution_scope(scope, &block)
+    def within_model_execution(scope, &block)
       OpenTelemetry::Context.with_value(AI_EXECUTION_SCOPE, scope, &block)
     end
 
-    def current_trace
+    def model_execution_reference
       trace_reference(OpenTelemetry::Trace.current_span.context)
     end
 
@@ -258,30 +281,41 @@ module ActivityMonitoring
     end
 
     def operation_context
-      OpenTelemetry::Context.value(OPERATION_CONTEXT) || OpenTelemetry::Context.current
+      saved = OpenTelemetry::Context.value(OPERATION_CONTEXT)
+      return saved if saved.present?
+
+      span = OpenTelemetry::Trace.current_span
+      if span.is_a?(OpenTelemetry::SDK::Trace::Span) && [ Scopes::ACTIVE_JOB, Scopes::OPERATIONS ].include?(span.instrumentation_scope.name)
+        OpenTelemetry::Context.current
+      else
+        OpenTelemetry::Context.empty
+      end
     end
     private :operation_context
 
-    def current_operation_span
+    def current_operation
       span = OpenTelemetry::Trace.current_span(operation_context)
-      OperationSpan.new(span) if operation_tracer || span.context.valid?
+      OperationSpan.new(span) if span.context.valid?
     end
+    private :current_operation
 
-    def traceparent
+    def correlation_reference
       return unless operation_tracer
 
       context = OpenTelemetry::Trace.current_span(operation_context).context
-      "00-#{context.hex_trace_id}-#{context.hex_span_id}-01" if context&.valid?
+      "00-#{context.hex_trace_id}-#{context.hex_span_id}-01" if context.valid?
     end
 
     def context_for(parent)
       OpenTelemetry::Trace::Propagation::TraceContext.text_map_propagator.extract(
         { "traceparent" => parent }, context: OpenTelemetry::Context.empty)
     end
+    private :context_for
 
-    def link(parent)
-      context = OpenTelemetry::Trace.current_span(context_for(parent)).context
+    def link(reference)
+      context = OpenTelemetry::Trace.current_span(context_for(reference)).context
       OpenTelemetry::Trace::Link.new(context) if context.valid?
     end
+    private :link
   end
 end

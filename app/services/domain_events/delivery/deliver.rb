@@ -14,17 +14,11 @@ module DomainEvents
           return :blocked if delivery.predecessor_pending?(subscription)
 
           event = delivery.domain_event
-          attributes = {
-            ActivityMonitoring::Attributes::EVENT_ID => event.id,
-            ActivityMonitoring::Attributes::CORRELATION_ID => event.correlation_id,
-            ActivityMonitoring::Attributes::SUBSCRIBER => subscription.name,
-            ActivityMonitoring::Attributes::DELIVERY_ID => delivery.id,
-            ActivityMonitoring::Attributes::USER_ID => user_id
-          }
-          outcome = ActivityMonitoring.trace_operation("deliver #{event.name}", parent: Monitoring::TraceContext.parent_for_event(event.id),
-            links: Array.wrap(ActivityMonitoring.link(ActivityMonitoring.traceparent)), attributes:) do
+          outcome = ActivityMonitoring.operation("deliver #{event.name}", parent: Monitoring::TraceContext.reference_for_event(event.id),
+            related: Array.wrap(ActivityMonitoring.correlation_reference), event_id: event.id, correlation_id: event.correlation_id,
+            subscriber: subscription.name, delivery_id: delivery.id, user_id:) do |operation|
             result = user&.active? ? attempt_delivery(delivery, subscription, user:) : delivery.skip!
-            ActivityMonitoring.current_operation_span&.set_delivery_result(outcome: result, attempt: delivery.attempts,
+            operation.record_delivery(outcome: result, attempt: delivery.attempts,
               age_ms: ((Time.current - event.occurred_at) * 1000).round, error_type: delivery.last_error_class)
             result
           end

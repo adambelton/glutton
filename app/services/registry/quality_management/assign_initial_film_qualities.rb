@@ -4,8 +4,8 @@ module Registry
       extend Monitoring::Instrumentation
       instrument_operations :call, expected_failure: ->(error) do
         if error.is_a?(Errors::AssignmentFailed)
-          { stale_inputs: ActivityMonitoring::AssessmentOutcomes::SUPERSEDED,
-            already_assigned: ActivityMonitoring::AssessmentOutcomes::ALREADY_ASSIGNED }[error.reason]
+          { stale_inputs: :superseded,
+            already_assigned: :already_assigned }[error.reason]
         end
       end
 
@@ -20,13 +20,13 @@ module Registry
 
       def call
         film = Film.find(@film_id)
-        ActivityMonitoring.current_operation_span&.set_film_id(film.id)
+        ActivityMonitoring.record_metadata(film_id: film.id)
         raise Errors::AssignmentFailed.new(reason: :unready_film) unless film.has_source_context?
         raise Errors::AssignmentFailed.new(reason: :already_assigned) if film.has_film_qualities?
         source = { "title" => film.title, "tmdb_id" => film.tmdb_id, "tmdb_metadata" => film.tmdb_metadata,
           "wikidata_id" => film.wikidata_id, "wikipedia_context" => film.wikipedia_context }.deep_dup
         definitions, categories = capture_vocabulary
-        assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:, trace_id: ActivityMonitoring.current_trace&.trace_id)
+        assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:, trace_id: ActivityMonitoring.operation_correlation_id)
         assessment_error = nil
         begin
           assessment.call(workload_settings: @workload_settings)
@@ -36,7 +36,7 @@ module Registry
         film_quality_assessment = Film.transaction do
           FilmQualityAssessment.record!(film: Film.lock.find(@film_id), assessment:)
         end
-        ActivityMonitoring.current_operation_span&.set_film_quality_assessment_id(film_quality_assessment.id)
+        ActivityMonitoring.record_metadata(film_quality_assessment_id: film_quality_assessment.id)
         raise assessment_error if assessment_error
 
         assigned_film = Film.transaction do
