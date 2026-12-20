@@ -144,7 +144,7 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     viewer = register("insufficient-profile-evidence")
     film = Registry::Film.create!(title: "Quiet film")
     Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant", notes: "The quiet parts worked.")
-    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: viewer.id, client: nil)
+    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: viewer.id)
 
     get new_session_path
     sign_in(viewer)

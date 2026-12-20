@@ -1,10 +1,10 @@
 require "test_helper"
 require Rails.root.join("test/support/ratings_evidence_stub")
 
-require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/taste_profile_transport_stub")
 
 class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
-  include TasteProfileOpenaiStub
+  include TasteProfileTransportStub
   include RatingsEvidenceStub
   Job = Ratings::ReassessRatingQualitiesJob
   Request = Ratings::RatingQualityReassessmentRequest
@@ -130,7 +130,7 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
         "profile" => profile, "summary" => "A short preview.",
         "conclusions" => [ { "anchor" => profile, "claim" => profile, "explanation" => "Source expression", "citations" => profile_citations(input) } ] }
     end
-    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
+    refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(synthesizer))
   end
 
   def jobs

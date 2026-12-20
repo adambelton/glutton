@@ -10,7 +10,7 @@ Increments 1A, 1B, 2, 3A and 3B are complete. Registry and Ratings use native Ru
 
 PR #218 removed deployment-triggered reconciliation. CI-gated automatic web and worker deploy and the ordinary migration path remain in use. [On-demand operation](assessment_reruns.md#assessment-policy-changes)
 
-Increment 3C covers Glutton Profile synthesis and remains planned. Carry forward existing compatibility and chronological acceptance. The [standardisation plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) owns forward-only policy versions, the remaining increments and their gates. The [Film Analysis plan](film_analysis_proposal.md#validation-and-rollout) owns the future workflow and editorial validation.
+Increment 3C migrates Glutton Profile synthesis to native RubyLLM with existing policy compatibility and chronological acceptance. It remains open through controlled live and hosted verification and legacy diagnostic retirement. The [standardisation plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) owns forward-only policy versions, the remaining increments and their gates. The [Film Analysis plan](film_analysis_proposal.md#validation-and-rollout) owns the future workflow and editorial validation.
 
 ## Delivery order
 

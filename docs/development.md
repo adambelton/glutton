@@ -91,6 +91,10 @@ The retained Community alert jobs used the `default` queue. The application skip
 
 The [synthetic cases](../test/live/rating_quality_score_cases.yml) exercise the native evidence judges. With approval for an estimated USD 0.02 allocation and the development TypeSafe key configured, select one case. For example, run `RATING_QUALITY_LIVE_CASE=unrelated_journal_uses_profile RATING_QUALITY_LIVE_BUDGET_USD=0.02 bin/rails test test/live/rating_quality_scores_live.rb` in an isolated local test database. This case is expected to send one journal request and one profile request. The diagnostic uses a fresh synthetic guest, compares the score and evidence source, writes a private report under ignored `tmp/` and removes the guest and its technical records. Review any mismatch before releasing a prompt change.
 
+### Profile synthesis live verification
+
+The [profile synthesis test](../test/live/taste_profile_live.rb) invokes the native profile refresh service and commits Foundation attempts in a dedicated local test database named with the `glutton_3c_live_` prefix. After explicit approval, set `TASTE_PROFILE_LIVE_BUDGET_USD=0.20` and run `bin/rails test test/live/taste_profile_live.rb` with an authorized OpenAI project key. The transport reserves US$0.10 per attempt for at most two calls, with a 20,000-byte request bound, a 3,200-token output cap and zero retries. This is an estimated allowance. The harness checks initial and incremental synthesis, citation remapping, no-call paths and accounting using synthetic journals, and removes the synthetic viewer and films afterward. It skips unless the allowance is explicitly set.
+
 ## Quality vocabulary seed
 
 After applying migrations, load the 235 provisional quality definitions and nine category defaults:

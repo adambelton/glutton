@@ -1,8 +1,8 @@
 require "test_helper"
-require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/taste_profile_transport_stub")
 
 class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
-  include TasteProfileOpenaiStub
+  include TasteProfileTransportStub
   Job = Ratings::RefreshTasteProfileJob
   Dispatcher = Ratings::DispatchPendingProfileRefreshesJob
   ManualRefresh = Ratings::TasteProfiling::RefreshOwnTasteProfile
@@ -10,7 +10,6 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
   setup do
     @job_adapter = Job.queue_adapter
     @dispatcher_adapter = Dispatcher.queue_adapter
-    @openai_client = Rails.application.config.x.openai_client
     @existing_jobs = GoodJob::Job.ids
     Job.queue_adapter = :good_job
     Dispatcher.queue_adapter = :good_job
@@ -19,7 +18,6 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
   teardown do
     Job.queue_adapter = @job_adapter
     Dispatcher.queue_adapter = @dispatcher_adapter
-    Rails.application.config.x.openai_client = @openai_client
   end
 
   test "queued evidence reports the next enabled check" do
@@ -153,7 +151,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     end
 
     dispatch
-    assert_equal :stale_inputs, perform_refresh.unhandled_error.reason
+    assert_nil perform_refresh.unhandled_error
     pending = Ratings::TasteProfileRefreshRequest.find_by!(user: viewer)
     refute_equal first_generation, pending.generation
     assert_nil pending.processing_job_id
@@ -232,7 +230,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
   end
 
   def install_provider(&answer)
-    Rails.application.config.x.openai_client = taste_profile_openai_stub(->(input:, **) { answer.call(input) })
+    install_profile_transport(&profile_responder(->(input:, **) { answer.call(input) }))
   end
 
   def synthesis

@@ -204,9 +204,12 @@ module Foundation
           tokens = entry.succeeded? || observed_usage ? entry.tokens : RubyLLM::Tokens.new
           cost = entry.cost.total if entry.succeeded? || observed_usage
           cost = tokens.reported_cost if error.is_a?(Errors::UnpricedModelResponse)
-          cost_source = tokens.reported_cost.nil? ? ExecutionAttempt::CostSources::ESTIMATED : ExecutionAttempt::CostSources::REPORTED unless cost.nil?
           response = error.response if error.respond_to?(:response)
           response ||= raw_response
+          if entry.provider == "openai" && response.is_a?(Faraday::Response) && response.env&.url.to_s.end_with?("/responses")
+            cost = openai_responses_cost(response, tokens)
+          end
+          cost_source = tokens.reported_cost.nil? ? ExecutionAttempt::CostSources::ESTIMATED : ExecutionAttempt::CostSources::REPORTED unless cost.nil?
           responded = entry.succeeded? || response.present?
           failure_kind = if !entry.succeeded? && response&.status.to_i.between?(200, 299)
             FailureKinds::INVALID_RESPONSE
@@ -241,6 +244,19 @@ module Foundation
         end
 
         private
+
+        # The native tracker can fall back to requested-model pricing when the
+        # provider returns an unknown model. Price the observed Responses usage
+        # against the returned model's registry entry or a registered alias.
+        def openai_responses_cost(response, tokens)
+          return tokens.reported_cost if tokens.reported_cost.present?
+          return unless response.body.is_a?(Hash) && response.body["model"].is_a?(String)
+
+          model = RubyLLM.models.find(response.body.fetch("model"), provider: :openai, config: RubyLLM.config)
+          RubyLLM::Cost.new(tokens:, model:).total
+        rescue RubyLLM::ModelNotFoundError
+          nil
+        end
 
         def provider_identifiers(response)
           return {} unless response.is_a?(Faraday::Response)

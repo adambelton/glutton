@@ -1,11 +1,11 @@
 require "test_helper"
 require_relative "../../../support/ratings_evidence_stub"
 
-require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/taste_profile_transport_stub")
 
 class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
-  include TasteProfileOpenaiStub
+  include TasteProfileTransportStub
   include RatingsEvidenceStub
 
   setup do
@@ -125,7 +125,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       assert_equal :budget_exceeded, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, http) }.reason
     end
     assert_equal 1, http.requests.size
-    journal, profile = Foundation::AI::Execution.where(user: @user).order(:started_at).to_a
+    journal, profile = Foundation::AI::Execution.where(user: @user, requested_provider: "typesafe").order(:started_at).to_a
     assert_equal journal.business_operation_id, profile.business_operation_id
     assert_equal "succeeded", journal.status
     assert_equal BigDecimal("0.01999998"), journal.attempts.sole.cost_usd
@@ -637,7 +637,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       { "provider" => "stub", "model" => "stub", "usage" => { "input" => 0, "output" => 0 },
         "profile" => paragraph.fetch("anchor"), "summary" => "You enjoy a gradual sense of unease.", "conclusions" => [ paragraph ] }
     end
-    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id, client: taste_profile_openai_stub(synthesizer), tracer_provider: nil)
+    refresh_with_profile_transport(user_id: @user.id, responder: profile_responder(synthesizer))
   end
 
   def submit(expressions)

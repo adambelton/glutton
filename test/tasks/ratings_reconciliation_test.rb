@@ -1,11 +1,11 @@
 require "test_helper"
 require "rake"
 require "timeout"
-require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/taste_profile_transport_stub")
 require Rails.root.join("test/support/ratings_evidence_stub")
 
 class RatingsReconciliationTest < ActiveSupport::TestCase
-  include TasteProfileOpenaiStub
+  include TasteProfileTransportStub
   include RatingsEvidenceStub
   self.use_transactional_tests = false
 
@@ -21,7 +21,6 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     PROFILE_JOB.queue_adapter = :good_job
     @user = Identity::UserGuest.create!
     @other_viewers = []
-    @openai_client = Rails.application.config.x.openai_client
     @quality = quality_categories(:tone).qualities.create!(name: "Reconciliation fixture")
     @film_ids = []
     @existing_jobs = GoodJob::Job.ids
@@ -42,7 +41,6 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     @quality.destroy!
     RATING_JOB.queue_adapter = @adapter
     PROFILE_JOB.queue_adapter = @profile_adapter
-    Rails.application.config.x.openai_client = @openai_client
     Rake.application = @rake_application
   end
 
@@ -147,7 +145,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
 
   test "failed policy-only execution is visible in GoodJob and can be reconciled again" do
     previous = publish_profile_under_previous_policy
-    Rails.application.config.x.openai_client = taste_profile_openai_stub(->(**) { raise Timeout::Error })
+    install_profile_transport { raise Timeout::Error }
     assert_equal "eligible=1 enqueued=1\n", invoke(PROFILE_TASK)
     assert_equal :provider_failure, perform_profile_job.unhandled_error.reason
     assert profile_jobs.sole.discarded?
@@ -171,7 +169,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     end
     started = Queue.new
     release = Queue.new
-    Rails.application.config.x.openai_client = taste_profile_openai_stub(lambda do |**|
+    responder = profile_responder(lambda do |**|
       started << ActiveRecord::Base.connection.select_value("SELECT pg_backend_pid()")
       release.pop
       { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
@@ -179,7 +177,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     end)
     assert_equal "eligible=2 enqueued=2\n", invoke(PROFILE_TASK)
 
-    workers = Array.new(2) { Thread.new { perform_profile_job } }
+    workers = Array.new(2) { Thread.new { with_profile_transport(responder) { perform_profile_job } } }
     @threads.concat(workers)
     sessions = Timeout.timeout(5) { Array.new(2) { started.pop } }
     assert_equal 2, sessions.uniq.size
@@ -326,11 +324,12 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
 
   def use_profile_provider
     calls = []
-    Rails.application.config.x.openai_client = taste_profile_openai_stub(lambda do |input:, **|
+    responder = profile_responder(lambda do |input:, **|
       calls << input.fetch("note_changes").size
       { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
         "usage" => { "input" => 10, "output" => 2 } }
     end)
+    install_profile_transport(&responder)
     calls
   end
 
@@ -361,20 +360,18 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
   def publish_profile_under_previous_policy(viewer = @user)
     add_evidence(viewer, notes: "The gradual build worked.")
     add_evidence(viewer, notes: "The shadows held my attention.")
-    client = taste_profile_openai_stub(lambda do |**|
+    responder = profile_responder(lambda do |**|
       { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
         "usage" => { "input" => 10, "output" => 2 } }
     end)
-    prior_client = Rails.application.config.x.openai_client
-    Rails.application.config.x.openai_client = client
-    stub_const(Ratings::TasteProfiling::GenerateTasteProfile, :INSTRUCTIONS, "Previous synthesis policy") do
-      PROFILE_JOB.enqueue!(user_id: viewer.id)
-      assert_nil perform_profile_job.unhandled_error
-      @setup_profile_jobs << profile_jobs.sole.id
+    with_profile_transport(responder) do
+      stub_const(Ratings::TasteProfiling::GenerateTasteProfile, :INSTRUCTIONS, "Previous synthesis policy") do
+        PROFILE_JOB.enqueue!(user_id: viewer.id)
+        assert_nil perform_profile_job.unhandled_error
+        @setup_profile_jobs << profile_jobs.sole.id
+      end
     end
     Ratings::TasteProfile.find_by!(user: viewer).current_revision
-  ensure
-    Rails.application.config.x.openai_client = prior_client
   end
 
   def rating_under_previous_policy(title)

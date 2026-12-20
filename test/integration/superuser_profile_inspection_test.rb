@@ -1,8 +1,8 @@
 require "test_helper"
-require Rails.root.join("test/support/taste_profile_openai_stub")
+require Rails.root.join("test/support/taste_profile_transport_stub")
 
 class SuperuserProfileInspectionTest < ActionDispatch::IntegrationTest
-  include TasteProfileOpenaiStub
+  include TasteProfileTransportStub
 
   test "the selected user's saved claim points to the exact stored excerpt" do
     operator = create_user("operator", superuser: true)
@@ -92,6 +92,6 @@ class SuperuserProfileInspectionTest < ActionDispatch::IntegrationTest
           "claim" => "Quiet scenes work for this viewer.", "explanation" => "The cited scene builds dread.",
           "citations" => citations } ] }
     end
-    Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: user.id, client: taste_profile_openai_stub(synthesize), tracer_provider: nil)
+    refresh_with_profile_transport(user_id: user.id, responder: profile_responder(synthesize))
   end
 end

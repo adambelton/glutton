@@ -34,6 +34,10 @@ module ActivityMonitoring
       @span.set_attribute(Attributes::PROFILE_REVISION_ID, id)
     end
 
+    def set_profile_synthesis_id(id)
+      @span.set_attribute("taste_profile_synthesis.id", id)
+    end
+
     def profile_refresh_requested
       @span.set_attribute(Attributes::PROFILE_REFRESH_REQUESTED, true)
     end
