@@ -1,13 +1,13 @@
 # AI architecture standardisation
 
-Status **Increments 1A, 1B, 2 and 3A complete. Increment 3B is next.**  
+Status **Increments 1A, 1B, 2, 3A and 3B complete. Increment 3C remains planned.**  
 Supporting owner **Foundation**. Registry and Ratings own changes to their application workflows and records.
 
 The [maintainer reference](ai_maintainer_reference.md) describes the running application. The [AI model services design](ai_model_services_design.md) explains current domain patterns and their migration boundary. The [reference index](ai_and_film_analysis_references.md) identifies the evidence behind these decisions. This plan establishes the prerequisites for the [Film Analysis domain and workflow](film_analysis_proposal.md).
 
 ## Current starting point
 
-The [maintainer reference](ai_maintainer_reference.md) owns the implemented paths and Registry 3A verification. The [model services design](ai_model_services_design.md) owns the durable roles and failure boundaries. Retire this plan when its increments are complete, moving surviving architectural decisions into the relevant maintained documents.
+The [maintainer reference](ai_maintainer_reference.md) owns the implemented paths and verification for Registry 3A and Ratings 3B. The [model services design](ai_model_services_design.md) owns the durable roles and failure boundaries. Retire this plan when its increments are complete, moving surviving architectural decisions into the relevant maintained documents.
 
 ## Agreed terminology
 
@@ -159,7 +159,7 @@ Increment 1A established the application terminology on the legacy schema. Incre
 | 1B. Coordinated physical storage rename | Complete. Replaced the transitional mappings and verified dependencies, direct SQL, the trigger, recovery and reversible DDL in a single coordinated maintenance window. |
 | 2. Foundation AI, RubyLLM adoption and technical execution persistence | Complete. Verified native specialists with provider doubles, durable invocation and attempt boundaries, private content handling and shared OpenTelemetry while preserving the existing production entry points and traces. |
 | 3A. Registry film quality assessment | Migrate first to a native judge and prove wire, failure, limits, evidence, acceptance and accounting parity. Complete. Deterministic parity, controlled local verification, production import and assignment, durable accounting and hosted privacy checks passed. [Verification scope](ai_maintainer_reference.md#increment-3a-verification) |
-| 3B. Ratings quality assessment | Native journal and profile judgments share the assessment allocation. Existing policy comparison, reuse, provenance, chronological acceptance and reconciliation continue. Live and hosted verification remain open. [Maintainer reference](ai_maintainer_reference.md#ratings-native-judgments) |
+| 3B. Ratings quality assessment | Complete. Native journal and profile judgments share the assessment allocation. Existing policy comparison, reuse, provenance, chronological acceptance and reconciliation continue. Local parity, the production job and score application, execution accounting, hosted privacy and synthetic data cleanup passed verification. [Verification scope](ai_maintainer_reference.md#increment-3b-verification) |
 | 3C. Profile synthesis | Migrate the strict OpenAI Responses request. Preserve existing policy comparison, evidence reuse, provenance, chronological acceptance and reconciliation, including dependent rating reassessment on publication. Verify rendering, usage, refusals, incomplete replies, privacy and citations. Retire legacy integrations when their last retained consumers have moved. |
 | 4. Domain assessment, synthesis and acceptance standardisation | Define the schema for dedicated policy version identifiers on applicable assessments and syntheses. Backfill from verified provenance and handle unknown historical versions explicitly. Introduce consistent version-based reconciliation queries and remove content comparisons that the version contract supersedes. Prefer conventional development and CI checks for released-policy immutability and forward progression. Verify independent proposals, reused execution links, identifiable outcomes and atomic, freshness-checked acceptance, including duplicate or superseded work and recovery. |
 | 5. Accepted-state versioning and provenance | Reassess accepted-state needs against actual domain requirements. Preserve chronological Ratings score sets and profile revisions. Consider historical reuse only when its value justifies the compatibility and provenance work. Ratings has no current requirement for automatic historical restoration or policy-aware historical selection. Registry and Film Analysis may need explicit editorial acceptance. Verify current reads, historical origins and unknown legacy fields without triggering reassignment. |

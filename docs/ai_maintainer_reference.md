@@ -229,10 +229,28 @@ The provider-independent Foundation context persists each attempt reserved befor
 
 Journal v2 and profile v1 retain their released assets. Native probabilities drive interpretation and the saved assessment keeps the legacy wire representation. Its operation UUID locates newly executed model work, and the original assessment IDs retain provenance for inherited answers. Domain evidence remains private in the existing assessment. Native traces and Foundation execution records carry metadata with content capture disabled. Foundation writes precede the atomic assessment and score-set transaction, so technical history survives a failed or stale application. A rating that becomes stale during judgment records `superseded` on the scoring span. The job handles the same domain exception and the technical execution keeps its own outcome. [Ratings scoring and persistence](ratings_scoring_design.md#assessment-and-synthesis-persistence) · [Wire parity and safeguards](rubyllm_typesafe_compatibility.md#ratings-entry-points)
 
-The legacy TypeSafe client and its obsolete settings are retired. The synthetic Ratings diagnostic uses the native evidence judges. The configured OpenAI SDK and scoped Langfuse integration still serve profile synthesis and its connectivity diagnostic. `ProviderRequest` continues to serve Registry source acquisition. Increment 3B still requires approved live and hosted verification.
+The legacy TypeSafe client and its obsolete settings are retired. The synthetic Ratings diagnostic uses the native evidence judges. The configured OpenAI SDK and scoped Langfuse integration still serve profile synthesis and its connectivity diagnostic. `ProviderRequest` continues to serve Registry source acquisition. Increment 3B is deployed and verified. [Verification scope](#increment-3b-verification)
 
 ### Increment 3A verification
 
 The Registry migration passed deterministic request/response parity and the deployed assignment and concurrency regressions (16 runs, 147 assertions). Two controlled local calls exercised zero-match handling. An isolated *Black Swan* replay applied 24 qualities with assessment provenance, reproduced every selected association from the returned probabilities and deployed policy, and rejected repeat entry before dispatch. The historical assessment applied 23, with 21 in common. The old question and evidence wording differed, so that comparison combines policy differences and judgment variability.
 
 Production Admin import of *The Holy Boy* on #216 exercised verified Wikipedia context, one successful GoodJob assignment, 25 accepted links from one assessment and a matching responded Foundation attempt. Honeycomb correlated controller, import, enqueue, processing, assignment and native judgment on a single trace. The inspected spans contained metadata and no events, model payloads, source paragraphs or credentials. The four calls totalled approximately US$0.00367 using reported usage and configured rates. Provider invoices, broader model quality, and hosted tracing for other workloads were outside this verification. [Verification evidence](https://github.com/adambelton/glutton/pull/217) · [Hosted trace](https://ui.eu1.honeycomb.io/glutton/environments/production/datasets/glutton-production/result/ck-zdCKL6de4/trace/91-ghZEuqrJb)
+
+### Increment 3B verification
+
+The released journal v2 and profile v1 policies passed deterministic wire parity. One approved local synthetic diagnostic produced the expected profile score of 3. It made two successful TypeSafe requests and reconciled their estimated USD 0.000065016 cost against one assessment allocation. The isolated database check confirmed removal of the synthetic guest and its technical records.
+
+On 20 December 2026, Glutton's production web and worker ran commit `3d418a89` after main CI passed. An ordinary Ratings job evaluated one fresh rating for a dedicated synthetic guest using a prepared synthetic Glutton Profile revision and three existing catalogue qualities. The job applied one assessment with two baseline scores of 2 and one profile score of 3. The journal left all three qualities unresolved. The profile reinforced the selected dread quality.
+
+| Evidence judgment | Input tokens | Output tokens | Estimated USD |
+| --- | ---: | ---: | ---: |
+| Journal v2 | 2,188 | 437 | 0.000091896 |
+| Profile v1 | 1,458 | 205 | 0.000061236 |
+| Total | 3,646 | 642 | 0.000153132 |
+
+Both viewer-owned Foundation executions requested and resolved TypeSafe `jev-1.14.0`. Their two physical attempts succeeded and recorded responded delivery under the assessment's shared USD 0.02 allowance. The estimate uses the configured input token rate. Provider invoice amounts and model quality across a broader dataset were outside this canary.
+
+Honeycomb correlated five spans across job enqueue, worker processing, the scoring operation and the two native judgments. The scoring span linked the accepted assessment and operation UUID. Both judgment spans matched their persisted execution and token counts. Inspection found metadata only and zero span events. Foundation created zero execution-content rows.
+
+Cleanup confirmed removal of the synthetic guest, rating, assessment, scores, profile, revision, fixture synthesis, executions and attempts. No profile refresh or score reassessment remained pending for the guest. Web returned HTTP 200 after cleanup, and both services remained live on the verified commit. Production policy reconciliation remains an explicitly authorised operator workflow. [Release and local verification](https://github.com/adambelton/glutton/pull/220) · [Main CI](https://github.com/adambelton/glutton/actions/runs/50608148211) · [Hosted canary trace](https://ui.eu1.honeycomb.io/glutton/environments/production/trace/Cr-UzMCphtLL)
