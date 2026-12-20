@@ -202,7 +202,7 @@ The reviewed configuration disables content capture and provider body logging, w
 
 An independent database check after cleanup found no verification guests, films, quality links, assessments, ratings, profiles, revisions, syntheses, refresh or reassessment requests, event streams, jobs or executions. It also found zero new legacy Foundation executions, attempts or associated contents in the verification window. Production `/up` returned HTTP 200 after cleanup, and the replacement worker continued to complete ordinary jobs. Unrelated production jobs remained enabled.
 
-Hosted verification established both providers' live access and the three production execution paths. Review the Registry persistence evidence gap and privacy sampling limits before accepting the hosted gate for retirement of the legacy diagnostic. The deployment contains the accepted implementation with no diagnostic retirement or provider configuration changes.
+Hosted verification established both providers' live access and the three production execution paths. The maintainer accepted the hosted verification results, including the Registry persistence evidence gap and privacy sampling limits. No additional paid inference is required for the verification gate. Retirement of the diagnostic and active Langfuse integration is a separate change.
 
 ### Registry native judgments
 
