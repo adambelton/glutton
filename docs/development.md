@@ -93,6 +93,8 @@ The [synthetic cases](../test/live/rating_quality_score_cases.yml) exercise the 
 
 ### Profile synthesis live verification
 
+Local live verification is blocked until the harness's credential and budgeted adapter are confirmed on the effective chat. [Increment 3C preflight finding](ai_maintainer_reference.md#increment-3c-local-live-preflight)
+
 The [profile synthesis test](../test/live/taste_profile_live.rb) invokes the native profile refresh service and commits Foundation attempts in a dedicated local test database named with the `glutton_3c_live_` prefix. After explicit approval, set `TASTE_PROFILE_LIVE_BUDGET_USD=0.20` and run `bin/rails test test/live/taste_profile_live.rb` with an authorized OpenAI project key. The transport reserves US$0.10 per attempt for at most two calls, with a 20,000-byte request bound, a 3,200-token output cap and zero retries. This is an estimated allowance. The harness checks initial and incremental synthesis, citation remapping, no-call paths and accounting using synthetic journals, and removes the synthetic viewer and films afterward. It skips unless the allowance is explicitly set.
 
 ## Quality vocabulary seed

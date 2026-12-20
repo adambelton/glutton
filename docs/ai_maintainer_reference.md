@@ -238,6 +238,14 @@ Deterministic verification exercises the real service with synthetic transport, 
 
 After the gates pass, remove `ai:check`, its v1 assets, direct SDK and dedicated Langfuse helpers and configuration in a separately reviewable follow-up. Keep the shared OTLP exporter and Registry source HTTP support. Removing hosted credentials requires separate authorization. [Transport tests](../test/services/ratings/taste_profiling/profile_synthesis_execution_test.rb) · [Local workload harness](development.md#profile-synthesis-live-verification)
 
+#### Increment 3C local live preflight
+
+On 20 December 2026, local verification stopped before inference on reviewed commit `cecbc883` with RubyLLM 2.2.3. The local credential matched an active key in the Glutton development project, and a read-only OpenAI model lookup confirmed access to `gpt-6.1-terra`. A no-dispatch probe with distinct dummy credentials then confirmed that RubyLLM applies the specialist's default context after constructing the chat. The effective adapter was `OpenAIResponsesRequest::Adapter`, so the harness's `BudgetedAdapter` and key override were bypassed. The approved live call-count, byte and reserve guards could therefore not be established. [PR verification record](https://github.com/adambelton/glutton/pull/222)
+
+The initial, identical-evidence, incremental and deterministic clearing scenarios remain unverified against OpenAI. Zero inference requests were dispatched. No live execution or attempt, returned model, usage, cost or correlated trace was observed. The isolated local synthetic rehearsal exercised cleanup and restored the tracked table counts to baseline. Its local traces contained no sampled sensitive values or payload attributes. Hosted trace receipt remains unverified, and production was untouched.
+
+Before repeating preflight, review binding the supplied context to the native chat after agent setup. Verify with synthetic transport that the effective credential belongs to the intended project and the actual request crosses the budgeted adapter. After review, rerun the approved local gate before considering hosted verification.
+
 ### Registry native judgments
 
 The Registry assessment owns version 1 state, question wording and criteria. The judge inherits directly from `RubyLLM::Judge`, declares the provider and exact model, and receives structured film knowledge and the current vocabulary as native dynamic questions. The captured legacy fixture and native wire test agree byte for byte, including the evidence policy, question IDs, `noul` types and both criteria. The response test verifies identical thresholds, category limits, probabilities, selected IDs and business usage. [Judge](../app/services/registry/quality_management/film_quality_judge.rb) · [Compatibility suite](../test/services/registry/quality_management/film_quality_judge_compatibility_test.rb)
