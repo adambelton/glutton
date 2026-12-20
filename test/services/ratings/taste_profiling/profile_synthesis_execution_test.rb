@@ -82,6 +82,48 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     assert_equal first_revision.id, replacement.taste_profile_synthesis.output.dig("synthesis", "basis", "previous_profile_revision_id")
   end
 
+  test "Responses scopes keep schemas, payloads and usage with their own invocation" do
+    request_class = Foundation::AI::OpenAIResponsesRequest
+    outer = request_class.new(schema: Ratings::TasteProfiling::GenerateTasteProfile::SCHEMA)
+    nested_schema = { "type" => "object", "properties" => { "marker" => { "type" => "string" } }, "required" => [ "marker" ] }
+    inner = request_class.new(schema: nested_schema)
+    rejected = request_class.new(schema: nested_schema)
+    specialist = Ratings::TasteProfiling::TasteProfileSpecialist
+    new_chat = -> { specialist.new(context: specialist.context).chat }
+    unscoped = -> do
+      with_profile_transport(->(*) { [ 200, with_text("Independent native response") ] }) do
+        assert_equal "Independent native response", new_chat.call.ask_later("Independent input").generate.content
+      end
+    end
+
+    with_profile_transport(lambda do |http, *|
+      assert_equal "Outer input", JSON.parse(http.body).fetch("input")
+      Fiber.new(&unscoped).resume
+      Thread.new(&unscoped).value
+      assert_nil outer.request
+      with_profile_transport(->(*) { [ 200, with_text('{"marker":"inner"}').merge("usage" => { "input_tokens" => 9, "output_tokens" => 3 }) ] }) do
+        inner.generate(chat: new_chat.call, input: "Inner input")
+      end
+      with_profile_transport(->(*) { [ 200, empty_response ] }) do
+        assert_raises(RubyLLM::Error) { rejected.generate(chat: new_chat.call, input: "Rejected input") }
+      end
+      [ 200, empty_response ]
+    end) do
+      outer.generate(chat: new_chat.call, input: "Outer input")
+    end
+    unscoped.call
+
+    assert_equal "Outer input", outer.request.fetch("input")
+    assert_equal({ "profile" => "", "summary" => "", "conclusions" => [] }, outer.result)
+    assert_equal({ "input" => 12, "output" => 4 }, outer.raw_token_totals)
+    assert_equal "Inner input", inner.request.fetch("input")
+    assert_equal({ "marker" => "inner" }, inner.result)
+    assert_equal({ "input" => 9, "output" => 3 }, inner.raw_token_totals)
+    assert_equal "Rejected input", rejected.request.fetch("input")
+    assert_nil rejected.result
+    assert_nil rejected.raw_token_totals
+  end
+
   test "a returned model without a verified price retains usage and publication with unknown cost" do
     [ "gpt-6.1-terra-2026-10-26", "unknown-provider-model" ].each do |model|
       revision = refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, empty_response(model:) ] })

@@ -21,7 +21,7 @@ module Ratings
       ActivityMonitoring.superseded
     rescue ActiveRecord::RecordNotFound
       raise if Rating.exists?(rating_id)
-      ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::REMOVED)
+      ActivityMonitoring.removed
     end
   end
 end

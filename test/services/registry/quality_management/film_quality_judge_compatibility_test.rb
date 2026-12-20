@@ -171,6 +171,52 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     assert_empty http.requests
   end
 
+  test "TypeSafe scopes isolate budgets and captured evidence across fibers, threads and nested calls" do
+    settings = Registry::QualityManagement::AssessInitialFilmQualities::WORKLOAD_SETTINGS.merge("maximum_requests" => 1)
+    outer, inner, rejected = Array.new(3) { Foundation::AI::TypeSafeRequest.new(settings:) }
+    judge = ->(state, context) do
+      Registry::QualityManagement::FilmQualityJudge.judge(state,
+        questions: { signal: { type: :probability, instructions: "Is the signal present?" } }, context:)
+    end
+    reply = { "model" => "jev-1.14.0", "answers" => { "signal" => { "type" => "noul", "noul" => 0.8 } },
+      "usage" => { "input_tokens" => 31, "output_tokens" => 2 } }
+    outer_http = response_http(reply)
+    inner_http = response_http(reply.merge("usage" => { "input_tokens" => 17, "output_tokens" => 1 }))
+    outer_context = nil
+
+    with_assessment_http(outer_http) do
+      outer.run do |context|
+        outer_context = context
+        unscoped = -> { assert_raises(RubyLLM::ConfigurationError) { judge.call("Unscoped evidence", context) } }
+        Fiber.new(&unscoped).resume
+        Thread.new(&unscoped).value
+        assert_empty outer_http.requests
+        assert_nil outer.request
+
+        with_assessment_http(inner_http) do
+          inner.run { |nested_context| judge.call("Inner evidence", nested_context) }
+        end
+        with_assessment_http(response_http(reply.deep_merge("answers" => { "signal" => { "noul" => -1 } }))) do
+          assert_raises(RubyLLM::Error) do
+            rejected.run { |nested_context| judge.call("Rejected evidence", nested_context) }
+          end
+        end
+        judge.call("Outer evidence", context)
+      end
+      assert_equal "Outer evidence", outer.request.fetch("state")
+      assert_equal 31, outer.raw_usage.fetch("input_tokens")
+      assert_raises(RubyLLM::ConfigurationError) { judge.call("Evidence after scope exit", outer_context) }
+      assert_raises(RubyLLM::ConfigurationError) { outer.run { |context| judge.call("Over budget", context) } }
+      assert_equal :request_limit, outer.reason
+    end
+
+    assert_equal "Outer evidence", JSON.parse(outer_http.requests.sole.body).fetch("state")
+    assert_equal "Inner evidence", inner.request.fetch("state")
+    assert_equal "Rejected evidence", rejected.request.fetch("state")
+    assert_equal 17, inner.raw_usage.fetch("input_tokens")
+    assert_equal :invalid_response, rejected.reason
+  end
+
   private
 
   def assessment_for(source: @legacy.fetch("source"))

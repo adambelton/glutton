@@ -260,12 +260,36 @@ module ActivityMonitoring
       record_outcome(BusinessOutcomes::SUPERSEDED)
     end
 
+    def removed
+      record_outcome(BusinessOutcomes::REMOVED)
+    end
+
+    def no_qualities
+      record_outcome(BusinessOutcomes::NO_QUALITIES)
+    end
+
+    def duplicate_report
+      record_outcome(BusinessOutcomes::DUPLICATE)
+    end
+
     def search_films
       record_activity(Activities::SEARCH_FILMS)
     end
 
+    def rank_recommendation_films
+      record_activity(Activities::RANK_RECOMMENDATION_FILMS)
+    end
+
     def create_rating_film
       record_activity(Activities::CREATE_RATING_FILM)
+    end
+
+    def publish_community_curation
+      record_activity(Activities::PUBLISH_COMMUNITY_CURATION)
+    end
+
+    def open_film_debrief
+      record_activity(Activities::OPEN_FILM_DEBRIEF)
     end
 
     def profile_refresh_requested

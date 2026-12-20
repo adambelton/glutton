@@ -50,8 +50,8 @@ module Foundation
       end
 
       def run
-        previous = Fiber[SCOPE]
-        Fiber[SCOPE] = self
+        previous = Thread.current[SCOPE]
+        Thread.current[SCOPE] = self
         context = RubyLLM.context do |config|
           config.faraday_adapter = Adapter
           config.typesafe_api_base = ENDPOINT
@@ -61,7 +61,7 @@ module Foundation
         end
         yield(context).tap { @budget.reconcile(input_tokens: raw_usage.fetch("input_tokens")) }
       ensure
-        Fiber[SCOPE] = previous
+        Thread.current[SCOPE] = previous
       end
 
       def serialize(payload, token:)
@@ -175,7 +175,9 @@ module Foundation
         def post(url, payload, usage: nil, **options, &block)
           return super unless config.faraday_adapter == Adapter
 
-          policy = Fiber[SCOPE]
+          policy = Thread.current[SCOPE]
+          raise RubyLLM::ConfigurationError, "TypeSafe compatibility requires an active request" unless policy
+
           serialized = policy.serialize(payload, token: config.typesafe_api_key)
           response = super(url, serialized, usage:, **options) do |request|
             request.headers["Content-Type"] = "application/json"

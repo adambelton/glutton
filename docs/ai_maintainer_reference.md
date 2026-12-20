@@ -185,7 +185,7 @@ context.run(provider: :openai, model: "gpt-4.1-nano") do |**selection|
 end
 ```
 
-Foundation keeps its active execution and invocation in non-inherited fiber-local storage. Each scope restores the previous one when it exits, including on exception. Tracing may replace or propagate its context while the active scope remains available. ActivityMonitoring supplies correlation references and observes the execution.
+Foundation keeps its active execution, invocation and provider compatibility scopes in non-inherited fiber-local storage. Each scope restores the previous one when it exits, including on exception. New fibers and threads start without another invocation's budget, payload or validation state. Tracing may replace or propagate its context while the active scope remains available. ActivityMonitoring supplies correlation references and observes the execution.
 
 The execution records the requested provider and model when statically known and the resolved initial provider and model when RubyLLM reaches the invocation boundary. Each attempt records its own provider and model, including fallback candidates. RubyLLM evaluates dynamic selectors. If a dynamic model remains unknown after a preflight failure, the context raises a sanitized error and leaves no rejected execution row. Support for recording those unresolved rejections is deferred until a workload needs it.
 

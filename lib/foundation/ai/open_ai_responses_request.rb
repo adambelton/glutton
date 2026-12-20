@@ -16,15 +16,15 @@ module Foundation
       end
 
       def generate(chat:, input:)
-        previous = Fiber[SCOPE]
-        Fiber[SCOPE] = self
+        previous = Thread.current[SCOPE]
+        Thread.current[SCOPE] = self
         chat.before_request do |payload|
           payload[:input] = input
           STREAM_FIELDS.each { |field| payload.delete(field) }
         end
         chat.ask_later(input).generate
       ensure
-        Fiber[SCOPE] = previous
+        Thread.current[SCOPE] = previous
       end
 
       def settings
@@ -71,7 +71,7 @@ module Foundation
       module WireChecks
         def post(url, payload, usage: nil, **options, &block)
           response = super
-          request = Fiber[SCOPE]
+          request = Thread.current[SCOPE]
           return response unless request && url == "responses"
 
           # Native HTTP failures have already raised. RubyLLM also returns

@@ -37,7 +37,7 @@ module Ratings
         journal_evidence = rating.journal_evidence_for_reassessment(journal_policy: @journal_policy, profile_policy: @profile_policy)
         qualities = journal_evidence&.fetch("qualities") || rating_film.accepted_quality_definitions
         if qualities.empty?
-          ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::NO_QUALITIES)
+          ActivityMonitoring.no_qualities
           return
         end
 
