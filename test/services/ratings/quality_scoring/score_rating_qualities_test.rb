@@ -209,9 +209,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
         end)
         # Record an initial assessment that started before the profile was published.
         initial_assessment = with_typesafe_http(initial_http) do
-          judgments = Ratings::QualityScoring::EvidenceJudgments.new(user: @user)
+          judgment_session = Ratings::QualityScoring::EvidenceJudgmentSession.new(user: @user)
           Ratings::QualityScoring::AssessRatingQualities.new(notes: state.fetch(:notes),
-            qualities: state.fetch(:qualities), rating_value: rating.value, profile_revision_id: nil, profile: nil, trace_id: nil).call(judgments:)
+            qualities: state.fetch(:qualities), rating_value: rating.value, profile_revision_id: nil, profile: nil, trace_id: nil).call(judgment_session:)
         end
         initial = Ratings::RatingQualityAssessment.record!(rating:, assessment: initial_assessment)
         rating.apply_quality_assessment!(assessment: initial)
@@ -506,7 +506,12 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
     assert_no_difference [ "Ratings::RatingQualityAssessment.count", "Ratings::RatingQuality.count" ] do
       assert_equal :invalid_response, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, malformed_http) }.reason
-      assert_equal :timeout, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, failed) }.reason
+      spans = capture_scoring_spans do
+        assert_equal :timeout, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, failed) }.reason
+      end
+      operation = spans.find { |span| span.name == "assess-rating-qualities" }
+      assert_equal OpenTelemetry::Trace::Status::ERROR, operation.status.code
+      assert_equal "Ratings::Errors::QualityAssessmentFailed", operation.attributes.fetch("error.type")
     end
   end
 
@@ -518,8 +523,16 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       response(questions)
     end
 
-    assert_equal :stale_rating, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, http) }.reason
+    spans = capture_scoring_spans do
+      assert_equal :stale_rating, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, http) }.reason
+    end
+    operation = spans.find { |span| span.name == "assess-rating-qualities" }
+    assert_equal "superseded", operation.attributes.fetch("outcome")
+    assert_equal OpenTelemetry::Trace::Status::UNSET, operation.status.code
+    refute operation.attributes.key?("error.type")
+
     execution = Foundation::AI::Execution.where(user: @user).sole
+    assert_equal execution.business_operation_id, operation.attributes.fetch("glutton.ai.business_operation.id")
     assert_equal "succeeded", execution.status
     assert_equal "responded", execution.attempts.sole.delivery
     assert_empty rating.rating_quality_assessments
@@ -557,18 +570,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     rating = submit([ "Private expression for tracing test." ])
     add_profile_evidence(@user)
     revision = publish_profile
-    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
-    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
-    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
     http = Http.new { |payload| response(payload.fetch("questions")) }
-
-    original_provider = OpenTelemetry.tracer_provider
-    original_tracer = ActivityMonitoring.operation_tracer
-    OpenTelemetry.tracer_provider = provider
-    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
-
-    assessment = assess(rating, http)
-    spans = exporter.finished_spans
+    assessment = nil
+    spans = capture_scoring_spans { assessment = assess(rating, http) }
     root = spans.find { |span| span.name == "assess-rating-qualities" }
     executions = Foundation::AI::Execution.where(business_operation_id: assessment.output.fetch("business_operation_id")).order(:started_at)
     assert_equal %w[assess_journal_evidence assess_profile_evidence], executions.pluck(:specialist_operation)
@@ -602,13 +606,26 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     refute_includes spans.map(&:attributes).to_json, revision.profile
     refute_includes spans.map(&:attributes).to_json, "Private expression for tracing test."
     refute_includes spans.map(&:attributes).to_json, "synthetic-key"
+  end
+
+  private
+
+  def capture_scoring_spans
+    original_provider = OpenTelemetry.tracer_provider
+    original_tracer = ActivityMonitoring.operation_tracer
+    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
+    OpenTelemetry.tracer_provider = provider
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+
+    yield
+    exporter.finished_spans
   ensure
     ActivityMonitoring.operation_tracer = original_tracer
     OpenTelemetry.tracer_provider = original_provider
     provider&.shutdown
   end
-
-  private
 
   def publish_profile
     synthesizer = lambda do |input:, **|

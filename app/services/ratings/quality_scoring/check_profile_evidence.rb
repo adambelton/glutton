@@ -16,12 +16,12 @@ module Ratings
         @previous_evidence = previous_evidence
       end
 
-      def call(judgments:)
+      def call(judgment_session:)
         inherited_calls, source_ids = reusable_evidence
         qualities_to_assess = @qualities.except(*source_ids.keys)
         questions = build_questions(qualities_to_assess)
         if questions.present?
-          judgment = judgments.judge(ProfileEvidenceJudge, state: { taste_profile: @profile, qualities: qualities_to_assess },
+          judgment = judgment_session.judge(ProfileEvidenceJudge, state: { taste_profile: @profile, qualities: qualities_to_assess },
             questions:, phase: "assess-implicit-quality-evidence", instruction_version: CURRENT_VERSION)
           response = judgment.raw.body
         end
@@ -34,7 +34,7 @@ module Ratings
           "profile_revision_id" => @profile_revision_id, "profile" => @profile,
           "calls" => calls, "question_policy" => @contract,
           "determinations" => determinations(probabilities),
-          "configuration" => (judgments.configuration(ProfileEvidenceJudge) if response.present?),
+          "configuration" => (judgment_session.configuration(ProfileEvidenceJudge) if response.present?),
           "model" => response&.fetch("model") || (@previous_evidence.fetch("model") if source_ids.present?),
           "usage" => response&.fetch("usage")
         }

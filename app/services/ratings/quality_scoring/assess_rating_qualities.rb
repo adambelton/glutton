@@ -16,12 +16,12 @@ module Ratings
         @previous_result = previous_assessment&.result
       end
 
-      def call(judgments:)
+      def call(judgment_session:)
         @result = if @journal_evidence.present?
           @journal_evidence.merge("trace_id" => @trace_id, "usage" => nil)
         else
           CheckJournalEvidence.new(notes: @notes, qualities: @qualities, rating_value: @rating_value, trace_id: @trace_id)
-            .call(judgments:).result
+            .call(judgment_session:).result
         end
         if @profile_revision_id.present?
           unresolved_qualities = qualities_without_journal_judgments(@result)
@@ -29,12 +29,12 @@ module Ratings
             @previous_result.fetch("implicit_assessment")
           else
             CheckProfileEvidence.new(profile_revision_id: @profile_revision_id, profile: @profile, qualities: unresolved_qualities,
-              rating_value: @rating_value, previous_evidence: @profile_evidence).call(judgments:).result
+              rating_value: @rating_value, previous_evidence: @profile_evidence).call(judgment_session:).result
           end
           @result = @result.merge("implicit_assessment" => profile_result)
         end
-        @input = judgments.requests.dup
-        @result = @result.merge("provider_responses" => judgments.responses.dup, "business_operation_id" => judgments.business_operation_id)
+        @input = judgment_session.requests.dup
+        @result = @result.merge("provider_responses" => judgment_session.responses.dup, "business_operation_id" => judgment_session.business_operation_id)
         self
       end
 

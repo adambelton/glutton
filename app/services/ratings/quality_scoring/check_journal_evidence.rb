@@ -15,12 +15,12 @@ module Ratings
         @contract = self.class.question_policy
       end
 
-      def call(judgments:)
+      def call(judgment_session:)
         questions = build_questions
         if questions.present?
-          judgment = judgments.judge(JournalEvidenceJudge, state: { notes: @notes, qualities: @qualities },
+          judgment = judgment_session.judge(JournalEvidenceJudge, state: { notes: @notes, qualities: @qualities },
             questions:, phase: "assess-explicit-quality-evidence", instruction_version: CURRENT_VERSION)
-          configuration = judgments.configuration(JournalEvidenceJudge)
+          configuration = judgment_session.configuration(JournalEvidenceJudge)
           response = judgment.raw.body
         end
         answers = response&.fetch("answers") || {}
