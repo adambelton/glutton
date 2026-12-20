@@ -1,6 +1,6 @@
 # AI architecture standardisation
 
-Status **Increments 1A, 1B, 2, 3A, 3B and 3C complete. The maintainer accepted hosted verification, and legacy diagnostic retirement is in review.**  
+Status **Increments 1A, 1B, 2, 3A, 3B and 3C complete. The maintainer accepted hosted verification.**  
 Supporting owner **Foundation**. Registry and Ratings own changes to their application workflows and records.
 
 The [maintainer reference](ai_maintainer_reference.md) describes the running application. The [AI model services design](ai_model_services_design.md) explains current domain patterns and their migration boundary. The [reference index](ai_and_film_analysis_references.md) identifies the evidence behind these decisions. This plan establishes the prerequisites for the [Film Analysis domain and workflow](film_analysis_proposal.md).
