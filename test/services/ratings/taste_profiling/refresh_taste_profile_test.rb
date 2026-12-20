@@ -680,6 +680,11 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     submit([ "Evidence" ])
     winner = nil
+    original_tracer = ActivityMonitoring.operation_tracer
+    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
 
     error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
       refresh do |**|
@@ -693,6 +698,13 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal winner, Ratings::TasteProfileRevision.sole
     assert_equal "Competing profile", winner.profile
     assert_equal winner.taste_profile_synthesis, Ratings::TasteProfileSynthesis.sole
+    superseded = exporter.finished_spans.select { |span| span.attributes["outcome"] == "superseded" }.sole
+    assert_equal "refresh taste profile", superseded.name
+    assert_equal OpenTelemetry::Trace::Status::UNSET, superseded.status.code
+    assert_equal [ "succeeded", "succeeded" ], Foundation::AI::Execution.where(user: @user).pluck(:status)
+  ensure
+    ActivityMonitoring.operation_tracer = original_tracer
+    provider&.shutdown
   end
 
   test "an inactive viewer cannot synthesize or record a profile" do

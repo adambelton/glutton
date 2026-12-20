@@ -115,6 +115,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
       raw = body["usage"] || {}
       assert_equal [ raw["input_tokens"].is_a?(Integer) ? raw["input_tokens"] : nil, raw["output_tokens"] ],
         attempt.values_at(:input_tokens, :output_tokens), scenario
+      assert_nil attempt.cost_usd unless raw.values_at("input_tokens", "output_tokens").all?(Integer)
     end
     assert_empty Ratings::TasteProfile.where(user: @owner)
   end
@@ -189,7 +190,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
   test "the elapsed transport deadline interrupts a request even without a socket timeout" do
     calls = 0
     adapter = Ratings::TasteProfiling::ProfileResponsesAdapter
-    stub_const(adapter, :REQUEST_TIMEOUT_SECONDS, 0.01) do
+    stub_const(adapter, :REQUEST_TIMEOUT_SECONDS, 0.1) do
       error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
         refresh_with_profile_transport(user_id: @owner.id, responder: lambda do |*|
           calls += 1

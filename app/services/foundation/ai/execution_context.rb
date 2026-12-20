@@ -250,6 +250,7 @@ module Foundation
         # against the returned model's registry entry or a registered alias.
         def openai_responses_cost(response, tokens)
           return tokens.reported_cost if tokens.reported_cost.present?
+          return unless tokens.input.is_a?(Integer) && tokens.output.is_a?(Integer)
           return unless response.body.is_a?(Hash) && response.body["model"].is_a?(String)
 
           model = RubyLLM.models.find(response.body.fetch("model"), provider: :openai, config: RubyLLM.config)
