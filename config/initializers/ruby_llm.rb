@@ -1,6 +1,10 @@
 # Scope the acronym to Foundation directories across Rails autoload roots.
 inflector = Rails.autoloaders.main.inflector
-inflector.inflect("ruby_llm_instrumentation" => "RubyLLMInstrumentation")
+inflector.inflect(
+  "ruby_llm_instrumentation" => "RubyLLMInstrumentation",
+  "open_ai_responses_request" => "OpenAIResponsesRequest",
+  "open_ai_responses" => "OpenAIResponses"
+)
 
 default_camelize = inflector.method(:camelize)
 inflector.define_singleton_method(:camelize) do |basename, path|
@@ -13,6 +17,7 @@ require Rails.root.join("lib/foundation/ai/ruby_llm_instrumentation")
 require Rails.root.join("lib/foundation/ai/configuration")
 
 require Rails.root.join("lib/foundation/ai/type_safe_request")
+require Rails.root.join("lib/foundation/ai/open_ai_responses_request")
 
 RubyLLM.configure do |config|
   Foundation::AI::Configuration.apply(config)
@@ -28,4 +33,4 @@ end
 
 # The adapter is opt-in. The admission hook itself must have one identity for
 # the life of the RubyLLM connection class.
-RubyLLM::Transport::Connection.prepend(Foundation::AI::TypeSafeRequest::WireChecks)
+RubyLLM::Transport::Connection.prepend(Foundation::AI::TypeSafeRequest::WireChecks, Foundation::AI::OpenAIResponsesRequest::WireChecks)

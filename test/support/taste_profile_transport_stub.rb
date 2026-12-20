@@ -40,7 +40,7 @@ module TasteProfileTransportStub
     end
   end
 
-  Ratings::TasteProfiling::ProfileResponsesAdapter.prepend(SyntheticConnection)
+  Foundation::AI::OpenAIResponsesRequest::Adapter.prepend(SyntheticConnection)
   Ratings::TasteProfiling::TasteProfileSpecialist.singleton_class.prepend(SyntheticCredentials)
   Foundation::AI::ExecutionContext.singleton_class.prepend(FixtureTransaction)
 

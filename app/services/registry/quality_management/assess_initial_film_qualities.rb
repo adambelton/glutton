@@ -18,6 +18,7 @@ module Registry
       def call(workload_settings: FilmQualityJudge::WORKLOAD_SETTINGS)
         @configuration = workload_settings
         @business_operation_id = SecureRandom.uuid
+        ActivityMonitoring.current_operation_span&.set_ai_business_operation_id(@business_operation_id)
         @policy = Foundation::AI::TypeSafeRequest.new(settings: @configuration)
         available_state = {
           "film_title" => source.fetch("title"),
@@ -79,7 +80,7 @@ module Registry
 
       def judge(state:, questions:)
         execution = Foundation::AI::ExecutionContext.new(user: nil, business_operation_id: @business_operation_id,
-          specialist: FilmQualityJudge, specialist_operation: "assess_film_qualities",
+          specialist: FilmQualityJudge, specialist_operation: FilmQualityJudge::OPERATION,
           instruction_version: CURRENT_VERSION, configuration_version: FilmQualityJudge::CONFIGURATION_VERSION)
         dynamic_questions = questions.transform_values do |question|
           native_type = { "noul" => :probability }.fetch(question.fetch("type"))

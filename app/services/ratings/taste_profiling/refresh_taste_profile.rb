@@ -20,11 +20,11 @@ module Ratings
         links = Monitoring::TraceContext.links_for_ratings(evidence.pluck("rating_id"))
         business_operation_id = SecureRandom.uuid
         attributes = { ActivityMonitoring::Attributes::USER_ID => @user_id,
-          ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID => business_operation_id, "ratings.notes.count" => evidence.size }
+          ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID => business_operation_id, ActivityMonitoring::Attributes::RATINGS_NOTE_COUNT => evidence.size }
         superseded = nil
         revision = ActivityMonitoring.trace_operation("refresh taste profile", links:, attributes:) do |span|
           if unchanged && !policy_outdated
-            span&.set_outcome("unchanged")
+            span&.set_outcome(ActivityMonitoring::ProfileRefreshOutcomes::UNCHANGED)
             next current_profile_revision
           end
 
@@ -34,7 +34,7 @@ module Ratings
           revision = record_and_apply(current_profile_revision:, generation:)
           span&.set_profile_revision_id(revision.id)
           span&.set_profile_synthesis_id(revision.taste_profile_synthesis_id)
-          span&.set_outcome(generation.result["synthesis"].present? ? "published" : "published_without_model")
+          span&.set_outcome(generation.result["synthesis"].present? ? ActivityMonitoring::Outcomes::PUBLISHED : ActivityMonitoring::ProfileRefreshOutcomes::PUBLISHED_WITHOUT_MODEL)
           revision
         rescue Errors::TasteProfileRefreshFailed => error
           raise unless error.reason == :stale_inputs

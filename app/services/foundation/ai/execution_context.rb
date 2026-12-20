@@ -1,7 +1,6 @@
 module Foundation
   module AI
     class ExecutionContext
-      SCOPE = OpenTelemetry::Context.create_key("glutton.ai.operation")
       INVOCATION = :glutton_ai_invocation
       IDENTIFIER = /\A[a-zA-Z0-9][a-zA-Z0-9_.:\/-]{0,127}\z/
       UUID = /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i
@@ -20,7 +19,7 @@ module Foundation
       private_constant :FailureKinds
 
       def self.current
-        OpenTelemetry::Context.value(SCOPE)
+        ActivityMonitoring.ai_execution_scope
       end
 
       def self.invocation
@@ -84,7 +83,7 @@ module Foundation
         @requested_provider = declared[:provider].to_s if declared[:provider].is_a?(String) || declared[:provider].is_a?(Symbol)
         @requested_model = declared[:model] if declared[:model].is_a?(String)
 
-        OpenTelemetry::Context.with_value(SCOPE, self) do
+        ActivityMonitoring.with_ai_execution_scope(self) do
           preflight&.call
           yield(**selection).tap { raise Errors::ExecutionUnavailable if @unavailable }
         rescue Errors::ExecutionUnavailable
@@ -146,7 +145,7 @@ module Foundation
       private
 
       def create_execution(resolved_provider: nil, resolved_model: nil, rejected: false)
-        span = OpenTelemetry::Trace.current_span.context
+        trace = ActivityMonitoring.current_trace
         Execution.transaction do
           if @user.present?
             owner = Identity::User.lock.find_by(id: @user.id, deletion_replay_id: @user.deletion_replay_id)
@@ -156,7 +155,7 @@ module Foundation
           rejection = rejected ? { status: Execution::Statuses::REJECTED, failure_kind: FailureKinds::PREFLIGHT, completed_at: started_at } : {}
           execution = Execution.create!(**@metadata, **rejection, business_operation_id: @business_operation_id, user: @user, started_at:,
             requested_provider: @requested_provider, requested_model: @requested_model, resolved_provider:, resolved_model:,
-            trace_id: (span.hex_trace_id if span.valid?), span_id: (span.hex_span_id if span.valid?))
+            trace_id: trace&.trace_id, span_id: trace&.span_id)
           if @capture_input
             ExecutionContent.create!(execution:, input: @capture_input)
           end
@@ -172,18 +171,11 @@ module Foundation
         end
 
         def correlate!
-          context = OpenTelemetry::Trace.current_span.context
-          return unless context.valid?
-
-          span = OpenTelemetry::Trace.current_span
-          span.set_attribute(ActivityMonitoring::Attributes::AI_EXECUTION_ID, @execution.id)
-          span.set_attribute(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID, @execution.business_operation_id)
-          span.set_attribute(ActivityMonitoring::Attributes::AI_SPECIALIST, @execution.specialist)
-          span.set_attribute(ActivityMonitoring::Attributes::AI_SPECIALIST_OPERATION, @execution.specialist_operation)
-          return if @span_recorded
+          trace = ActivityMonitoring.correlate_ai_execution(@execution)
+          return if trace.nil? || @span_recorded
 
           persist do
-            updated = Execution.where(id: @execution.id).update_all(trace_id: context.hex_trace_id, span_id: context.hex_span_id)
+            updated = Execution.where(id: @execution.id).update_all(trace_id: trace.trace_id, span_id: trace.span_id)
             raise Errors::ExecutionUnavailable if updated.zero?
           end
           @span_recorded = true
@@ -200,15 +192,7 @@ module Foundation
           @attempted
         end
 
-        def observe(attempt, entry, error:, observed_usage:, raw_response:)
-          tokens = entry.succeeded? || observed_usage ? entry.tokens : RubyLLM::Tokens.new
-          cost = entry.cost.total if entry.succeeded? || observed_usage
-          cost = tokens.reported_cost if error.is_a?(Errors::UnpricedModelResponse)
-          response = error.response if error.respond_to?(:response)
-          response ||= raw_response
-          if entry.provider == "openai" && response.is_a?(Faraday::Response) && response.env&.url.to_s.end_with?("/responses")
-            cost = openai_responses_cost(response, tokens)
-          end
+        def observe(attempt, entry, error:, response:, tokens:, cost:, **provider_identifiers)
           cost_source = tokens.reported_cost.nil? ? ExecutionAttempt::CostSources::ESTIMATED : ExecutionAttempt::CostSources::REPORTED unless cost.nil?
           responded = entry.succeeded? || response.present?
           failure_kind = if !entry.succeeded? && response&.status.to_i.between?(200, 299)
@@ -221,7 +205,7 @@ module Foundation
 
           persist do
             attempt.observe!(status: entry.status.to_s, delivery: (responded ? ExecutionAttempt::DeliveryOutcomes::RESPONDED : ExecutionAttempt::DeliveryOutcomes::UNKNOWN),
-              failure_kind:, tokens:, cost:, cost_source:, **provider_identifiers(response))
+              failure_kind:, tokens:, cost:, cost_source:, **provider_identifiers)
           end
         end
 
@@ -241,33 +225,6 @@ module Foundation
         rescue ActiveRecord::ActiveRecordError, Errors::ExecutionUnavailable
           @persistence_failed = true
           raise Errors::ExecutionUnavailable, "AI execution accounting failed", cause: nil
-        end
-
-        private
-
-        # The native tracker can fall back to requested-model pricing when the
-        # provider returns an unknown model. Price the observed Responses usage
-        # against the returned model's registry entry or a registered alias.
-        def openai_responses_cost(response, tokens)
-          return tokens.reported_cost if tokens.reported_cost.present?
-          return unless tokens.input.is_a?(Integer) && tokens.output.is_a?(Integer)
-          return unless response.body.is_a?(Hash) && response.body["model"].is_a?(String)
-
-          model = RubyLLM.models.find(response.body.fetch("model"), provider: :openai, config: RubyLLM.config)
-          RubyLLM::Cost.new(tokens:, model:).total
-        rescue RubyLLM::ModelNotFoundError
-          nil
-        end
-
-        def provider_identifiers(response)
-          return {} unless response.is_a?(Faraday::Response)
-
-          request_id = response.headers["x-request-id"]
-          response_id = response.body["id"] if response.body.is_a?(Hash)
-          {
-            provider_request_id: (request_id if request_id.is_a?(String) && /\Areq[_-][a-zA-Z0-9-]{1,100}\z/.match?(request_id)),
-            provider_response_id: (response_id if response_id.is_a?(String) && /\A(?:resp_|chatcmpl-)[a-zA-Z0-9-]{1,100}\z/.match?(response_id))
-          }
         end
       end
     end

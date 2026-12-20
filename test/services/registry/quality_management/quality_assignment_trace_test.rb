@@ -83,6 +83,10 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     execution = executions.find_by!(business_operation_id: assessment.output.fetch("business_operation_id"))
     assert_equal "succeeded", execution.status
     assert_equal "succeeded", execution.attempts.sole.status
+    operation = @exporter.finished_spans.select { |span| span.name == "Registry::QualityManagement::AssignInitialFilmQualities#call" }.sole
+    assert_equal "superseded", operation.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
+    assert_equal OpenTelemetry::Trace::Status::UNSET, operation.status.code
+    assert_equal execution.business_operation_id, operation.attributes.fetch(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID)
   end
 
   test "a post-dispatch accounting failure leaves a pending attempt and the job does not resend" do

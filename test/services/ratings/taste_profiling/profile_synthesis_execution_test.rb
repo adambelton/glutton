@@ -7,7 +7,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
 
   setup do
-    @legacy = JSON.parse(file_fixture("profile_legacy_responses.json").read)
+    @legacy = JSON.parse(file_fixture("profile_legacy_requests.json").read)
     @owner = Identity::UserGuest.create!
     @ratings = [
       add_profile_evidence(@owner, notes: "L’effroi grew with each silence."),
@@ -50,6 +50,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     assert_equal({ "input" => 12, "output" => 4 }, saved.dig("synthesis", "usage"))
     assert_equal "gpt-4.1-mini", saved.dig("synthesis", "model")
     assert_equal execution.business_operation_id, saved.fetch("business_operation_id")
+    assert_equal 1, Foundation::AI::Execution.where(user: @owner).count
     assert_equal "succeeded", execution.status
     attempt = execution.attempts.sole
     assert_equal [ "responded", "succeeded", 7, 4, 5, 2, "estimated" ],
@@ -162,7 +163,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     assert_empty execution.attempts
   end
 
-  test "timeout and HTTP failure each dispatch once and account delivery independently" do
+  test "a transport timeout fails once with unknown delivery and usage" do
     calls = 0
     error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
       refresh_with_profile_transport(user_id: @owner.id, responder: lambda do |*|
@@ -172,24 +173,68 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     end
     assert_equal :provider_failure, error.reason
     assert_equal 1, calls
-    assert_equal [ "failed", "unknown", "timeout", nil ],
-      execution.attempts.sole.values_at(:status, :delivery, :failure_kind, :cost_usd)
+    assert_equal [ "failed", "timeout" ], execution.values_at(:status, :failure_kind)
+    assert_equal [ "failed", "unknown", "timeout", nil, nil, nil ],
+      execution.attempts.sole.values_at(:status, :delivery, :failure_kind, :input_tokens, :output_tokens, :cost_usd)
+  end
 
-    error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
-      refresh_with_profile_transport(user_id: @owner.id, responder: lambda do |*|
-        calls += 1
-        [ 503, { "error" => { "message" => "private provider failure" } } ]
-      end)
+  test "HTTP errors retain native failure classification and redirects cannot complete" do
+    { 302 => "provider_error", 401 => "provider_error", 429 => "rate_limit", 503 => "provider_error" }.each do |status, failure_kind|
+      calls = 0
+      error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
+        refresh_with_profile_transport(user_id: @owner.id, responder: lambda do |*|
+          calls += 1
+          [ status, { "error" => { "message" => "private provider failure" } } ]
+        end)
+      end
+      assert_equal :provider_failure, error.reason
+      assert_nil error.cause
+      assert_equal 1, calls
+      assert_equal [ "failed", failure_kind ], execution.values_at(:status, :failure_kind)
+      assert_equal [ "failed", "responded", failure_kind, nil, nil, nil ],
+        execution.attempts.sole.values_at(:status, :delivery, :failure_kind, :input_tokens, :output_tokens, :cost_usd)
     end
-    assert_equal :provider_failure, error.reason
-    assert_equal 2, calls
-    assert_equal [ "failed", "responded", "provider_error", nil ],
-      execution.attempts.sole.values_at(:status, :delivery, :failure_kind, :cost_usd)
+    assert_empty Ratings::TasteProfile.where(user: @owner)
+  end
+
+  test "malformed HTTP 200 JSON is a responded technical failure" do
+    error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
+      refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, '{"output":' ] })
+    end
+    assert_equal :invalid_response, error.reason
+    assert_equal [ "failed", "invalid_response" ], execution.values_at(:status, :failure_kind)
+    assert_equal [ "failed", "responded", "invalid_response", nil, nil ],
+      execution.attempts.sole.values_at(:status, :delivery, :failure_kind, :input_tokens, :output_tokens)
+  end
+
+  test "unexpected tool calls and continuation cannot trigger another synthesis round" do
+    tool = { "type" => "function_call", "name" => "unexpected_tool", "call_id" => "call_fixture", "arguments" => "{}" }
+    payloads = [
+      empty_response.tap { |body| body.fetch("output") << tool },
+      empty_response.merge("status" => "in_progress")
+    ]
+    payloads.each do |body|
+      calls = 0
+      assert_difference "Foundation::AI::Execution.count", 1 do
+        error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
+          refresh_with_profile_transport(user_id: @owner.id, responder: lambda do |*|
+            calls += 1
+            [ 200, body ]
+          end)
+        end
+        assert_equal :invalid_response, error.reason
+      end
+      assert_equal 1, calls
+      assert_equal [ "failed", "invalid_response" ], execution.values_at(:status, :failure_kind)
+      assert_equal [ "failed", "responded", "invalid_response", 12, 4 ],
+        execution.attempts.sole.values_at(:status, :delivery, :failure_kind, :input_tokens, :output_tokens)
+    end
+    assert_empty Ratings::TasteProfile.where(user: @owner)
   end
 
   test "the elapsed transport deadline interrupts a request even without a socket timeout" do
     calls = 0
-    adapter = Ratings::TasteProfiling::ProfileResponsesAdapter
+    adapter = Foundation::AI::OpenAIResponsesRequest::Adapter
     stub_const(adapter, :REQUEST_TIMEOUT_SECONDS, 0.1) do
       error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
         refresh_with_profile_transport(user_id: @owner.id, responder: lambda do |*|

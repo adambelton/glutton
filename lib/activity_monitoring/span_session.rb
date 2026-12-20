@@ -20,7 +20,12 @@ module ActivityMonitoring
 
     def finish(error: nil, expected_failure: false)
       if error
-        expected_failure ? @record.record_expected_failure(error) : @record.record_failure(error)
+        if expected_failure
+          outcome = expected_failure == true ? Outcomes::REJECTED : expected_failure
+          @record.record_expected_failure(error, outcome:)
+        else
+          @record.record_failure(error)
+        end
       end
     ensure
       OpenTelemetry::Context.detach(@token)

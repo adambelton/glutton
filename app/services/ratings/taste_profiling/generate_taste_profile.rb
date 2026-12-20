@@ -39,7 +39,7 @@ module Ratings
           [ "", [], "", nil ]
         end
         @result = { "evidence" => @evidence, "profile" => profile, "summary" => summary,
-          "annotations" => annotations, "synthesis" => synthesis, "trace_id" => trace_id,
+          "annotations" => annotations, "synthesis" => synthesis, "trace_id" => ActivityMonitoring.current_trace&.trace_id,
           "provider_response" => @provider_response }
         @result["business_operation_id"] = business_operation_id if synthesis.present?
         self
@@ -104,11 +104,6 @@ module Ratings
         (@note_changes.pluck("after_rating_id") + prior_ids).compact.to_set
       end
 
-      def trace_id
-        span = OpenTelemetry::Trace.current_span.context
-        span.hex_trace_id if span.valid?
-      end
-
       def request_synthesis(user:, business_operation_id:, context:)
         evidence = JSON.generate(synthesis_input)
         bytes = evidence.bytesize + INSTRUCTIONS.bytesize + JSON.generate(SCHEMA).bytesize
@@ -116,6 +111,7 @@ module Ratings
         execution = Foundation::AI::ExecutionContext.new(user:, business_operation_id:, specialist: TasteProfileSpecialist,
           specialist_operation: TasteProfileSpecialist::OPERATION, configuration_version: TasteProfileSpecialist::CONFIGURATION_VERSION,
           instruction_version: CURRENT_VERSION, schema_version: CURRENT_VERSION)
+        request = Foundation::AI::OpenAIResponsesRequest.new(schema: SCHEMA)
         response = execution.run(preflight: -> { raise ArgumentError, "Profile synthesis input limit" if over_limit }) do
           specialist = TasteProfileSpecialist.new(context:).with_instructions(INSTRUCTIONS)
             .with_schema(name: "taste_profile", schema: SCHEMA, strict: true)
@@ -126,11 +122,12 @@ module Ratings
             payload.delete(:include)
             @input << { "phase" => "synthesize-taste-profile", "request" => payload }
           end
-          specialist.ask(evidence)
+          specialist.ask_later(evidence)
+          request.run { specialist.generate }
         end
 
         raw = response.raw
-        @provider_response = raw.env[ProfileResponsesAdapter::RESULT]
+        @provider_response = request.result
         @provider_response.merge("provider" => "openai", "model" => raw.body.fetch("model"),
           "usage" => { "input" => raw.body.dig("usage", "input_tokens"), "output" => raw.body.dig("usage", "output_tokens") },
           "settings" => CONFIGURATION.except("model").merge("requested_model" => CONFIGURATION.fetch("model")))
@@ -159,7 +156,7 @@ module Ratings
         provenance["basis"] = recorded_synthesis_basis if @previous_profile_basis.present?
         [ profile, annotations, summary, provenance.merge("provider" => provider, "model" => model, "usage" => usage.slice("input", "output")) ]
       rescue Errors::TasteProfileRefreshFailed
-        ActivityMonitoring.current_operation_span&.set_outcome("rejected")
+        ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::Outcomes::REJECTED)
         raise
       end
 

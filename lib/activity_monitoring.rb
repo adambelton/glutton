@@ -13,7 +13,9 @@ module ActivityMonitoring
 
   AI_WORKFLOW_TAGS = OpenTelemetry::Context.create_key("glutton.ai.workflow.tags")
   OPERATION_CONTEXT = OpenTelemetry::Context.create_key("glutton.operation.context")
-  private_constant :AI_WORKFLOW_TAGS, :OPERATION_CONTEXT
+  AI_EXECUTION_SCOPE = OpenTelemetry::Context.create_key("glutton.ai.operation")
+  TraceReference = Data.define(:trace_id, :span_id)
+  private_constant :AI_WORKFLOW_TAGS, :OPERATION_CONTEXT, :AI_EXECUTION_SCOPE, :TraceReference
 
   module Scopes
     OPERATIONS = "glutton.operations".freeze
@@ -27,6 +29,35 @@ module ActivityMonitoring
   end
 
   module Attributes
+      module Langfuse
+        TRACE_NAME = "langfuse.trace.name".freeze
+        ENVIRONMENT = "langfuse.environment".freeze
+        TAGS = "langfuse.trace.tags".freeze
+        VERSION = "langfuse.version".freeze
+        TYPE = "langfuse.observation.type".freeze
+        INPUT = "langfuse.observation.input".freeze
+        OUTPUT = "langfuse.observation.output".freeze
+        MODEL = "langfuse.observation.model.name".freeze
+        PARAMETERS = "langfuse.observation.model.parameters".freeze
+        USAGE = "langfuse.observation.usage_details".freeze
+        COST = "langfuse.observation.cost_details".freeze
+        LEVEL = "langfuse.observation.level".freeze
+        RESPONSE_ID = "langfuse.observation.metadata.response_id".freeze
+        RESPONSE_STATUS = "langfuse.observation.metadata.response_status".freeze
+      end
+
+    HTTP_REQUEST_METHOD = OpenTelemetry::SemConv::HTTP::HTTP_REQUEST_METHOD
+    HTTP_RESPONSE_STATUS = OpenTelemetry::SemConv::HTTP::HTTP_RESPONSE_STATUS_CODE
+    ERROR_TYPE = OpenTelemetry::SemConv::ERROR::ERROR_TYPE
+    RATINGS_NOTE_COUNT = "ratings.notes.count".freeze
+    RATINGS_QUALITY_COUNT = "ratings.qualities.count".freeze
+    PROFILE_REFRESH_GENERATION = "profile_refresh.generation".freeze
+    TASTE_PROFILE_SYNTHESIS_ID = "taste_profile_synthesis.id".freeze
+    WORKER_WAIT_SECONDS = {
+      job: "wait.job.seconds", profile_refresh: "wait.profile_refresh.seconds",
+      reassessment: "wait.reassessment.seconds", event_delivery: "wait.event_delivery.seconds"
+    }.freeze
+
     DOMAIN = "glutton.domain".freeze
     FILM_ID = "film.id".freeze
     FILM_QUALITY_ASSESSMENT_ID = "film_quality_assessment.id".freeze
@@ -72,13 +103,35 @@ module ActivityMonitoring
     OPEN_FILM_DEBRIEF = "open film debrief".freeze
   end
 
+  module Outcomes
+    REJECTED = "rejected".freeze
+    PUBLISHED = "published".freeze
+  end
+
   module CommunityOutcomes
     DUPLICATE = "duplicate".freeze
-    PUBLISHED = "published".freeze
+    PUBLISHED = Outcomes::PUBLISHED
     OPENED_EXISTING = "opened_existing".freeze
   end
 
+  module ProfileRefreshOutcomes
+    UNCHANGED = "unchanged".freeze
+    PUBLISHED_WITHOUT_MODEL = "published_without_model".freeze
+  end
+
+  module IdentityOutcomes
+    SIGN_IN_REQUIRED = "sign_in_required".freeze
+    REGISTRATION_UNAVAILABLE = "registration_unavailable".freeze
+    REGISTRATION_CONFLICT = "registration_conflict".freeze
+  end
+
+  module WorkerOutcomes
+    HEALTHY = "healthy".freeze
+    OVERDUE = "overdue".freeze
+  end
+
   module AssessmentOutcomes
+    ALREADY_ASSIGNED = "already_assigned".freeze
     ALREADY_ASSESSED = "already_assessed".freeze
     NO_QUALITIES = "no_qualities".freeze
     ASSESSED = "assessed".freeze
@@ -111,8 +164,8 @@ module ActivityMonitoring
         span = original.dup
         exception_type = Array(original.events).filter_map { |event| event.attributes&.fetch(OpenTelemetry::SemConv::EXCEPTION::EXCEPTION_TYPE, nil) }.first
         if exception_type
-          span.attributes = (original.attributes || {}).merge(OpenTelemetry::SemConv::ERROR::ERROR_TYPE => exception_type)
-          span.total_recorded_attributes += 1 unless original.attributes&.key?(OpenTelemetry::SemConv::ERROR::ERROR_TYPE)
+          span.attributes = (original.attributes || {}).merge(Attributes::ERROR_TYPE => exception_type)
+          span.total_recorded_attributes += 1 unless original.attributes&.key?(Attributes::ERROR_TYPE)
         end
         if span.instrumentation_scope.name == Scopes::RUBY_LLM
           span.attributes = span.attributes.to_h.except(*Attributes::RUBY_LLM_REDACTED_ATTRIBUTES)
@@ -183,6 +236,41 @@ module ActivityMonitoring
       session.record { |span| yield span }
     end
 
+    def trace_http_request(name, request:)
+      attributes = { Attributes::HTTP_REQUEST_METHOD => request.request_method, Attributes::REQUEST_ID => request.request_id }
+      trace_operation(name, parent: nil, kind: :server, attributes:) { |span| yield span }
+    end
+
+    # Wakeup dispatch serves unrelated publishers. Individual deliveries
+    # reattach to the trace captured with their persisted domain event.
+    def without_inherited_trace(&block)
+      OpenTelemetry::Context.with_current(OpenTelemetry::Context.empty, &block)
+    end
+
+    def ai_execution_scope
+      OpenTelemetry::Context.value(AI_EXECUTION_SCOPE)
+    end
+
+    def with_ai_execution_scope(scope, &block)
+      OpenTelemetry::Context.with_value(AI_EXECUTION_SCOPE, scope, &block)
+    end
+
+    def current_trace
+      trace_reference(OpenTelemetry::Trace.current_span.context)
+    end
+
+    def correlate_ai_execution(execution)
+      span = OpenTelemetry::Trace.current_span
+      reference = trace_reference(span.context)
+      OperationSpan.new(span).correlate_ai_execution(execution) if reference.present?
+      reference
+    end
+
+    def trace_reference(context)
+      TraceReference.new(trace_id: context.hex_trace_id, span_id: context.hex_span_id) if context.valid?
+    end
+    private :trace_reference
+
     def trace_ai_workflow(name, scope:, tags:, input:, provider: ai_tracer_provider, environment: Rails.application.config.x.langfuse_environment, version: nil)
       tracer = ai_tracer(scope, provider:)
       context = OpenTelemetry::Context.empty.set_value(OPERATION_CONTEXT, operation_context).set_value(AI_WORKFLOW_TAGS, tags)
@@ -214,7 +302,8 @@ module ActivityMonitoring
     private :operation_context
 
     def current_operation_span
-      OperationSpan.new(OpenTelemetry::Trace.current_span(operation_context)) if operation_tracer
+      span = OpenTelemetry::Trace.current_span(operation_context)
+      OperationSpan.new(span) if operation_tracer || span.context.valid?
     end
 
     def traceparent

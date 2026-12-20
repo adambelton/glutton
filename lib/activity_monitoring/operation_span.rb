@@ -5,13 +5,13 @@ module ActivityMonitoring
     end
 
     def record_failure(error)
-      @span.set_attribute(OpenTelemetry::SemConv::ERROR::ERROR_TYPE, error.class.name)
+      @span.set_attribute(Attributes::ERROR_TYPE, error.class.name)
       @span.status = OpenTelemetry::Trace::Status.error
     end
 
-    def record_expected_failure(error)
+    def record_expected_failure(error, outcome: Outcomes::REJECTED)
       @span.set_attribute(Attributes::REJECTION_TYPE, error.class.name)
-      set_outcome("rejected")
+      set_outcome(outcome)
     end
 
     def set_operation(operation)
@@ -35,7 +35,30 @@ module ActivityMonitoring
     end
 
     def set_profile_synthesis_id(id)
-      @span.set_attribute("taste_profile_synthesis.id", id)
+      @span.set_attribute(Attributes::TASTE_PROFILE_SYNTHESIS_ID, id)
+    end
+
+    def set_profile_refresh_generation(generation)
+      @span.set_attribute(Attributes::PROFILE_REFRESH_GENERATION, generation)
+    end
+
+    def set_film_quality_assessment_id(id)
+      @span.set_attribute(Attributes::FILM_QUALITY_ASSESSMENT_ID, id)
+    end
+
+    def set_rating_quality_assessment_id(id)
+      @span.set_attribute(Attributes::RATING_QUALITY_ASSESSMENT_ID, id)
+    end
+
+    def set_ai_business_operation_id(id)
+      @span.set_attribute(Attributes::AI_BUSINESS_OPERATION_ID, id)
+    end
+
+    def correlate_ai_execution(execution)
+      @span.set_attribute(Attributes::AI_EXECUTION_ID, execution.id)
+      set_ai_business_operation_id(execution.business_operation_id)
+      @span.set_attribute(Attributes::AI_SPECIALIST, execution.specialist)
+      @span.set_attribute(Attributes::AI_SPECIALIST_OPERATION, execution.specialist_operation)
     end
 
     def profile_refresh_requested
@@ -50,17 +73,17 @@ module ActivityMonitoring
       set_outcome(outcome.to_s)
       @span.set_attribute(Attributes::ATTEMPT, attempt)
       @span.set_attribute(Attributes::DELIVERY_AGE_MS, age_ms)
-      @span.set_attribute(OpenTelemetry::SemConv::ERROR::ERROR_TYPE, error_type) if error_type.present?
+      @span.set_attribute(Attributes::ERROR_TYPE, error_type) if error_type.present?
       @span.status = OpenTelemetry::Trace::Status.error if outcome == :failed
     end
 
     def set_overdue_wait(kind, seconds)
       @span.set_attribute(Attributes::OVERDUE, true)
-      @span.set_attribute("wait.#{kind}.seconds", seconds)
+      @span.set_attribute(Attributes::WORKER_WAIT_SECONDS.fetch(kind), seconds)
     end
 
     def set_http_response(response)
-      @span.set_attribute(OpenTelemetry::SemConv::HTTP::HTTP_RESPONSE_STATUS_CODE, response.status)
+      @span.set_attribute(Attributes::HTTP_RESPONSE_STATUS, response.status)
       @span.status = OpenTelemetry::Trace::Status.error if response.server_error?
     end
   end

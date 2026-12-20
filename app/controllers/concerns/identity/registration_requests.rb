@@ -8,11 +8,11 @@ module Identity
     included do
       before_action :registration_headers
       rescue_from Identity::Errors::RegistrationUnavailable do
-        ActivityMonitoring.current_operation_span&.set_outcome("registration_unavailable")
+        ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::IdentityOutcomes::REGISTRATION_UNAVAILABLE)
         render ::Views::Identity::RegistrationUnavailable.new, status: :unprocessable_entity
       end
       rescue_from Identity::Errors::RegistrationConflict do
-        ActivityMonitoring.current_operation_span&.set_outcome("registration_conflict")
+        ActivityMonitoring.current_operation_span&.set_outcome(ActivityMonitoring::IdentityOutcomes::REGISTRATION_CONFLICT)
         render ::Views::Identity::RegistrationConflict.new(warning: current_user&.sign_out_warning), status: :conflict
       end
       rescue_from Identity::Errors::ConfirmationDeliveryLimited do

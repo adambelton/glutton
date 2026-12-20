@@ -4,8 +4,8 @@ module Monitoring
       instrument_operations_on(singleton_class, methods, ".", expected_failure:, operation_method:)
     end
 
-    def instrument_operations(*methods)
-      instrument_operations_on(self, methods, "#")
+    def instrument_operations(*methods, expected_failure: nil)
+      instrument_operations_on(self, methods, "#", expected_failure:)
     end
 
     private
@@ -20,7 +20,7 @@ module Monitoring
           ActiveSupport::Notifications.instrument(ActivityMonitoring::OPERATION_NOTIFICATION, operation:, domain:) do |payload|
             super(*args, **kwargs, &block)
           rescue StandardError => error
-            payload[:expected_failure] = true if expected_failure&.call(error)
+            payload[:expected_failure] = expected_failure&.call(error)
             raise
           end
         end

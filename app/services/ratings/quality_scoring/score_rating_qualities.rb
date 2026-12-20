@@ -45,15 +45,14 @@ module Ratings
         attributes = {
           ActivityMonitoring::Attributes::RATING_ID => rating.id,
           ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID => judgment_session.business_operation_id,
-          "ratings.notes.count" => notes.size, "ratings.qualities.count" => qualities.size
+          ActivityMonitoring::Attributes::RATINGS_NOTE_COUNT => notes.size, ActivityMonitoring::Attributes::RATINGS_QUALITY_COUNT => qualities.size
         }
         supersession = nil
         assessment = ActivityMonitoring.trace_operation(TRACE_NAME, attributes:) do |operation_span|
-          span = OpenTelemetry::Trace.current_span
-          trace_id = span.context.hex_trace_id if span.context.valid?
+          trace_id = ActivityMonitoring.current_trace&.trace_id
           assessment = assess_and_record(rating:, notes:, qualities:, profile_revision:, trace_id:, journal_evidence:, judgment_session:)
           operation_span&.set_outcome(assessment_outcome(assessment))
-          span.set_attribute(ActivityMonitoring::Attributes::RATING_QUALITY_ASSESSMENT_ID, assessment.id) if assessment.present?
+          operation_span&.set_rating_quality_assessment_id(assessment.id) if assessment.present?
           assessment
         rescue Errors::QualityAssessmentFailed => error
           raise unless error.reason == :stale_rating

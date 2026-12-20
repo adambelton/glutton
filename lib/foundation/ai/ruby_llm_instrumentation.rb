@@ -1,6 +1,8 @@
 module Foundation
   module AI
     module RubyLLMInstrumentation
+      RETURNED_MODEL_FOR_PRICING = :glutton_returned_model_for_pricing
+
       # RubyLLM emits a chat event per fallback candidate. This boundary covers
       # one model round including its fallback candidates, before tools run.
       module ChatRounds
@@ -54,10 +56,45 @@ module Foundation
           super.tap do
             attempt = @foundation_attempts&.delete(entry)
             if attempt
-              error, observed_usage = @foundation_failures&.[](entry)
-              ExecutionContext.invocation.observe(attempt, entry, error:, observed_usage:, raw_response: @foundation_response)
+              record_attempt(attempt, entry)
             end
           end
+        end
+
+        def record_attempt(attempt, entry)
+          error, observed_usage = @foundation_failures&.[](entry)
+          response = error.response if error.respond_to?(:response)
+          response ||= @foundation_response
+          tokens = entry.succeeded? || observed_usage ? entry.tokens : RubyLLM::Tokens.new
+          cost = attempt_cost(entry, tokens:, error:, response:) if entry.succeeded? || observed_usage
+          ExecutionContext.invocation.observe(attempt, entry, error:, response:, tokens:, cost:, **provider_identifiers(response))
+        end
+
+        def attempt_cost(entry, tokens:, error:, response:)
+          return tokens.reported_cost if tokens.reported_cost.present? || error.is_a?(Errors::UnpricedModelResponse)
+
+          returned_model = response.env[RETURNED_MODEL_FOR_PRICING] if response.is_a?(Faraday::Response) && response.env
+          return entry.cost.total if returned_model.nil?
+          return unless returned_model.present? && tokens.input.is_a?(Integer) && tokens.output.is_a?(Integer)
+
+          # The native tracker falls back to the requested model's price when
+          # resolution fails. An explicitly supplied returned model must price
+          # using its own catalog entry, or remain unknown.
+          model = RubyLLM.models.find(returned_model, provider: entry.provider, config: @config)
+          RubyLLM::Cost.new(tokens:, model:).total
+        rescue RubyLLM::ModelNotFoundError
+          nil
+        end
+
+        def provider_identifiers(response)
+          return {} unless response.is_a?(Faraday::Response)
+
+          request_id = response.headers["x-request-id"]
+          response_id = response.body["id"] if response.body.is_a?(Hash)
+          {
+            provider_request_id: (request_id if request_id.is_a?(String) && /\Areq[_-][a-zA-Z0-9-]{1,100}\z/.match?(request_id)),
+            provider_response_id: (response_id if response_id.is_a?(String) && /\A(?:resp_|chatcmpl-)[a-zA-Z0-9-]{1,100}\z/.match?(response_id))
+          }
         end
       end
 

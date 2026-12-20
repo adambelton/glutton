@@ -2,7 +2,12 @@ module Registry
   module QualityManagement
     class AssignInitialFilmQualities
       extend Monitoring::Instrumentation
-      instrument_operations :call
+      instrument_operations :call, expected_failure: ->(error) do
+        if error.is_a?(Errors::AssignmentFailed)
+          { stale_inputs: ActivityMonitoring::AssessmentOutcomes::SUPERSEDED,
+            already_assigned: ActivityMonitoring::AssessmentOutcomes::ALREADY_ASSIGNED }[error.reason]
+        end
+      end
 
       def self.call(film_id:, workload_settings: FilmQualityJudge::WORKLOAD_SETTINGS)
         new(film_id:, workload_settings:).call
@@ -21,8 +26,7 @@ module Registry
         source = { "title" => film.title, "tmdb_id" => film.tmdb_id, "tmdb_metadata" => film.tmdb_metadata,
           "wikidata_id" => film.wikidata_id, "wikipedia_context" => film.wikipedia_context }.deep_dup
         definitions, categories = capture_vocabulary
-        span = OpenTelemetry::Trace.current_span.context
-        assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:, trace_id: (span.hex_trace_id if span.valid?))
+        assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:, trace_id: ActivityMonitoring.current_trace&.trace_id)
         assessment_error = nil
         begin
           assessment.call(workload_settings: @workload_settings)
@@ -32,7 +36,7 @@ module Registry
         film_quality_assessment = Film.transaction do
           FilmQualityAssessment.record!(film: Film.lock.find(@film_id), assessment:)
         end
-        OpenTelemetry::Trace.current_span.set_attribute(ActivityMonitoring::Attributes::FILM_QUALITY_ASSESSMENT_ID, film_quality_assessment.id)
+        ActivityMonitoring.current_operation_span&.set_film_quality_assessment_id(film_quality_assessment.id)
         raise assessment_error if assessment_error
 
         assigned_film = Film.transaction do

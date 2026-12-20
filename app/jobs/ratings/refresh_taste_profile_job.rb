@@ -20,7 +20,7 @@ module Ratings
       TasteProfiling::RefreshOwnTasteProfile.authorize!(user_id:) if manual
       request = TasteProfileRefreshRequest.find_by(user_id:)
       if request.present?
-        OpenTelemetry::Trace.current_span.set_attribute("profile_refresh.generation", request.generation)
+        ActivityMonitoring.current_operation_span&.set_profile_refresh_generation(request.generation)
         request.begin_processing!(job_id:)
       end
       TasteProfiling::RefreshTasteProfile.call(user_id:)

@@ -5,7 +5,7 @@ require "dotenv"
 class TasteProfileLiveTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
 
-  class BudgetedAdapter < Ratings::TasteProfiling::ProfileResponsesAdapter
+  class BudgetedAdapter < Foundation::AI::OpenAIResponsesRequest::Adapter
     RESERVE_USD = BigDecimal("0.10")
     MAX_REQUEST_BYTES = 20_000
     MAX_CALLS = 2

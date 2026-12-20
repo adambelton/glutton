@@ -6,7 +6,7 @@ module Ratings
       OPERATION = "synthesize_taste_profile".freeze
 
       def self.context
-        RubyLLM.context { |config| config.faraday_adapter = ProfileResponsesAdapter }
+        RubyLLM.context { |config| config.faraday_adapter = Foundation::AI::OpenAIResponsesRequest::Adapter }
       end
 
       model CONFIGURATION.fetch("model"), provider: :openai, protocol: :responses
