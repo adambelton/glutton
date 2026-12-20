@@ -160,6 +160,9 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     assert_equal [ false, [ "reasoning.encrypted_content" ], false, 3_200 ],
       request.values_at("stream", "include", "store", "max_output_tokens")
     assert_equal true, request.dig("text", "format", "strict")
+    assert_equal [ "gpt-6.1-terra", "low", 3_200, 4_000_000 ],
+      revision.taste_profile_synthesis.output.dig("synthesis", "settings").values_at(
+        "requested_model", "effort", "max_output_tokens", "maximum_request_bytes")
     assert_equal @ratings.map(&:id), profile_input(request).fetch("note_changes").pluck("after_rating_id")
     assert_equal({ "input" => 100, "output" => 20 }, revision.taste_profile_synthesis.output.dig("synthesis", "usage"))
     assert_in_delta 0.0001715, revision.taste_profile_synthesis.output.dig("synthesis", "estimated_cost_usd"), 0.000000001
@@ -206,6 +209,11 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     replies = [
       [ 200, with_text('{"profile":7,"summary":"","conclusions":[]}') ],
       [ 200, empty_response.merge("status" => "incomplete") ],
+      [ 200, empty_response.merge("output" => "Malformed private output") ],
+      [ 200, empty_response.merge("output" => { "unexpected" => "private output" }) ],
+      [ 200, empty_response.merge("output" => [ { "type" => "mcp_approval_request", "arguments" => "{}" } ]) ],
+      [ 200, empty_response.deep_merge("usage" => { "output_tokens_details" => "invalid detail" }) ],
+      [ 200, empty_response.deep_merge("usage" => { "output_tokens" => [ "invalid count" ] }) ],
       [ 200, empty_response.deep_merge("usage" => { "output_tokens" => "invalid" }) ],
       [ 200, with_text("", { "type" => "refusal", "refusal" => "refused" }) ],
       [ 200, empty_response.merge("output" => [ { "type" => "function_call", "call_id" => "call_1", "name" => "unexpected", "arguments" => "{}" } ]) ],
@@ -222,6 +230,14 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
       assert_equal 1, calls
       assert_equal current, current.taste_profile.reload.current_revision
     end
+  end
+
+  test "an unexpected failure outside the native parser retains its original exception" do
+    responder = ->(*) { "application defect".zero? }
+    error = assert_raises(NoMethodError) do
+      refresh_with_profile_transport(user_id: @owner.id, responder:)
+    end
+    assert_equal :zero?, error.name
   end
 
   private

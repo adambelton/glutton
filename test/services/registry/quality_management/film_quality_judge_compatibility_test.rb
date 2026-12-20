@@ -27,6 +27,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     reply = @legacy.fetch("response")
     malformed_responses = [
       reply.merge("answers" => reply.fetch("answers").except("quality_19")),
+      reply.merge("answers" => "SYNTHETIC_MALFORMED_JEV_ANSWER"),
       reply.deep_merge("answers" => { "unexpected" => { "type" => "noul", "noul" => 0.8 } }),
       reply.deep_merge("answers" => { "quality_19" => { "type" => "choice" } }),
       reply.deep_merge("answers" => { "quality_19" => { "type" => "refusal" } }),
@@ -36,7 +37,8 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
       reply.except("usage"),
       reply.merge("usage" => { "input_tokens" => 100 }),
       reply.deep_merge("usage" => { "input_tokens" => -1 }),
-      reply.deep_merge("usage" => { "input_tokens" => "120" })
+      reply.deep_merge("usage" => { "input_tokens" => "120" }),
+      reply.deep_merge("usage" => { "input_tokens" => [ "SYNTHETIC_PRIVATE_JEV_USAGE" ] })
     ]
     malformed_responses.each do |response|
       assessment = assert_rejected(response_http(response), :invalid_response)
@@ -117,6 +119,8 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     assessment = assessment_for
     error = assert_raises(Registry::Errors::AssignmentFailed) { with_assessment_http(http) { assessment.call } }
     assert_equal reason, error.reason
+    assert_nil error.cause
+    refute_includes error.full_message, "SYNTHETIC_PRIVATE_JEV_USAGE"
     assert_equal 1, http.requests.size
     assert_empty assessment.result.fetch("support")
     assert_empty assessment.result.fetch("selected_quality_ids")

@@ -138,6 +138,49 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     provider&.shutdown
   end
 
+  test "malformed provider output is sanitized before the worker reports the failure" do
+    viewer = Identity::UserGuest.create!
+    2.times { add_profile_evidence(viewer) }
+    dispatch
+    failed_job = jobs.sole
+
+    marker = "SYNTHETIC_PRIVATE_PROFILE_OUTPUT_72f19"
+    body = profile_response(synthesis).merge("output" => marker)
+    install_profile_transport { [ 200, body ] }
+    log = StringIO.new
+    logger = ActiveSupport::Logger.new(log)
+    previous_llm_logger = RubyLLM.config.logger
+    RubyLLM.config.logger = logger
+    Rails.logger.broadcast_to(logger)
+    previous_provider = OpenTelemetry.tracer_provider
+    previous_tracer = ActivityMonitoring.operation_tracer
+    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
+    OpenTelemetry.tracer_provider = provider
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+
+    error = perform_refresh.unhandled_error
+    assert_instance_of Ratings::Errors::TasteProfileRefreshFailed, error
+    assert_equal :invalid_response, error.reason
+    refute error.domain_rejection?
+    assert_nil error.cause
+    assert_includes failed_job.reload.error, "invalid_response"
+    refute_includes failed_job.error, marker
+    refute_includes log.string, marker
+    spans = exporter.finished_spans
+    assert spans.any? { |span| span.name.start_with?("chat ") }
+    assert_equal OpenTelemetry::Trace::Status::ERROR, spans.find { |span| span.name == "refresh taste profile" }.status.code
+    refute_includes spans.map { |span| [ span.attributes, span.events, span.status.description ] }.inspect, marker
+    assert_nil Ratings::TasteProfileRefreshRequest.find_by!(user: viewer).processing_job_id
+  ensure
+    OpenTelemetry.tracer_provider = previous_provider if previous_provider
+    ActivityMonitoring.operation_tracer = previous_tracer if provider
+    provider&.shutdown
+    Rails.logger.stop_broadcasting_to(logger) if logger
+    RubyLLM.config.logger = previous_llm_logger if logger
+  end
+
   test "manual refresh queues immediately without manufacturing pending evidence" do
     viewer = superuser
     guest = Identity::UserGuest.create!

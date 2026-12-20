@@ -16,9 +16,11 @@ module Foundation
         end
 
         # RubyLLM 2.2.3 accounts for usage before returning the raw judgment.
-        # Its cost calculation calls Numeric methods on a string token count.
+        # The native response parser translates malformed answers itself. A bad
+        # token value can still raise in native costing before it returns.
         def self.malformed_usage_error?(error)
-          error.name == :zero? && error.receiver.is_a?(String)
+          error.name == :zero? && error.backtrace_locations&.first&.absolute_path ==
+            "#{Gem.loaded_specs.fetch("ruby_llm").full_gem_path}/lib/ruby_llm/cost.rb"
         end
 
         def self.failure_reason(error)
