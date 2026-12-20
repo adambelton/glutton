@@ -77,6 +77,5 @@
         "strict": true
       }
     }
-  },
-  "incremental_input": "{\"previous_profile\":{\"narrative\":\"Silence can build tension.\",\"claims\":[{\"claim\":\"Silence can build tension.\",\"explanation\":\"Both notes connect quiet to dread.\",\"supporting_notes\":[{\"film_title\":\"Another film with observations\",\"previous_rating_id\":201,\"current_rating_id\":201,\"quotes\":[\"L’effroi grew with each silence.\"],\"retained_quotes\":[\"L’effroi grew with each silence.\"],\"text\":\"L’effroi grew with each silence.\"},{\"film_title\":\"Another film with observations\",\"previous_rating_id\":202,\"current_rating_id\":203,\"quotes\":[\"The silence kept me on edge.\"],\"retained_quotes\":[]}]}]},\"note_changes\":[{\"film_id\":102,\"film_title\":\"Another film with observations\",\"source_paragraphs\":[],\"before\":\"The silence kept me on edge.\",\"after\":\"The extended quiet made the dread build.\",\"before_rating_id\":202,\"after_rating_id\":203}]}"
+  }
 }

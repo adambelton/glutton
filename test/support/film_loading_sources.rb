@@ -17,7 +17,7 @@ module FilmLoadingSources
         @requests << request
         payload = JSON.parse(request.body)
         response = @sources.assess(payload:)
-        yield TmdbHttp::Response.new(code: 200, body: response.to_json)
+        TmdbHttp::Response.new(code: 200, headers: { "content-type" => "application/json" }, body: response.to_json).tap { |reply| yield reply }
       end
     end
 
@@ -62,9 +62,9 @@ module FilmLoadingSources
       client.answer(state: payload.fetch("state"), questions: payload.fetch("questions"), phase: "fake-http")
     end
 
-    def call(tmdb_id:, maximum_requests:, maximum_cost_usd:)
+    def call(tmdb_id:)
       TypeSafeTransportStub.with_http(@http) do
-        Registry::CatalogueMaintenance::LoadFilm.call(tmdb_id:, maximum_requests:, maximum_cost_usd:,
+        Registry::CatalogueMaintenance::LoadFilm.call(tmdb_id:,
           tmdb_client: self, wikidata_client: self, wikipedia_client: self)
       end
     end

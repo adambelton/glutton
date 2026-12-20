@@ -11,8 +11,7 @@ module ActivityMonitoring
   OPERATION_NOTIFICATION = "operation.glutton".freeze
 
   OPERATION_CONTEXT = OpenTelemetry::Context.create_key("glutton.operation.context")
-  TraceReference = Data.define(:trace_id, :span_id)
-  private_constant :OPERATION_CONTEXT, :TraceReference
+  private_constant :OPERATION_CONTEXT
 
   module Activities
     SEARCH_FILMS = :search_films
@@ -87,9 +86,6 @@ module ActivityMonitoring
     PROFILE_REFRESH_REQUESTED = "profile_refresh.requested".freeze
     EVENT_ID = "event.id".freeze
     CORRELATION_ID = "correlation.id".freeze
-    AI_EXECUTION_ID = "glutton.ai.execution.id".freeze
-    AI_SPECIALIST = "glutton.ai.specialist".freeze
-    AI_SPECIALIST_OPERATION = "glutton.ai.specialist.operation".freeze
     AI_BUSINESS_OPERATION_ID = "glutton.ai.business_operation.id".freeze
     SUBSCRIBER = "subscriber".freeze
     DELIVERY_ID = "delivery.id".freeze
@@ -324,22 +320,6 @@ module ActivityMonitoring
     def without_inherited_trace(&block)
       OpenTelemetry::Context.with_current(OpenTelemetry::Context.empty, &block)
     end
-
-    def model_execution_reference
-      trace_reference(OpenTelemetry::Trace.current_span.context)
-    end
-
-    def correlate_ai_execution(execution)
-      span = OpenTelemetry::Trace.current_span
-      reference = trace_reference(span.context)
-      Operation.new(span).correlate_ai_execution(execution) if reference.present?
-      reference
-    end
-
-    def trace_reference(context)
-      TraceReference.new(trace_id: context.hex_trace_id, span_id: context.hex_span_id) if context.valid?
-    end
-    private :trace_reference
 
     # Keep application operations on their original trace while the isolated
     # operation starts its own trace in a dedicated instrumentation pipeline.

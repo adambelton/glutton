@@ -4,24 +4,24 @@ module Ratings
       OPERATION_NAME = "assess-rating-qualities".freeze
       private_constant :OPERATION_NAME
 
-      def self.call(rating_id:)
+      def self.call(rating_id:, context: nil)
         Rating.with_connection do |connection|
           # Single-rating and profile-publication jobs can score the same rating.
           # A session lock serializes them without a transaction around provider I/O.
           key = ActiveRecord::Relation::QueryAttribute.new("lock_key", "ratings.quality_scoring:#{rating_id}", ActiveRecord::Type::String.new)
           connection.exec_query("SELECT pg_advisory_lock(hashtextextended($1, 0))::text", "Rating assessment lock", [ key ])
           begin
-            new(rating_id:).call
+            new(rating_id:, context:).call
           ensure
             connection.exec_query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", "Rating assessment unlock", [ key ])
           end
         end
       end
 
-      def initialize(rating_id:)
-        @rating_id = rating_id
-        @journal_policy = CheckJournalEvidence.question_policy
-        @profile_policy = CheckProfileEvidence.question_policy
+      def initialize(rating_id:, context:)
+        @rating_id, @context = rating_id, context
+        @journal_policy = JournalEvidenceJudge.question_policy
+        @profile_policy = ProfileEvidenceJudge.question_policy
       end
 
       def call
@@ -42,7 +42,7 @@ module Ratings
         end
 
         notes = rating.notes.present? ? { rating.id.to_s => rating.notes } : {}
-        judgment_session = EvidenceJudgmentSession.new(user: rating_film.user)
+        judgment_session = EvidenceJudgmentSession.new(context: @context)
         assessment = ActivityMonitoring.operation(OPERATION_NAME, rating_id: rating.id,
           business_operation_id: judgment_session.business_operation_id, note_count: notes.size, quality_count: qualities.size,
           expected_failure: method(:expected_outcome)) do |operation|

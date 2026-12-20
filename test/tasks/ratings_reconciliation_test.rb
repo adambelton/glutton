@@ -365,7 +365,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
         "usage" => { "input" => 10, "output" => 2 } }
     end)
     with_profile_transport(responder) do
-      stub_const(Ratings::TasteProfiling::GenerateTasteProfile, :INSTRUCTIONS, "Previous synthesis policy") do
+      stub_const(Ratings::TasteProfiling::TasteProfileSpecialist, :INSTRUCTIONS, "Previous synthesis policy") do
         PROFILE_JOB.enqueue!(user_id: viewer.id)
         assert_nil perform_profile_job.unhandled_error
         @setup_profile_jobs << profile_jobs.sole.id
@@ -383,7 +383,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
       { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
         "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
     end
-    stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+    stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
       score_with(rating, http)
     end
     rating

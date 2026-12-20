@@ -4,7 +4,7 @@ module Ratings
       OPERATION_NAME = "refresh taste profile".freeze
       private_constant :OPERATION_NAME
 
-      def self.call(user_id:, context: TasteProfileSpecialist.context)
+      def self.call(user_id:, context: nil)
         new(user_id:, context:).call
       end
 
@@ -13,12 +13,12 @@ module Ratings
       end
 
       def call
-        user, current_profile_revision, evidence = with_owner_lock do |viewer|
-          [ viewer, TasteProfile.find_by(user: viewer)&.current_revision, capture_evidence ]
+        current_profile_revision, evidence = with_owner_lock do |viewer|
+          [ TasteProfile.find_by(user: viewer)&.current_revision, capture_evidence ]
         end
         notes = texts_by_film(evidence)
         unchanged = notes == texts_by_film(current_profile_revision&.notes || [])
-        policy_outdated = current_profile_revision&.synthesis_policy_outdated?(GenerateTasteProfile.prompt)
+        policy_outdated = current_profile_revision&.synthesis_policy_outdated?(TasteProfileSpecialist.prompt_policy)
 
         related = Monitoring::TraceContext.references_for_ratings(evidence.pluck("rating_id"))
         business_operation_id = SecureRandom.uuid
@@ -31,7 +31,7 @@ module Ratings
 
           previous_profile_basis = current_profile_revision&.incremental_synthesis_basis unless policy_outdated
           generation = GenerateTasteProfile.new(evidence:, previous_profile_basis:)
-          generation.call(user:, business_operation_id:, context: @context)
+          generation.call(business_operation_id:, context: @context)
           revision = record_and_apply(current_profile_revision:, generation:)
           operation.record_metadata(profile_revision_id: revision.id, profile_synthesis_id: revision.taste_profile_synthesis_id)
           outcome = generation.result["synthesis"].present? ? ActivityMonitoring::BusinessOutcomes::PUBLISHED : ActivityMonitoring::BusinessOutcomes::PUBLISHED_WITHOUT_MODEL

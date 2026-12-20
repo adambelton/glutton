@@ -9,13 +9,13 @@ module Registry
         end
       end
 
-      def self.call(film_id:, workload_settings: AssessInitialFilmQualities::WORKLOAD_SETTINGS)
-        new(film_id:, workload_settings:).call
+      def self.call(film_id:, context: nil)
+        new(film_id:, context:).call
       end
 
-      def initialize(film_id:, workload_settings:)
+      def initialize(film_id:, context:)
         @film_id = film_id
-        @workload_settings = workload_settings
+        @context = context
       end
 
       def call
@@ -29,7 +29,7 @@ module Registry
         assessment = AssessInitialFilmQualities.new(source:, definitions:, categories:, trace_id: ActivityMonitoring.operation_correlation_id)
         assessment_error = nil
         begin
-          assessment.call(workload_settings: @workload_settings)
+          assessment.call(context: @context)
         rescue StandardError => error
           assessment_error = error
         end

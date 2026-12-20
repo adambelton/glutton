@@ -1,11 +1,14 @@
 require_relative "tmdb_http"
+require "faraday/adapter/net_http"
 
 module TasteProfileTransportStub
   extend ActiveSupport::Concern
 
-  # Keep the native adapter, rendering and attempt hooks. Replace only Net::HTTP.
+  # Replace the socket while exercising native rendering and response handling.
   module SyntheticConnection
     def net_http_connection(env)
+      return super unless env.url.host == "api.openai.com"
+
       responder = Fiber[:taste_profile_test_responder]
       raise "Missing synthetic profile transport" unless responder
 
@@ -28,21 +31,8 @@ module TasteProfileTransportStub
     end
   end
 
-  module SyntheticCredentials
-    def context
-      super.tap { |context| context.config.openai_api_key = "synthetic-profile-key" if Fiber[:taste_profile_test_responder] }
-    end
-  end
-
-  module FixtureTransaction
-    def require_autocommit!
-      super unless Fiber[:taste_profile_test_fixture_transaction]
-    end
-  end
-
-  Foundation::AI::OpenAIResponsesRequest::Adapter.prepend(SyntheticConnection)
-  Ratings::TasteProfiling::TasteProfileSpecialist.singleton_class.prepend(SyntheticCredentials)
-  Foundation::AI::ExecutionContext.singleton_class.prepend(FixtureTransaction)
+  Faraday::Adapter::NetHttp.prepend(SyntheticConnection)
+  RubyLLM.config.openai_api_key = "synthetic-profile-key"
 
   included do
     teardown { clear_profile_transport }
@@ -50,22 +40,18 @@ module TasteProfileTransportStub
 
   def install_profile_transport(&responder)
     Fiber[:taste_profile_test_responder] = responder
-    Fiber[:taste_profile_test_fixture_transaction] = self.class.use_transactional_tests
   end
 
   def clear_profile_transport
     Fiber[:taste_profile_test_responder] = nil
-    Fiber[:taste_profile_test_fixture_transaction] = nil
   end
 
   def with_profile_transport(responder)
     previous = Fiber[:taste_profile_test_responder]
-    previous_transaction = Fiber[:taste_profile_test_fixture_transaction]
     install_profile_transport(&responder)
     yield
   ensure
     Fiber[:taste_profile_test_responder] = previous
-    Fiber[:taste_profile_test_fixture_transaction] = previous_transaction
   end
 
   def refresh_with_profile_transport(user_id:, responder:)
@@ -92,10 +78,14 @@ module TasteProfileTransportStub
   def profile_responder(handler)
     lambda do |request, *, **|
       payload = JSON.parse(request.body)
-      result = handler.call(input: JSON.parse(payload.fetch("input")), instructions: payload.fetch("instructions"),
+      result = handler.call(input: profile_input(payload), instructions: payload.fetch("instructions"),
         schema: payload.dig("text", "format", "schema"))
       [ 200, profile_response(result) ]
     end
+  end
+
+  def profile_input(payload)
+    JSON.parse(payload.fetch("input").sole.fetch("content"))
   end
 
   def profile_response(result)

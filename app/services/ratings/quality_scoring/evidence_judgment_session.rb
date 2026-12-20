@@ -1,37 +1,38 @@
 module Ratings
   module QualityScoring
-    # One allocation and one record of newly sent evidence across both checks
-    # and any retry of business application after explicit evidence changes.
+    # Evidence and provenance for an assessment, including a retry of domain application.
     class EvidenceJudgmentSession
-      WORKLOAD_SETTINGS = {
-        "maximum_requests" => 4, "maximum_cost_usd" => BigDecimal("0.02"),
-        "maximum_request_bytes" => 192.kilobytes, "maximum_response_bytes" => 2.megabytes
-      }.freeze
-      FAILURE_REASONS = { "preflight" => :configuration, "timeout" => :timeout, "connection" => :transport,
-        "rate_limit" => :rate_limited, "invalid_response" => :invalid_response, "provider_error" => :http_error }.freeze
+      MAXIMUM_EVIDENCE_BYTES = 192.kilobytes
 
       attr_reader :business_operation_id, :requests, :responses
 
-      def initialize(user:)
-        @user = user
+      def initialize(context: nil)
+        @context = context
         @business_operation_id = SecureRandom.uuid
-        @request_policy = Foundation::AI::TypeSafeRequest.new(settings: WORKLOAD_SETTINGS)
         @requests = []
         @responses = []
       end
 
-      def judge(specialist, state:, questions:, phase:, instruction_version:)
-        execution = Foundation::AI::ExecutionContext.new(user: @user, business_operation_id:,
-          specialist:, specialist_operation: specialist::OPERATION, configuration_version: specialist::CONFIGURATION_VERSION,
-          instruction_version:)
-        judgment = @request_policy.judge(specialist, state:, questions:, execution:)
-        @requests << { "phase" => phase, "request" => @request_policy.request }
-        @responses << { "phase" => phase, "response" => @request_policy.response }
-        [ judgment, @request_policy ]
-      rescue Foundation::Errors::InvocationFailed => error
-        reason = @request_policy.reason || FAILURE_REASONS[error.message]
-        raise unless reason
+      def judge(specialist, state:, questions:, phase:)
+        model = specialist.model.fetch(:model)
+        request = { "model" => model, "state" => state.deep_stringify_keys, "questions" => questions }
+        if JSON.generate(request).bytesize > MAXIMUM_EVIDENCE_BYTES
+          raise Errors::QualityAssessmentFailed.new(reason: :too_large)
+        end
 
+        native_questions = questions.transform_values { |question| question.merge("type" => :probability) }
+        judgment = specialist.judge(state, questions: native_questions, context: @context)
+        unless Foundation::AI::Compatibility::SystemOneResponse.valid?(judgment, questions:, model:)
+          raise Errors::QualityAssessmentFailed.new(reason: :invalid_response)
+        end
+
+        @requests << { "phase" => phase, "request" => request }
+        @responses << { "phase" => phase, "response" => judgment.raw.body }
+        judgment
+      rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, RubyLLM::Error, NoMethodError => error
+        raise if error.is_a?(NoMethodError) && !Foundation::AI::Compatibility::SystemOneResponse.malformed_usage_error?(error)
+
+        reason = Foundation::AI::Compatibility::SystemOneResponse.failure_reason(error)
         raise Errors::QualityAssessmentFailed.new(reason:), cause: nil
       end
     end

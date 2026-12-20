@@ -1,18 +1,12 @@
 module Ratings
   module QualityScoring
     class CheckProfileEvidence
-      VERSIONS = %w[1].freeze
-      CURRENT_VERSION = VERSIONS.last
-
       attr_reader :result
 
-      def self.question_policy
-        JSON.parse(File.read(File.join(__dir__, "check_profile_evidence_v#{CURRENT_VERSION}.json"))).merge("version" => CURRENT_VERSION)
-      end
 
       def initialize(profile_revision_id:, profile:, qualities:, rating_value:, previous_evidence: nil)
         @profile_revision_id, @profile, @qualities, @rating_value = profile_revision_id, profile, qualities, rating_value
-        @contract = self.class.question_policy
+        @contract = ProfileEvidenceJudge.question_policy
         @previous_evidence = previous_evidence
       end
 
@@ -21,10 +15,10 @@ module Ratings
         qualities_to_assess = @qualities.except(*source_ids.keys)
         questions = build_questions(qualities_to_assess)
         if questions.present?
-          judgment, request = judgment_session.judge(ProfileEvidenceJudge, state: { taste_profile: @profile, qualities: qualities_to_assess },
-            questions:, phase: "assess-implicit-quality-evidence", instruction_version: CURRENT_VERSION)
+          judgment = judgment_session.judge(ProfileEvidenceJudge, state: { taste_profile: @profile, qualities: qualities_to_assess },
+            questions:, phase: "assess-implicit-quality-evidence")
         end
-        exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => request.answer_snapshot(id) } }
+        exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => judgment.raw.body.fetch("answers").fetch(id) } }
         calls = inherited_calls + [ exchanges ].reject(&:empty?)
         probabilities = inherited_calls.flatten(1).to_h { |exchange| [ exchange.fetch("id"), exchange.dig("result", "noul") ] }
         questions.each_key { |id| probabilities[id] = judgment.fetch(id).probability }
@@ -33,9 +27,9 @@ module Ratings
           "profile_revision_id" => @profile_revision_id, "profile" => @profile,
           "calls" => calls, "question_policy" => @contract,
           "determinations" => determinations(probabilities),
-          "configuration" => request&.configuration,
+          "configuration" => judgment && { "model" => judgment.model },
           "model" => judgment&.model || (@previous_evidence.fetch("model") if source_ids.present?),
-          "usage" => request&.raw_usage
+          "usage" => judgment&.raw&.body&.fetch("usage"), "estimated_cost_usd" => judgment&.cost&.total
         }
         @result["source_evaluation_ids"] = source_ids if source_ids.present?
         self

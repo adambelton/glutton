@@ -112,32 +112,11 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_nil assess(rating, no_call_http)
   end
 
-  test "journal usage consumes the shared spending allocation before profile dispatch" do
-    rating = submit([ "Dread builds slowly." ])
-    add_profile_evidence(@user)
-    publish_profile
-    http = Http.new do |payload|
-      assert payload.fetch("state").key?("notes")
-      response(payload.fetch("questions")).deep_merge("usage" => { "input_tokens" => 476_190 })
-    end
-
-    assert_no_difference "Ratings::RatingQualityAssessment.count" do
-      assert_equal :budget_exceeded, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, http) }.reason
-    end
-    assert_equal 1, http.requests.size
-    journal, profile = Foundation::AI::Execution.where(user: @user, requested_provider: "typesafe").order(:started_at).to_a
-    assert_equal journal.business_operation_id, profile.business_operation_id
-    assert_equal "succeeded", journal.status
-    assert_equal BigDecimal("0.01999998"), journal.attempts.sole.cost_usd
-    assert_equal %w[rejected preflight], profile.values_at(:status, :failure_kind)
-    assert_empty profile.attempts
-  end
-
   test "a changed profile question policy reuses the journal for the same profile revision" do
     rating = submit([ "Dread builds slowly." ])
     add_profile_evidence(@user)
     revision = publish_profile
-    policy = Ratings::QualityScoring::CheckProfileEvidence
+    policy = Ratings::QualityScoring::ProfileEvidenceJudge
     original_policy = policy.method(:question_policy)
     older_policy = original_policy.call.merge("minimum_support" => 0.85)
     policy.define_singleton_method(:question_policy) { older_policy }
@@ -171,7 +150,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     rating = submit([ "The tension stayed with me." ])
     add_profile_evidence(@user)
     publish_profile
-    policy = Ratings::QualityScoring::CheckProfileEvidence
+    policy = Ratings::QualityScoring::ProfileEvidenceJudge
     current_policy = policy.method(:question_policy)
     older_policy = current_policy.call.merge("minimum_support" => 0.85)
     policy.define_singleton_method(:question_policy) { older_policy }
@@ -179,7 +158,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       supported = phase == "assess-explicit-quality-evidence" ? { "notes_#{rating.id}_quality_#{@quality.id}_reinforces" => 0.90 } : {}
       response(questions, supported)
     end
-    stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+    stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
       assess(rating, http)
     end
     policy.define_singleton_method(:question_policy, current_policy)
@@ -209,7 +188,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
         end)
         # Record an initial assessment that started before the profile was published.
         initial_assessment = with_typesafe_http(initial_http) do
-          judgment_session = Ratings::QualityScoring::EvidenceJudgmentSession.new(user: @user)
+          judgment_session = Ratings::QualityScoring::EvidenceJudgmentSession.new
           Ratings::QualityScoring::AssessRatingQualities.new(notes: state.fetch(:notes),
             qualities: state.fetch(:qualities), rating_value: rating.value, profile_revision_id: nil, profile: nil, trace_id: nil).call(judgment_session:)
         end
@@ -227,9 +206,6 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_equal revision.id, result.profile_revision_id
     assert_equal initial.id, result.output.fetch("explicit_source_evaluation_id")
     assert_nil result.output.fetch("usage")
-    assert_equal [ "assess_journal_evidence", "assess_profile_evidence", "assess_profile_evidence" ],
-      Foundation::AI::Execution.where(user: @user, business_operation_id: result.output.fetch("business_operation_id"))
-        .order(:started_at).pluck(:specialist_operation)
     assert_equal({ @quality.id => 5, @other_quality.id => 3 }, result.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ @quality.id => 5, @other_quality.id => 2 }, initial.rating_qualities.pluck(:quality_id, :score).to_h)
   end
@@ -413,7 +389,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       end
       response(questions, probabilities)
     end
-    older = stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+    older = stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
       assess(rating, http)
     end
     assert_equal profile.id, older.profile_revision_id
@@ -431,8 +407,6 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_nil replacement.inherited_journal_assessment_id
     assert_equal({ @other_quality.id.to_s => older.id }, replacement.output.dig("implicit_assessment", "source_evaluation_ids"))
     assert_nil replacement.output.dig("implicit_assessment", "usage")
-    assert_equal "assess_journal_evidence",
-      Foundation::AI::Execution.where(business_operation_id: replacement.output.fetch("business_operation_id")).sole.specialist_operation
     assert_equal({ @quality.id => 3, @other_quality.id => -1 }, replacement.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal [ -1, -1 ], older.rating_qualities.pluck(:score)
     assert_nil assess(rating, no_call_http)
@@ -452,7 +426,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       end
       response(questions, { supported => 0.90 })
     end
-    older = stub_const(Ratings::QualityScoring::CheckJournalEvidence, :CURRENT_VERSION, "1") do
+    older = stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
       assess(rating, old_http)
     end
     http = ratings_http do |questions:, phase:, state:|
@@ -478,7 +452,6 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
     assert_empty assessment.input
     assert_empty assessment.output.fetch("calls")
-    refute Foundation::AI::Execution.exists?(business_operation_id: assessment.output.fetch("business_operation_id"))
     assert_equal({ @quality.id => 2, @other_quality.id => 2 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ "rating_journal" => 0, "glutton_profile" => 0, "rating" => 2 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
@@ -531,10 +504,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_equal OpenTelemetry::Trace::Status::UNSET, operation.status.code
     refute operation.attributes.key?("error.type")
 
-    execution = Foundation::AI::Execution.where(user: @user).sole
-    assert_equal execution.business_operation_id, operation.attributes.fetch("glutton.ai.business_operation.id")
-    assert_equal "succeeded", execution.status
-    assert_equal "responded", execution.attempts.sole.delivery
+    native = spans.find { |span| span.name.start_with?("judgment ") }
+    assert_equal operation.span_id, native.parent_span_id
     assert_empty rating.rating_quality_assessments
     assert_empty rating.rating_qualities
   end
@@ -574,21 +545,13 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assessment = nil
     spans = capture_scoring_spans { assessment = assess(rating, http) }
     root = spans.find { |span| span.name == "assess-rating-qualities" }
-    executions = Foundation::AI::Execution.where(business_operation_id: assessment.output.fetch("business_operation_id")).order(:started_at)
-    assert_equal %w[assess_journal_evidence assess_profile_evidence], executions.pluck(:specialist_operation)
-    assert_equal [ @user.id, @user.id ], executions.pluck(:user_id)
-    executions.each do |execution|
-      generation = spans.find { |span| span.attributes&.fetch("glutton.ai.execution.id", nil) == execution.id }
+    judgments = spans.select { |span| span.name.start_with?("judgment ") }
+    assert_equal 2, judgments.size
+    judgments.each do |generation|
       assert_equal root.span_id, generation.parent_span_id
       assert_equal root.trace_id, generation.trace_id
-      assert_equal execution.specialist, generation.attributes.fetch("glutton.ai.specialist")
-      assert_equal execution.specialist_operation, generation.attributes.fetch("glutton.ai.specialist.operation")
       assert_equal "jev-1.14.0", generation.attributes.fetch("gen_ai.request.model")
-      assert_equal "jev-1.14.0", generation.attributes.fetch("gen_ai.response.model")
       assert_equal [ 10, 2 ], generation.attributes.values_at("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens")
-      assert_equal [ "succeeded", "responded", 10, 2, BigDecimal("0.00000042"), "estimated" ],
-        execution.attempts.sole.values_at(:status, :delivery, :input_tokens, :output_tokens, :cost_usd, :cost_source)
-      refute Foundation::AI::ExecutionContent.exists?(execution:)
     end
     assert_equal root.trace_id.unpack1("H*"), assessment.output.fetch("trace_id")
     assert_equal assessment.id, root.attributes.fetch("rating_quality_assessment.id")

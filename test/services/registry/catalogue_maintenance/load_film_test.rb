@@ -8,14 +8,12 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
   TMDB_IDS = (8_900_001..8_900_010).freeze
 
   setup do
-    @existing_execution_ids = registry_executions.ids
     @quality = assessment_quality(name: "Loading workflow quality")
     @sources = loading_sources
     @threads = []
   end
 
   teardown do
-    registry_executions.where.not(id: @existing_execution_ids).delete_all
     @threads.each { |thread| thread.kill.join if thread.alive? }
     Registry::Film.skip_callback(:create, :before, @callback, raise: false) if @callback
     Registry::FilmQuality.skip_callback(:create, :after, @quality_callback, raise: false) if @quality_callback
@@ -27,8 +25,8 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     Registry::Quality.where(id: @quality.id).delete_all
   end
 
-  def load_film(tmdb_id: TMDB_IDS.first, maximum_requests: 1, maximum_cost_usd: 0.02, sources: @sources)
-    sources.call(tmdb_id:, maximum_requests:, maximum_cost_usd:)
+  def load_film(tmdb_id: TMDB_IDS.first, sources: @sources)
+    sources.call(tmdb_id:)
   end
 
   test "one load persists complete sources an assessment and its accepted qualities independently" do
@@ -80,9 +78,6 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     assert_not film.has_film_qualities?
     assessment = film.film_quality_assessments.sole
     assert_equal "completed", assessment.output.fetch("status")
-    execution = registry_executions.find_by!(business_operation_id: assessment.output.fetch("business_operation_id"))
-    assert_equal "succeeded", execution.status
-    assert_equal "succeeded", execution.attempts.sole.status
   end
 
   test "zero supported qualities are warned rather than reported as complete coverage" do
@@ -107,44 +102,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     assert_equal 1, original.fetch(:film).film_qualities.count
   end
 
-  test "a one-request allocation completes and the spend guard still rejects before sending" do
-    result = load_film(maximum_requests: 1)
-    assert_equal 1, result.fetch(:film_qualities).size
-    assert_equal 1, @sources.assessment_requests.size
-    assert_equal [ "completed" ], result.fetch(:film_quality_assessment).output.fetch("calls").map { |call| call.fetch("status") }
-    sources = loading_sources
-    error = assert_raises(Registry::Errors::AssignmentFailed) do
-      load_film(tmdb_id: TMDB_IDS.first + 1, maximum_cost_usd: 0.00000001, sources:)
-    end
-    assert_equal :budget_exceeded, error.reason
-    assert_empty sources.assessment_requests
-    assert Registry::Film.find_by!(tmdb_id: TMDB_IDS.first + 1).has_source_context?
-  end
-
-  test "per-film spending admission keeps an allocation just below the exact decimal wire allowance" do
-    load_film
-    payload = @sources.assessment_requests.sole.fetch(:payload)
-    allowance = (JSON.generate(payload).bytesize * 2 + 4096) * BigDecimal("0.000000042")
-
-    exact = load_film(tmdb_id: TMDB_IDS.first + 1, maximum_cost_usd: allowance)
-    provider_settings = exact.fetch(:film_quality_assessment).output.dig("configuration", "provider")
-    assert_equal allowance.to_f, provider_settings.fetch("maximum_cost_usd")
-
-    sources = loading_sources
-    error = assert_raises(Registry::Errors::AssignmentFailed) do
-      load_film(tmdb_id: TMDB_IDS.first + 2, sources:, maximum_cost_usd: allowance - BigDecimal("1e-23"))
-    end
-    assert_equal :budget_exceeded, error.reason
-    assert_empty sources.assessment_requests
-  end
-
-  test "invalid limits and caller transactions are rejected before acquisition" do
-    [ 0, -1, "2", 1.5, nil ].each do |maximum_requests|
-      assert_raises(Registry::Errors::InvalidFilmLoad) { load_film(maximum_requests:) }
-    end
-    [ 0, -1, "0.02", Float::NAN, Float::INFINITY, Complex(1, 2), Rational(1, 2), nil ].each do |maximum_cost_usd|
-      assert_raises(Registry::Errors::InvalidFilmLoad) { load_film(maximum_cost_usd:) }
-    end
+  test "caller transactions are rejected before acquisition" do
     Registry::Film.transaction do
       error = assert_raises(Registry::Errors::InvalidFilmLoad) { load_film }
       assert_equal :open_transaction, error.reason

@@ -24,14 +24,12 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
   end
 
   setup do
-    @existing_execution_ids = registry_executions.ids
     @film = imported_assignment_film(tmdb_id: 800005)
     @quality = assessment_quality(name: "Concurrent assessment fixture")
     @threads = []
   end
 
   teardown do
-    registry_executions.where.not(id: @existing_execution_ids).delete_all
     @threads.each { |thread| thread.kill.join if thread.alive? }
     Registry::FilmQuality.skip_callback(:create, :before, @callback, raise: false) if @callback
     # Remove only these disposable concurrency fixtures; no domain mutation is simulated here.

@@ -4,7 +4,7 @@ Owner: Foundation / observability.
 
 Rails configures RubyLLM and shared OpenTelemetry at boot without sending model requests. Registry attribution and Ratings scoring use Jev. Glutton Profile synthesis uses native OpenAI Responses. The legacy connectivity diagnostic has a dedicated OpenAI SDK client and optional Langfuse exporter.
 
-For native specialists, see the [Foundation provider defaults and execution boundary](ai_maintainer_reference.md#running-a-specialist) and the [application OpenTelemetry exporter](ai_maintainer_reference.md#native-tracing-and-exporters). Registry and Ratings initialize native judges and a bounded TypeSafe context on demand. Profile synthesis uses the configured native OpenAI provider with a scoped Responses adapter. The connectivity diagnostic still uses the isolated client and traces.
+For native specialists, see the [native RubyLLM configuration](ai_maintainer_reference.md#running-a-specialist) and the [application OpenTelemetry exporter](ai_maintainer_reference.md#native-tracing-and-exporters). Registry and Ratings use native TypeSafe judges. Profile synthesis uses the native Responses Agent with a deferred runtime context for isolated verification. The connectivity diagnostic still uses the isolated client and traces.
 
 ## Environment
 

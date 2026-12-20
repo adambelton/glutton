@@ -119,9 +119,6 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     assert_nil pending.processing_generation
     assert_nil Ratings::TasteProfile.find_by(user: viewer)
 
-    execution = Foundation::AI::Execution.where(user: viewer).sole
-    assert_equal "succeeded", execution.status
-    assert_equal [ "succeeded", "responded" ], execution.attempts.sole.values_at(:status, :delivery)
     operation = exporter.finished_spans.find { |span| span.name == "refresh taste profile" }
     worker = exporter.finished_spans.find { |span| span.name == "#{Job.name} process" }
     assert_equal worker.span_id, operation.parent_span_id

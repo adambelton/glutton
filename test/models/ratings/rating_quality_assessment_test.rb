@@ -124,7 +124,7 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
         @quality.id.to_s => { name: @quality.name, match_rule: @quality.match_rule, not_sufficient: @quality.not_sufficient },
         @other_quality.id.to_s => { name: @other_quality.name, match_rule: nil, not_sufficient: nil }
       },
-      question_policy: Ratings::QualityScoring::CheckJournalEvidence.question_policy,
+      question_policy: Ratings::QualityScoring::JournalEvidenceJudge.question_policy,
       calls: [ calls ], decisions:
     }
   end

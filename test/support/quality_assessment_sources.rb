@@ -6,10 +6,6 @@ module QualityAssessmentSources
 
   include TypeSafeTransportStub
 
-  def registry_executions
-    Foundation::AI::Execution.where(specialist: Registry::QualityManagement::FilmQualityJudge.name)
-  end
-
   def with_assessment_http(http, &block)
     with_typesafe_http(http, &block)
   end
@@ -19,7 +15,7 @@ module QualityAssessmentSources
       http.define_singleton_method(:request) do |request, &respond|
         payload = JSON.parse(request.body)
         response = client.answer(state: payload.fetch("state"), questions: payload.fetch("questions"), phase: "quality-support")
-        respond.call(TmdbHttp::Response.new(code: 200, body: JSON.generate(response)))
+        TmdbHttp::Response.new(code: 200, headers: { "content-type" => "application/json" }, body: JSON.generate(response)).tap { |reply| respond.call(reply) }
       end
     end, &block)
   end

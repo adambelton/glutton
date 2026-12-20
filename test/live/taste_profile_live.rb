@@ -1,48 +1,72 @@
 require "test_helper"
-require "dotenv"
+require "faraday/adapter/test"
 
-# Run only after approval of the cases and budget against a dedicated local test database.
+# Run only after approval of the cases and credentials against a dedicated local test database.
 class TasteProfileLiveTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
 
-  class BudgetedAdapter < Foundation::AI::OpenAIResponsesRequest::Adapter
-    RESERVE_USD = BigDecimal("0.10")
-    MAX_REQUEST_BYTES = 20_000
-    MAX_CALLS = 2
-    SCOPE = :taste_profile_live_budget
+  class RequestLimit
+    attr_reader :calls
 
-    def call(env)
-      budget = Fiber[SCOPE]
-      request = JSON.parse(env.body)
-      unless request["model"] == "gpt-6.1-terra" && request["store"] == false &&
-          request["max_output_tokens"] == 3_200 && env.body.bytesize <= MAX_REQUEST_BYTES
-        raise ArgumentError, "Synthetic synthesis request exceeds the approved bounds"
-      end
-      if budget.fetch(:attempts) >= MAX_CALLS || (budget.fetch(:attempts) + 1) * RESERVE_USD > budget.fetch(:allowance)
-        raise ArgumentError, "Synthetic synthesis request budget exhausted"
-      end
+    def initialize
+      @calls = 0
+    end
 
-      budget[:attempts] += 1
-      super
+    def instrument(name, payload)
+      return unless block_given?
+      if name == "request.ruby_llm"
+        unless payload.values_at(:provider, :method, :url) == [ "openai", :post, "responses" ] && @calls < 2
+          raise ArgumentError, "Unexpected request in the approved profile check"
+        end
+        @calls += 1
+      end
+      yield
     end
   end
 
-  test "native synthesis supports current citations, remapping, and deterministic clearing" do
-    budget = ENV["TASTE_PROFILE_LIVE_BUDGET_USD"]
-    skip "Approve the synthetic case and set TASTE_PROFILE_LIVE_BUDGET_USD=0.20 to opt in" if budget.blank?
+  test "offline request guard stops a third native dispatch" do
+    observed = []
+    stubs = Faraday::Adapter::Test::Stubs.new do |stub|
+      stub.post("/v1/responses") do |env|
+        observed << env.request_headers["Authorization"]
+        body = { status: "completed", model: "gpt-6.1-terra", output: [
+          { type: "message", content: [ { type: "output_text", text: '{"profile":"","summary":"","conclusions":[]}' } ] }
+        ], usage: { input_tokens: 10, output_tokens: 0 } }
+        [ 200, { "Content-Type" => "application/json" }, JSON.generate(body) ]
+      end
+    end
+    adapter = Class.new(Faraday::Adapter::Test) do
+      define_method(:initialize) { |app, **| super(app, stubs) }
+    end
+    limit = RequestLimit.new
+    context = RubyLLM.context do |config|
+      config.openai_api_key = "synthetic-preflight-key"
+      config.faraday_adapter = adapter
+      config.max_retries = 0
+      config.instrumenter = limit
+    end
+    generate = -> { Ratings::TasteProfiling::TasteProfileSpecialist.chat(request_context: context).ask_later("Synthetic").generate }
+    2.times { generate.call }
+    assert_raises(ArgumentError) { generate.call }
+    assert_equal 2, limit.calls
+    assert_equal [ "Bearer synthetic-preflight-key" ] * 2, observed
+  end
 
-    allowance = BigDecimal(budget, exception: false)
-    assert_equal BudgetedAdapter::MAX_CALLS * BudgetedAdapter::RESERVE_USD, allowance
+  test "native synthesis supports current citations, remapping, and deterministic clearing" do
+    skip "Set TASTE_PROFILE_LIVE_APPROVED=1 after approval" unless ENV["TASTE_PROFILE_LIVE_APPROVED"] == "1"
+
     database = ActiveRecord::Base.connection_db_config.configuration_hash
     assert Rails.env.test? && database[:database].start_with?("glutton_3c_live_") &&
       %w[localhost 127.0.0.1 ::1].include?(database[:host]), "Use a dedicated local glutton_3c_live_ test database"
-    settings = Dotenv.parse(Rails.root.join(".env.development").to_s).merge(ENV.to_h)
-    assert settings["OPENAI_API_KEY"].present?, "An approved OpenAI project API key is required"
+    key = ENV["TASTE_PROFILE_LIVE_OPENAI_API_KEY"]
+    assert key.present?, "An explicitly approved OpenAI project API key is required"
 
-    context = Ratings::TasteProfiling::TasteProfileSpecialist.context
-    context.config.openai_api_key = settings.fetch("OPENAI_API_KEY")
-    context.config.faraday_adapter = BudgetedAdapter
-    Fiber[BudgetedAdapter::SCOPE] = { attempts: 0, allowance: }
+    limit = RequestLimit.new
+    context = RubyLLM.context do |config|
+      config.openai_api_key = key
+      config.max_retries = 0
+      config.instrumenter = limit
+    end
     @user = Identity::UserGuest.create!
     @films = []
     first = submit("Synthetic Silent House", "I loved the long silences because they made each return to the house feel less safe.")
@@ -52,7 +76,7 @@ class TasteProfileLiveTest < ActiveSupport::TestCase
     assert_equal [ first.id, second.id ].sort, cited_ids(initial).sort
     identical = revise(first, first.notes)
     assert_equal initial, refresh(context)
-    assert_equal 1, attempted_calls
+    assert_equal 1, limit.calls
 
     edited = revise(second, "The extended quiet before the creature came back made the dread build, and I loved that.")
     replacement = refresh(context)
@@ -63,25 +87,22 @@ class TasteProfileLiveTest < ActiveSupport::TestCase
     assert_empty refresh(context).profile
     revise(identical, nil)
     assert_empty refresh(context).profile
-    assert_equal 2, attempted_calls
-    execution_scope = Foundation::AI::Execution.where(user: @user)
-    assert_equal 2, execution_scope.where(status: "succeeded").count
-    assert_equal 2, Foundation::AI::ExecutionAttempt.where(execution: execution_scope).where(status: "succeeded").count
-    assert_empty Foundation::AI::ExecutionContent.where(execution: execution_scope)
+    assert_equal 2, limit.calls
+    [ initial, replacement ].each do |revision|
+      synthesis = revision.taste_profile_synthesis.output.fetch("synthesis")
+      assert_operator synthesis.dig("usage", "input"), :>, 0
+      assert synthesis.fetch("model").present?
+      assert synthesis.key?("estimated_cost_usd")
+    end
   ensure
     if @user
-      puts "Synthetic synthesis attempts: #{attempted_calls}"
+      puts "Synthetic synthesis requests: #{limit.calls}"
       @user.destroy_with_activity!
       @films.each(&:destroy!)
     end
-    Fiber[BudgetedAdapter::SCOPE] = nil
   end
 
   private
-
-  def attempted_calls
-    Fiber[BudgetedAdapter::SCOPE].fetch(:attempts)
-  end
 
   def submit(title, notes)
     film = Registry::Film.create!(title:)

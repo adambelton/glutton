@@ -6,7 +6,7 @@ The personal horror discovery loop is available. Guests can find and rate films,
 
 ## AI standardisation and Film Analysis
 
-Increments 1A, 1B, 2, 3A and 3B are complete. Registry and Ratings use native RubyLLM judgments, Foundation execution accounting and shared metadata-only OpenTelemetry. Ratings shares one workload allocation across journal and profile judgments. [Registry verification](ai_maintainer_reference.md#increment-3a-verification) · [Ratings verification](ai_maintainer_reference.md#increment-3b-verification)
+Increments 1A, 1B, 2, 3A and 3B are complete. Registry and Ratings use native RubyLLM judgments and shared metadata-only OpenTelemetry. PR #222 simplifies transport and accounting across the three migrated workloads. [Registry verification](ai_maintainer_reference.md#increment-3a-verification) · [Ratings verification](ai_maintainer_reference.md#increment-3b-verification)
 
 PR #218 removed deployment-triggered reconciliation. CI-gated automatic web and worker deploy and the ordinary migration path remain in use. [On-demand operation](assessment_reruns.md#assessment-policy-changes)
 

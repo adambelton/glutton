@@ -2,22 +2,10 @@ module Ratings
   module TasteProfiling
     class GenerateTasteProfile
       MAXIMUM_REQUEST_BYTES = 4_000_000
-      SYNTHESIS_NAME = "taste_profile".freeze
-      SYNTHESIS_PHASE = "synthesize-taste-profile".freeze
-      VERSIONS = %w[1 2].freeze
-      CURRENT_VERSION = VERSIONS.last
-      INSTRUCTIONS = File.read(File.join(__dir__, "taste_profile_prompt_v#{CURRENT_VERSION}.txt")).freeze
-      SCHEMA = JSON.parse(File.read(File.join(__dir__, "taste_profile_schema_v#{CURRENT_VERSION}.json"))).freeze
-
       MAXIMUM_PROFILE_LENGTH = 6_000
       MAXIMUM_SUMMARY_LENGTH = 500
 
       attr_reader :input, :result
-
-      def self.prompt
-        { "version" => CURRENT_VERSION, "instructions" => INSTRUCTIONS,
-          "sha256" => Digest::SHA256.hexdigest(INSTRUCTIONS), "schema" => SCHEMA }
-      end
 
       def initialize(evidence:, previous_profile_basis:)
         @evidence = evidence
@@ -32,10 +20,10 @@ module Ratings
           .map { |note| note_change(note, note) }
       end
 
-      def call(user:, business_operation_id:, context:)
+      def call(business_operation_id:, context:)
         has_enough_films = @evidence.pluck("film_id").uniq.size >= TasteProfile::MINIMUM_SUPPORTING_FILMS
         profile, annotations, summary, synthesis = if has_enough_films
-          response = request_synthesis(user:, business_operation_id:, context:)
+          response = request_synthesis(context:)
           validated_synthesis(response)
         else
           [ "", [], "", nil ]
@@ -106,33 +94,30 @@ module Ratings
         (@note_changes.pluck("after_rating_id") + prior_ids).compact.to_set
       end
 
-      def request_synthesis(user:, business_operation_id:, context:)
-        evidence = JSON.generate(synthesis_input)
-        bytes = evidence.bytesize + INSTRUCTIONS.bytesize + JSON.generate(SCHEMA).bytesize
-        over_limit = bytes > MAXIMUM_REQUEST_BYTES
-        execution = Foundation::AI::ExecutionContext.new(user:, business_operation_id:, specialist: TasteProfileSpecialist,
-          specialist_operation: TasteProfileSpecialist::OPERATION, configuration_version: TasteProfileSpecialist::CONFIGURATION_VERSION,
-          instruction_version: CURRENT_VERSION, schema_version: CURRENT_VERSION)
-        request = Foundation::AI::OpenAIResponsesRequest.new(schema: SCHEMA)
-        response = execution.run(preflight: -> { raise ArgumentError, "Profile synthesis input limit" if over_limit }) do
-          chat = TasteProfileSpecialist.new(context:).chat.with_instructions(INSTRUCTIONS)
-            .with_schema(name: SYNTHESIS_NAME, schema: SCHEMA, strict: true)
-          request.generate(chat:, input: evidence)
+      def request_synthesis(context:)
+        chat = TasteProfileSpecialist.chat(request_context: context).ask_later(JSON.generate(synthesis_input))
+        request = chat.render.deep_stringify_keys
+        if JSON.generate(request).bytesize > MAXIMUM_REQUEST_BYTES
+          raise Errors::TasteProfileRefreshFailed.new(reason: :input_limit)
         end
 
-        @input << { "phase" => SYNTHESIS_PHASE, "request" => request.request }
-        @provider_response = request.result
-        settings = request.settings.merge("maximum_request_bytes" => MAXIMUM_REQUEST_BYTES)
-        @provider_response.merge("provider" => response.provider, "model" => response.model,
-          "usage" => request.raw_token_totals, "settings" => settings)
-      rescue Foundation::Errors::InvocationFailed => error
-        reason = if over_limit
-          :input_limit
-        elsif error.message == "invalid_response"
-          :invalid_response
-        else
-          :provider_failure
-        end
+        response = chat.generate
+        @input << { "phase" => "synthesize-taste-profile", "request" => request }
+        @provider_response, usage = TasteProfileSpecialist.parse_result(response)
+        @provider_response.merge("provider" => response.provider, "model" => response.model, "usage" => usage,
+          "estimated_cost_usd" => TasteProfileSpecialist.estimated_cost(response),
+          "settings" => { "requested_model" => request.fetch("model"), "effort" => request.fetch("reasoning").fetch("effort"),
+            "max_output_tokens" => request.fetch("max_output_tokens"), "maximum_request_bytes" => MAXIMUM_REQUEST_BYTES })
+      rescue NoMethodError => error
+        # The pinned native usage calculator can fail on a nonnumeric count
+        # before returning the response for validation.
+        raise unless error.name == :zero? && error.receiver.is_a?(String)
+
+        raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response), cause: nil
+      rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError
+        raise Errors::TasteProfileRefreshFailed.new(reason: :provider_failure), cause: nil
+      rescue RubyLLM::Error => error
+        reason = error.response&.status&.between?(200, 299) ? :invalid_response : :provider_failure
         raise Errors::TasteProfileRefreshFailed.new(reason:), cause: nil
       end
 
@@ -146,7 +131,7 @@ module Ratings
           annotations = validated_conclusions(profile, conclusions)
           summary = validated_summary(summary)
         end
-        provenance = result.slice("settings").merge("prompt" => self.class.prompt)
+        provenance = result.slice("settings", "estimated_cost_usd").merge("prompt" => TasteProfileSpecialist.prompt_policy)
         provenance["basis"] = recorded_synthesis_basis if @previous_profile_basis.present?
         [ profile, annotations, summary, provenance.merge("provider" => provider, "model" => model, "usage" => usage.slice("input", "output")) ]
       end

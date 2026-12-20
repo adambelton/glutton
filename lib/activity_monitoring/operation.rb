@@ -30,13 +30,6 @@ module ActivityMonitoring
       metadata.each { |key, value| @span.set_attribute(OPERATION_METADATA.fetch(key), value) }
     end
 
-    def correlate_ai_execution(execution)
-      @span.set_attribute(Attributes::AI_EXECUTION_ID, execution.id)
-      record_metadata(business_operation_id: execution.business_operation_id)
-      @span.set_attribute(Attributes::AI_SPECIALIST, execution.specialist)
-      @span.set_attribute(Attributes::AI_SPECIALIST_OPERATION, execution.specialist_operation)
-    end
-
     def profile_refresh_requested
       @span.set_attribute(Attributes::PROFILE_REFRESH_REQUESTED, true)
     end

@@ -1,33 +1,26 @@
 module Ratings
   module QualityScoring
     class CheckJournalEvidence
-      VERSIONS = %w[1 2].freeze
-      CURRENT_VERSION = VERSIONS.last
-
-      def self.question_policy
-        JSON.parse(File.read(File.join(__dir__, "check_journal_evidence_v#{CURRENT_VERSION}.json"))).merge("version" => CURRENT_VERSION)
-      end
-
       attr_reader :result
 
       def initialize(notes:, qualities:, rating_value:, trace_id:)
         @notes, @qualities, @rating_value, @trace_id = notes, qualities, rating_value, trace_id
-        @contract = self.class.question_policy
+        @contract = JournalEvidenceJudge.question_policy
       end
 
       def call(judgment_session:)
         questions = build_questions
         if questions.present?
-          judgment, request = judgment_session.judge(JournalEvidenceJudge, state: { notes: @notes, qualities: @qualities },
-            questions:, phase: "assess-explicit-quality-evidence", instruction_version: CURRENT_VERSION)
+          judgment = judgment_session.judge(JournalEvidenceJudge, state: { notes: @notes, qualities: @qualities },
+            questions:, phase: "assess-explicit-quality-evidence")
         end
-        exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => request.answer_snapshot(id) } }
+        exchanges = questions.map { |id, question| { "id" => id, "question" => question, "result" => judgment.raw.body.fetch("answers").fetch(id) } }
         @result = {
           "notes" => @notes, "qualities" => @qualities, "calls" => exchanges.present? ? [ exchanges ] : [],
           "decisions" => decisions(judgment), "question_policy" => @contract,
           "minimum_support" => @contract.fetch("minimum_support"),
-          "configuration" => { "maximum_pairs" => @contract.fetch("maximum_pairs"), "provider" => request&.configuration },
-          "model" => judgment&.model, "usage" => request&.raw_usage, "trace_id" => @trace_id
+          "configuration" => { "maximum_pairs" => @contract.fetch("maximum_pairs"), "provider" => judgment && { "model" => judgment.model } },
+          "model" => judgment&.model, "estimated_cost_usd" => judgment&.cost&.total, "usage" => judgment&.raw&.body&.fetch("usage"), "trace_id" => @trace_id
         }
         self
       end

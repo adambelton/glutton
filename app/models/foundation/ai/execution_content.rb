@@ -19,10 +19,6 @@ module Foundation
       def self.delete_for!(user:, execution_id:)
         owned_by(user).find_by!(execution_id:).destroy!
       end
-
-      def record_output!(content)
-        update!(output: content)
-      end
     end
   end
 end

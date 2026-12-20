@@ -50,7 +50,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal ratings.map(&:id), submissions.map { |span| span.attributes.fetch(ActivityMonitoring::Attributes::RATING_ID) }
     refresh_span = spans.select { |span| span.name == "refresh taste profile" }.sole
     assert_equal refresh_span.span_id, enqueue_parent
-    model_span = spans.find { |span| span.attributes[ActivityMonitoring::Attributes::AI_EXECUTION_ID].present? }
+    model_span = spans.find { |span| span.name.start_with?("chat ") }
     assert_equal refresh_span.trace_id, model_span.trace_id
     links = refresh_span.links
     assert_equal submissions.map(&:span_id).sort, links.map { |link| link.span_context.span_id }.sort
@@ -112,7 +112,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     ]
     responder = lambda do |http_request, url, connection|
       assert_equal "/v1/responses", url.path
-      assert_equal [ 5, 60, 60, 0 ], [ connection.open_timeout, connection.read_timeout, connection.write_timeout, connection.max_retries ]
+      assert_equal 0, connection.max_retries
       request = JSON.parse(http_request.body).with_indifferent_access
       [ 200, profile_response("profile" => narrative, "conclusions" => conclusions, "summary" => summary,
         "model" => "resolved-luna", "usage" => { "input" => 300, "output" => 40 }) ]
@@ -120,7 +120,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     revision = refresh_with_profile_transport(user_id: @user.id, responder:)
     output = revision.taste_profile_synthesis.output
 
-    payload = JSON.parse(request.fetch(:input))
+    payload = profile_input(request)
     assert_nil payload.fetch("previous_profile")
     assert_equal [ film.id, "Dead Air", context.fetch("source_paragraphs"), nil, rating.notes, nil, rating.id ],
       payload.fetch("note_changes").find { |change| change.fetch("film_id") == film.id }.values_at("film_id", "film_title", "source_paragraphs", "before", "after", "before_rating_id", "after_rating_id")
@@ -280,9 +280,6 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
       { "film_id" => 2, "rating_id" => 2, "film_title" => "Another", "text" => "The atmosphere worked here too." } ])
     error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) { run_generation(assessment) }
     assert_equal :input_limit, error.reason
-    execution = Foundation::AI::Execution.where(user: @user).sole
-    assert_equal "rejected", execution.status
-    assert_empty execution.attempts
   end
 
   test "recording rejects an invalid synthesis snapshot" do
@@ -338,8 +335,8 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
   test "a synthesis policy change rebuilds unchanged evidence without carrying prior conclusions forward" do
     add_profile_evidence(@user)
     submit([ "The ending was unsettling." ])
-    generation = Ratings::TasteProfiling::GenerateTasteProfile
-    previous = stub_const(generation, :INSTRUCTIONS, "Previous synthesis instructions") do
+    specialist = Ratings::TasteProfiling::TasteProfileSpecialist
+    previous = stub_const(specialist, :INSTRUCTIONS, "Previous synthesis instructions") do
       refresh { |**| synthesis }
     end
 
@@ -701,7 +698,6 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     superseded = exporter.finished_spans.select { |span| span.attributes["outcome"] == "superseded" }.sole
     assert_equal "refresh taste profile", superseded.name
     assert_equal OpenTelemetry::Trace::Status::UNSET, superseded.status.code
-    assert_equal [ "succeeded", "succeeded" ], Foundation::AI::Execution.where(user: @user).pluck(:status)
   ensure
     ActivityMonitoring.operation_tracer = original_tracer
     provider&.shutdown
@@ -728,7 +724,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     OpenTelemetry.tracer_provider = provider
     ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
     responder = lambda do |http, *|
-      evidence = JSON.parse(JSON.parse(http.body).fetch("input"))
+      evidence = profile_input(JSON.parse(http.body))
       profile = "private synthesized profile"
       result = synthesis(profile).merge("conclusions" => [
         { "anchor" => profile, "claim" => profile, "explanation" => profile, "citations" => profile_citations(evidence) }
@@ -739,21 +735,20 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
     spans = exporter.finished_spans.index_by(&:name)
     root = spans.fetch("refresh taste profile")
-    generation = spans.values.find { |span| span.attributes[ActivityMonitoring::Attributes::AI_EXECUTION_ID].present? }
-    execution = Foundation::AI::Execution.where(user: @user).sole
+    generation = spans.values.find { |span| span.name.start_with?("chat ") }
     assert_equal revision.id, root.attributes.fetch(ActivityMonitoring::Attributes::PROFILE_REVISION_ID)
     assert_equal revision.taste_profile_synthesis_id, root.attributes.fetch("taste_profile_synthesis.id")
     assert_equal root.trace_id.unpack1("H*"), revision.taste_profile_synthesis.output.fetch("trace_id")
     assert_equal root.trace_id, generation.trace_id
-    assert_equal execution.id, generation.attributes.fetch(ActivityMonitoring::Attributes::AI_EXECUTION_ID)
-    assert_equal execution.business_operation_id, revision.taste_profile_synthesis.output.fetch("business_operation_id")
-    assert_equal [ 12, 4 ], execution.attempts.sole.values_at(:input_tokens, :output_tokens)
+    assert_equal root.attributes.fetch(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID),
+      revision.taste_profile_synthesis.output.fetch("business_operation_id")
+    assert_equal [ 12, 4 ], generation.attributes.values_at("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens")
     attributes = spans.values.map(&:attributes).to_json
     refute_includes attributes, "private original notes"
     refute_includes attributes, "private synthesized profile"
     refute_includes attributes, "synthetic-profile-key"
     refute_includes attributes, "private-provider-detail"
-    refute_includes attributes, Ratings::TasteProfiling::GenerateTasteProfile::INSTRUCTIONS
+    refute_includes attributes, Ratings::TasteProfiling::TasteProfileSpecialist::INSTRUCTIONS
     refute_includes revision.taste_profile_synthesis.inspect, "private original notes"
     refute_includes revision.taste_profile_synthesis.inspect, "private synthesized profile"
     refute_includes revision.inspect, "private synthesized profile"
@@ -775,8 +770,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
 
   def run_generation(assessment, responder: nil)
     with_profile_transport(responder) do
-      assessment.call(user: @user, business_operation_id: SecureRandom.uuid,
-        context: Ratings::TasteProfiling::TasteProfileSpecialist.context)
+      assessment.call(business_operation_id: SecureRandom.uuid, context: nil)
     end
   end
 

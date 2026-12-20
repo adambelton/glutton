@@ -190,7 +190,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     film = imported_assignment_film
     assessment_quality
     client = Client.new(before_answer: -> { raise "private-test-key private-provider-response" })
-    assert_raises(Foundation::Errors::InvocationFailed) { assign(film_id: film.id, client:) }
+    assert_raises(RuntimeError) { assign(film_id: film.id, client:) }
     assessment = film.film_quality_assessments.sole
     assert_equal "failed", assessment.output.fetch("status")
     assert_equal "unexpected_failure", assessment.output.fetch("error").fetch("reason")
