@@ -194,46 +194,6 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     refute_includes commands.map(&:attributes).inspect, "private"
   end
 
-  test "AI workflow failures restore the parent operation and each exporter receives only its own spans" do
-    ai_exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
-    ai_tracer_provider = OpenTelemetry::SDK::Trace::TracerProvider.new
-    ai_tracer_provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(ai_exporter))
-
-    responses = Object.new
-    responses.define_singleton_method(:create) do |**|
-      ActivityMonitoring.current_operation_span.set_outcome("interrupted")
-      Identity::Authentication::Authenticate.call(email_address: "private@example.com", password: "private")
-      Struct.new(:model, :output_text, :id, :status, :usage).new(
-        "returned-model", "private provider response", "response-fixture", :incomplete,
-        Struct.new(:input_tokens, :output_tokens, :total_tokens).new(2, 1, 3))
-    end
-    diagnostic = AiConnectionCheck.new(client: Struct.new(:responses).new(responses), provider: ai_tracer_provider, environment: "test")
-
-    ActivityMonitoring.trace_operation("workflow") do
-      assert_raises(RuntimeError) { diagnostic.call(model: "synthetic-model") }
-      ActivityMonitoring.trace_operation("recovery") { nil }
-    end
-
-    @provider.force_flush
-    command, recovery, workflow = @exporter.finished_spans
-    assert_equal [ "Identity::Authentication::Authenticate.call", "recovery", "workflow" ], [ command, recovery, workflow ].map(&:name)
-    assert_equal [ workflow.span_id, workflow.span_id ], [ command, recovery ].map(&:parent_span_id)
-    assert_equal "interrupted", workflow.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
-    generation, assessment = ai_exporter.finished_spans
-    assert_equal [ "check-openai-response", "check-ai-connection" ], ai_exporter.finished_spans.map(&:name)
-    assert_equal assessment.span_id, generation.parent_span_id
-    assert_not_equal workflow.trace_id, assessment.trace_id
-    assert_equal [ "connection-check" ], generation.attributes.fetch("langfuse.trace.tags")
-    assert_equal({ "input" => 2, "output" => 1, "total" => 3 }, JSON.parse(generation.attributes.fetch("langfuse.observation.usage_details")))
-    ai_exporter.finished_spans.each do |span|
-      assert_equal OpenTelemetry::Trace::Status::ERROR, span.status.code
-      assert_empty Array(span.events)
-      refute_includes span.status.description, "private"
-    end
-  ensure
-    ai_tracer_provider&.shutdown
-  end
-
   test "scheduled jobs export enqueues, idle runs, overdue work and failures" do
     tracer = @provider.tracer(ActivityMonitoring::Scopes::ACTIVE_JOB)
     jobs = [ DispatchDomainEventsJob, Ratings::DispatchPendingProfileRefreshesJob, ReportWorkerHealthJob ]

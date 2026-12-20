@@ -58,7 +58,7 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     assert_equal native.hex_span_id, execution.span_id
     assert_equal execution.id, native.attributes.fetch(ActivityMonitoring::Attributes::AI_EXECUTION_ID)
     assert_equal execution.business_operation_id, native.attributes.fetch(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID)
-    refute spans.any? { |span| span.attributes.key?("langfuse.observation.type") }
+    assert spans.all? { |span| ActivityMonitoring::Scopes::ALL.include?(span.instrumentation_scope.name) }
     refute_includes spans.map(&:attributes).inspect, @quality.name
     refute_includes spans.map(&:attributes).inspect, "synthetic-key"
   end
