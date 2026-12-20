@@ -167,7 +167,16 @@ The local harness passed 26 assertions on implementation commit `85ba3f63`. A re
 
 Both calls requested and returned `gpt-6.1-terra`. The estimates were recomputed from recorded token usage and RubyLLM’s pinned price catalogue. Provider billing was outside the check. Each native chat trace correlated with its business publication. No legacy execution, attempt or content rows were written. The local log and trace inspection found no sampled journal text, prompt fragment or credential. SQL logs showed filtered synthesis and profile fields. The isolated database was empty of verification records after cleanup and was dropped.
 
-A temporary observer expected the wrong shape for the native request input and missed the detailed persisted snapshots. Tests on the same commit verify v2 policy, incremental basis, native configuration provenance and `store: false` with synthetic transport. Those persisted fields and the generated text were unavailable for direct comparison with the live telemetry after cleanup. Review the evidence gap before approving the hosted gate. Keep `ai:check`, its v1 assets, the direct SDK and its Langfuse integration until the approved retirement after both live gates. [Local procedure](development.md#profile-synthesis-live-verification) · [Verification record](https://github.com/adambelton/glutton/pull/222)
+The first observer missed the detailed snapshots because it misread the native Responses input array. A corrected observer passed a synthetic rehearsal, then a separately approved rerun on the same implementation passed all 26 harness assertions with two more requests and zero retries. The two persisted requests matched the released v2 instructions and schema, `store: false`, low reasoning effort and the 3,200-token output cap. Provider responses matched the saved proposals. The incremental request included the previous profile and current evidence changes. The original revision and synthesis remained unchanged.
+
+| Rerun stage | Revision / synthesis | Input tokens | Output tokens | Saved estimate in USD |
+| --- | --- | ---: | ---: | ---: |
+| Initial | 17 / 17 | 1,241 | 178 | 0.0010989 |
+| Incremental | 18 / 18 | 1,405 | 247 | 0.0016489 |
+
+Both rerun calls requested and returned `gpt-6.1-terra`. The provider reported token usage and RubyLLM supplied the saved estimates. Local native and business spans matched the persisted operation and revision links. The observer compared live-generated text, synthetic evidence, instructions, provider output and the credential against local logs and in-memory spans. It found no sampled private values or trace content attributes. No traces were exported. All verification rows and test jobs were removed, and the dedicated database was dropped.
+
+The local gate is complete. Hosted verification requires separate approval. Keep `ai:check`, its v1 assets, the direct SDK and its Langfuse integration until the approved retirement after both gates. [Local procedure](development.md#profile-synthesis-live-verification) · [Verification record](https://github.com/adambelton/glutton/pull/222)
 
 ### Registry native judgments
 
