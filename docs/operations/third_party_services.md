@@ -30,7 +30,7 @@ Where worker monitoring is enabled, the scheduled `ReportWorkerHealthJob` runs e
 
 Glutton previously used a separate Langfuse exporter for AI tracing and kept it for the legacy connectivity check until the three native workloads were verified in Honeycomb. The maintainer confirmed the Langfuse projects were deleted. The retirement audit found no Langfuse or diagnostic model settings directly on production Render web or worker, no linked environment groups on either service, and no corresponding GitHub Actions secret or variable names. Neither the active deployment nor CI requires external cleanup.
 
-Ignored local environments may still contain `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. Remove stale entries during local environment maintenance, along with any diagnostic-only `OPENAI_MODEL` override. RubyLLM still reads `OPENAI_API_KEY` for Glutton Profile synthesis. Existing Foundation execution, attempt and content records are kept under their historical ownership and deletion rules. [Current AI configuration](../ai_configuration.md)
+The local development environment was cleared of `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. Local web and worker were healthy after restart. RubyLLM still reads `OPENAI_API_KEY` for Glutton Profile synthesis. Existing Foundation execution, attempt and content records are kept under their historical ownership and deletion rules. [Current AI configuration](../ai_configuration.md) · [Production closeout](../ai_maintainer_reference.md#production-retirement-and-migration-closeout)
 
 ## Production deployment validation
 

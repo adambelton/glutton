@@ -6,11 +6,11 @@ The personal horror discovery loop is available. Guests can find and rate films,
 
 ## AI standardisation and Film Analysis
 
-Increments 1A, 1B, 2, 3A and 3B are complete. Registry and Ratings use native RubyLLM judgments and shared metadata-only OpenTelemetry. PR #222 simplifies transport and accounting across the three migrated workloads. [Registry verification](ai_maintainer_reference.md#increment-3a-verification) · [Ratings verification](ai_maintainer_reference.md#increment-3b-verification)
+The RubyLLM migration is complete through Increment 3C. Registry attribution, Ratings scoring and Glutton Profile synthesis run through native RubyLLM in production. The maintainer accepted local and hosted verification and the documented evidence limits. The legacy diagnostic, direct OpenAI SDK and active Langfuse integration have been retired in production. Historical Foundation records remain available. [Production closeout](ai_maintainer_reference.md#production-retirement-and-migration-closeout)
 
 PR #218 removed deployment-triggered reconciliation. CI-gated automatic web and worker deploy and the ordinary migration path remain in use. [On-demand operation](assessment_reruns.md#assessment-policy-changes)
 
-Increment 3C migrates Glutton Profile synthesis to native RubyLLM with existing policy compatibility and chronological acceptance. The maintainer accepted hosted verification for all three native workloads and its documented evidence limits. The legacy diagnostic retirement removes the separate SDK and exporter while preserving historical Foundation records. [Hosted verification](ai_maintainer_reference.md#increment-3c-hosted-verification) The [standardisation plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) owns forward-only policy versions, the remaining increments and their gates. The [Film Analysis plan](film_analysis_proposal.md#validation-and-rollout) owns the future workflow and editorial validation.
+Forward-only policy versions, accepted-state standardisation and evaluation infrastructure remain subsequent increments. Film Analysis remains separate product work. [Remaining increments](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) · [Film Analysis](film_analysis_proposal.md#validation-and-rollout)
 
 ## Delivery order
 
