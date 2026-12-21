@@ -14,7 +14,7 @@ A rating quality assessment has two evidence checks, each with its own Jev quest
 1. The **journal evidence check** asks what the viewer wrote about this film’s qualities.
 2. The **profile evidence check** uses the published Glutton Profile to judge the qualities the journal leaves unresolved.
 
-A **background job** runs the work in GoodJob. A scheduled dispatcher can admit individual profile jobs. Each individual profile job handles one viewer. An **AI execution** is one logical model invocation. An evidence check can reuse saved answers and skip an invocation. A **question** is an individual typed judgment within a Jev request. Domain assessment and synthesis models retain proposals and evidence under their own lifecycles.
+A **background job** runs the work in GoodJob. A scheduled dispatcher can admit individual profile jobs. Each individual profile job handles one viewer. A **model invocation** is one native inference request. An evidence check can reuse saved answers and skip an invocation. A **question** is an individual typed judgment within a Jev request. Domain assessment and synthesis models retain proposals and evidence under their own lifecycles.
 
 The overall rating supplies the baseline for qualities neither check resolves. It needs no model request. Publishing a Glutton Profile revision can trigger rating quality reassessments, which use the published profile as an input. [Rating quality assessment](ratings_scoring_design.md#rating-quality-assessment) · [TypeSafe System One API](https://docs.typesafe.ai/api/system-one.md)
 
@@ -55,7 +55,7 @@ RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1 bin/rails ratings:reconci
 
 Run either command independently. Production requires the explicit approval flag and Rails checks for pending schema migrations. Both commands report `eligible` and `enqueued` counts, including zeroes. The profile command immediately queues individual jobs for active viewers with stale accepted syntheses or pending journal evidence, including first profiles. It counts each viewer once. GoodJob coalesces waiting jobs of the same kind and serializes manual and system execution per viewer. A repeated job skips synthesis when the current revision already covers its evidence and policy.
 
-Ratings checks active viewers’ saved results. It compares effective policy contents through Increments 3B and 3C. Increment 4 makes the policy version authoritative for compatibility. Every effective policy change gets a new immutable version. [Forward-only policy versions](ai_architecture_standardisation.md#forward-only-ai-policy-versions) Each rating admission locks its rating film, rechecks the current rating and applied policy, and inserts the GoodJob row within the transaction if no unfinished assessment job exists for that rating. Profile reconciliation reads accepted revisions and existing evidence requests. Policy-only work lives in GoodJob. Admission preserves evidence request generations and processing markers. If enqueueing fails, earlier jobs may already be committed. Review the error and rerun the relevant command to admit remaining work.
+Ratings checks active viewers’ saved results. It currently compares effective policy contents. Slices 4C and 4D establish version-based compatibility for new artefacts. Every effective policy change gets a new immutable version. [Forward-only policy versions](ai_architecture_standardisation.md#forward-only-ai-policy-versions) Each rating admission locks its rating film, rechecks the current rating and applied policy, and inserts the GoodJob row within the transaction if no unfinished assessment job exists for that rating. Profile reconciliation reads accepted revisions and existing evidence requests. Policy-only work lives in GoodJob. Admission preserves evidence request generations and processing markers. If enqueueing fails, earlier jobs may already be committed. Review the error and rerun the relevant command to admit remaining work.
 
 ### Glutton Profile assessment
 
@@ -71,7 +71,7 @@ Rating quality reconciliation considers current ratings with an applied score se
 | **Profile evidence policy only** | Select ratings that used the old profile evidence questions. Reuse journal judgments when their policy and inputs match, then run the new profile evidence questions for the unresolved qualities. |
 | **Both evidence policies** | Run the journal evidence check with the new questions, then run the profile evidence check with the new questions for whatever remains unresolved. |
 
-Each check uses one effective policy. Its answers can come from different requests when the inputs still match. The new rating quality assessment records its own requests and links any reused answers to their original assessments. The business operation UUID identifies the viewer-owned Foundation executions for new model work. Moving the existing policies to native judges does not make saved scores eligible for reconciliation.
+Each check uses one effective policy. Its answers can come from different requests when the inputs still match. The new rating quality assessment records its own requests and links any reused answers to their original assessments. The business operation UUID correlates new native inference spans with the owning operation in Honeycomb. Moving the existing policies to native judges does not make saved scores eligible for reconciliation.
 
 A future optimization could compare individual questions across policy versions. For each quality, it would rerun changed questions only where a different answer could affect the result, while retaining the provenance of any reused answers. Today's invalidation works at the policy level.
 
@@ -110,7 +110,7 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 
 ## Reruns Glutton does not support
 
-- **Force reruns based on model settings, scoring code or source context alone.** Current checks compare saved prompt, schema and question policy contents. Increment 4 moves compatibility to authoritative policy versions. Failed or missing assessments can still be recovered through the normal operator entry points.
+- **Force reruns based on model settings, scoring code or source context alone.** Current checks compare saved prompt, schema and question policy contents. The [artefact slices](ai_artefact_implementation_plan.md) establish authoritative inference and deterministic policy versions for new results. Failed or missing assessments can still be recovered through the normal operator entry points.
 - **Replace a film’s accepted qualities.** Initial assignment refuses a film that already has qualities. TMDB refresh preserves them. Admin additions and removals and model-suggested changes are deferred. Changes to accepted qualities or their definitions have no automatic trigger for reassessing existing ratings. [Registry delivery plan](implementation_plan.md#delivery-order) · [Ratings scoring design](ratings_scoring_design.md#source-refresh-and-accepted-quality-changes)
 
 ## Evidence and prompt checks

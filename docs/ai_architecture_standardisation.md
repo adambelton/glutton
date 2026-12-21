@@ -47,9 +47,9 @@ Increment 1A mapped the renamed models and associations to the original physical
 
 ## Foundation AI and RubyLLM
 
-Foundation owns shared execution infrastructure under `Foundation::AI`. Use uppercase `AI` for the acronym in new Ruby constants and lowercase `ai` in paths and SQL. Rails applies the namespace inflection at the Foundation path. Product domains own specialist classes, model selection, prompts, questions, schemas, workload limits, evidence, interpretation, proposals and acceptance.
+Foundation owns shared native client configuration and telemetry under `Foundation::AI`. Use uppercase `AI` for the acronym in new Ruby constants and lowercase `ai` in paths and SQL. Rails applies the namespace inflection at the Foundation path. Product domains own specialist classes, model selection, prompts, questions, schemas, workload limits, evidence, interpretation, proposals and acceptance.
 
-RubyLLM 2.2.3 is pinned and provides the native `RubyLLM::Agent` and `RubyLLM::Judge` classes. Foundation configures credentials, minimal safety settings, the Jev price and metadata-only tracing. RubyLLM owns transport, lifecycle and token accounting. Increment 3 is the migration gate for production workloads. Keep `ProviderRequest` available to TMDB, Wikidata, Wikipedia and any existing client that still needs it. [Implementation and operations](ai_maintainer_reference.md#foundation-ai)
+RubyLLM 2.2.3 is pinned and provides the native `RubyLLM::Agent` and `RubyLLM::Judge` classes. Foundation configures credentials, minimal safety settings, the Jev price and metadata-only tracing. RubyLLM owns transport, lifecycle and token accounting. Increment 3 completed the production migration. Keep `ProviderRequest` available to TMDB, Wikidata, Wikipedia and any existing client that still needs it. [Implementation and operations](ai_maintainer_reference.md#foundation-ai)
 
 ### AI integration conventions
 
@@ -59,20 +59,9 @@ Prefer native RubyLLM capabilities for provider communication, typed results, ac
 
 The deployed Foundation execution, attempt and content schema remains available for historical investigation and account deletion replay. PR #222 stops recording new technical rows. Durable pre-dispatch admission, monetary reservations and customer-level attribution are outside current requirements. Domain proposal provenance and native telemetry provide current visibility without additional usage persistence. [Maintainer reference](ai_maintainer_reference.md#persistence-and-recovery)
 
-## Durable workflow orchestration alongside Film Analysis
+## Film Analysis workflow
 
-| Level | Responsibility |
-| --- | --- |
-| Workflow run | Coordination state of the overall business workflow |
-| Workflow step run | Lifecycle state of one specialist or deterministic unit of work |
-| AI execution | One logical model invocation |
-| AI execution attempt | One observed physical provider attempt |
-
-A step may require zero, one or several AI executions. A successful execution only establishes a technical outcome. Step completion depends on business validation and the workflow's readiness and output contracts.
-
-Film Analysis is the first identified use case that justifies durable workflow orchestration. Develop it alongside Film Analysis from demonstrated requirements. Consider a separate `Foundation::Workflows` namespace and provisional `WorkflowRun` and `WorkflowStepRun` models. Shared mechanics should cover durable lifecycle, business correlation, dependencies and readiness, input and output provenance, validation outcomes, progress, interruption, recovery, selective re-execution and GoodJob dispatch. The infrastructure must support deterministic steps independently of AI. Film Analysis owns the workflow definition, specialist responsibilities, business rules and accepted outcomes.
-
-Foundation AI remains independently usable. Existing film quality assessment, rating quality assessment and profile synthesis can adopt Foundation AI while retaining their domain persistence and lifecycle. A future step can associate its invocations with the workflow's business correlation and add a step-specific provenance link once that contract exists. Increment 2 adds neither workflow persistence nor orchestration.
+Film Analysis owns durable readiness, submissions, review, acceptance and publication. A specialist or deterministic step can use earlier validated contributions and can complete with zero or several model invocations. Technical success, submission compatibility and editorial approval have separate meanings. Design scheduling and recovery in Increment 7 against the first hybrid workflow. Keep native inference telemetry correlated with the business operation. [Film Analysis workflow](film_analysis_proposal.md#deterministic-hybrid-workflow)
 
 ## Increment 3 behavioural parity
 
@@ -86,7 +75,7 @@ Develop Film Analysis instrumentation alongside the workflow. Use the four- and 
 
 ## Forward-only AI policy versions
 
-Assign a new version to every effective policy change. Released versions are immutable, and versions advance monotonically within each independently versioned policy. Versions are the authoritative identifiers for selection, reconciliation and compatibility under the Increment 4 contract. Keep the full effective policy snapshots for provenance, audit and historical verification. Use version identifiers for compatibility without adding a parallel fingerprint system. During Increments 3B and 3C, continue using the existing content comparisons and evidence reuse rules.
+Assign a new version to every effective policy change. Released versions are immutable, and versions advance monotonically within each independently versioned policy. The artefact slices establish authoritative versions for the independently owned inference and deterministic policies. Compatibility also depends on exact inputs and coverage. Keep the full effective policy snapshots for provenance, audit and historical verification. Use version identifiers for compatibility without adding a parallel fingerprint system. Current reconciliation uses effective content comparisons until the owning slice changes that contract.
 
 | Version | Effective behaviour |
 | --- | --- |
@@ -95,7 +84,7 @@ Assign a new version to every effective policy change. Released versions are imm
 | V3 | Further revision |
 | V4 | Republished V2 behaviour |
 
-Restoring V2 behaviour after V3 is a new V4 release, even when its instructions and schema reproduce V2. Reconciliation to V4 may initially need new assessments or syntheses. Consider reusing compatible V2 results later if that preserves evidence compatibility, execution provenance and dependent results. Automatic historical restoration and policy-aware historical current-state selection are superseded options for Ratings.
+Restoring V2 behaviour after V3 is a new V4 release, even when its instructions and schema reproduce V2. Authorised reconciliation to V4 resolves dependencies under the active contract. A V2 result retains its original version. Automatic historical restoration and policy-aware historical current-state selection are superseded options for Ratings.
 
 Version Registry film quality attribution, Ratings journal evidence, Ratings profile evidence, Glutton Profile synthesis and each future Film Analysis specialist policy independently. Each owner decides which accepted results and dependencies a policy change affects. Publishing a replacement Glutton Profile continues to initiate the appropriate rating quality reassessment.
 
@@ -122,7 +111,7 @@ RubyLLM supplies technical execution metadata and usage, and each domain owns it
 
 ## Domain assessments, acceptance and accepted history
 
-Persist proposed domain information separately from authoritative state. A proposal can refer to earlier executions or complete deterministically. Preserve enough lineage to identify failed, rejected and superseded work at the appropriate technical or domain boundary. Execution outcome and acceptance decision carry separate meanings. For example, provider success can lead to a valid proposal that has become stale by the time the owner attempts to apply it.
+Persist proposed domain information separately from authoritative state. A proposal references compatible validated inference artefacts or completes deterministically. Persist Registry and Ratings judgments and assessments independently before atomic set acceptance. Preserve Profile generation separately from publication. Preserve enough lineage to identify failed, rejected and superseded work at the appropriate technical or domain boundary. Technical validity, reuse compatibility and business acceptance carry separate meanings. For example, provider success can lead to a valid proposal that has become stale by the time the owner attempts to apply it.
 
 Acceptance is an atomic owning-domain action. Verify current inputs and expected head under the owning lock, reject stale work and link each accepted state to its originating assessment or synthesis. Future publication safeguards must prevent superseded policies and incompatible concurrent work from overwriting newer accepted results. Keep chronological acceptance wherever it satisfies domain requirements. Make duplicate submissions, retry after partial execution, supersession and policy changes explicit. Shared conventions do not require identical table structures or uniform editorial decision rules. Preserve the latest valid accepted state when work fails. Existing values, evidence records, historical identities and current read behavior survive migration. Historical execution or decision details that were never recorded remain unknown.
 
@@ -149,11 +138,14 @@ Increment 1A established the application terminology on the legacy schema. Incre
 | 2. Foundation AI, RubyLLM adoption and technical execution persistence | Complete. Verified native specialists with provider doubles, durable invocation and attempt boundaries, private content handling and shared OpenTelemetry while preserving the existing production entry points and traces. |
 | 3A. Registry film quality assessment | Migrate first to a native judge and prove wire, failure, limits, evidence, acceptance and accounting parity. Complete. Deterministic parity, controlled local verification, production import and assignment, durable accounting and hosted privacy checks passed. [Verification scope](ai_maintainer_reference.md#increment-3a-verification) |
 | 3B. Ratings quality assessment | Complete. Native journal and profile judgments share the assessment allocation. Existing policy comparison, reuse, provenance, chronological acceptance and reconciliation continue. Local parity, the production job and score application, execution accounting, hosted privacy and synthetic data cleanup passed verification. [Verification scope](ai_maintainer_reference.md#increment-3b-verification) |
-| 3C. Profile synthesis | Native OpenAI Responses preserves the v2 evidence policy, accepted provenance and transactional reassessment. PR #222 adopted the native wire envelope and simplified Foundation across all three workloads. The maintainer accepted bounded local and hosted verification before the diagnostic retirement. [Synthesis and verification](ai_maintainer_reference.md#increment-3c-hosted-verification) |
-| 4. Domain assessment, synthesis and acceptance standardisation | Define the schema for dedicated policy version identifiers on applicable assessments and syntheses. Backfill from verified provenance and handle unknown historical versions explicitly. Introduce consistent version-based reconciliation queries and remove content comparisons that the version contract supersedes. Prefer conventional development and CI checks for released-policy immutability and forward progression. Verify independent proposals, reused execution links, identifiable outcomes and atomic, freshness-checked acceptance, including duplicate or superseded work and recovery. |
-| 5. Accepted-state versioning and provenance | Reassess accepted-state needs against actual domain requirements. Preserve chronological Ratings score sets and profile revisions. Consider historical reuse only when its value justifies the compatibility and provenance work. Ratings has no current requirement for automatic historical restoration or policy-aware historical selection. Registry and Film Analysis may need explicit editorial acceptance. Verify current reads, historical origins and unknown legacy fields without triggering reassignment. |
+| 3C. Profile synthesis | Complete. Native OpenAI Responses preserves the v2 evidence policy, accepted provenance and transactional reassessment. PR #222 adopted the native wire envelope and simplified Foundation across all three workloads. The maintainer accepted bounded local and hosted verification before the diagnostic retirement. [Synthesis and verification](ai_maintainer_reference.md#increment-3c-hosted-verification) |
+| 4A. Contract, inventory and cutover design | Ready for maintainer review. Design and rollout gates for original Increments 4 and 5 are delivered together through Slices 4A–4E. [Specification](ai_artefact_implementation_plan.md) · [Slice 4A design](ai_artefact_cutover_design.md) |
+| 4B. Registry attribution lifecycle | Persist judgments and assessments independently, implement coherent accepted quality sets and preserve legacy authority. Initial-only admission continues. |
+| 4C. Ratings scoring lifecycle | Persist journal/profile batches and assessments independently, reuse exact answer lineage and accept whole score sets with older sets retained. |
+| 4D. Glutton Profile synthesis lifecycle | Persist validated generations and processed syntheses independently of atomic revision publication and reassessment. |
+| 4E. Cross-workload verification and closeout | Verify populated migrations, current and historical reads, recovery, privacy and backward compatibility before closing original Increments 4 and 5. |
 | 6. Conventional AI evaluation infrastructure | Run deterministic assertions and an approved, representative evaluation suite through its normal entry points. Verify data permissions, criteria, reproducibility, reported limitations and separation from domain acceptance. |
-| 7. Film Analysis and durable workflow orchestration | Establish durable domain contracts and build the shared run and step mechanics against the Film Analysis workflow before starting the four-film pilot. Apply pilot and rollout gates in the [Film Analysis proposal](film_analysis_proposal.md#validation-and-rollout). |
+| 7. Film Analysis | Establish domain-owned intake, scheduling, exact dependency and editorial contracts for the hybrid workflow before starting the four-film pilot. Apply pilot and rollout gates in the [Film Analysis proposal](film_analysis_proposal.md#validation-and-rollout). |
 
 Before each increment, create the appropriate [working record](task_template.md), name the owning domain or supporting area, record the nearest existing entry point and intentional differences, and set acceptance criteria and rollback boundaries. As each increment completes, update the [AI maintainer reference](ai_maintainer_reference.md) to reflect implemented behavior and the [implementation plan](implementation_plan.md#ai-standardisation-and-film-analysis) to show the next step.
 

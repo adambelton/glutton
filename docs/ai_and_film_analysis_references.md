@@ -1,13 +1,13 @@
 # AI and Film Analysis reference index
 
-Start with the [implementation roadmap](implementation_plan.md#ai-standardisation-and-film-analysis). Increment 1A application terminology, Increment 1B physical storage renaming, Foundation AI and the Registry 3A migration are complete. See the [Registry verification](ai_maintainer_reference.md#increment-3a-verification) for its scope and the [active plan](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) for remaining workload migrations and parity gates.
+Start with the [implementation roadmap](implementation_plan.md#ai-standardisation-and-film-analysis). Increments 1A through 3C are complete. The [artefact specification](ai_artefact_implementation_plan.md) and [cutover design](ai_artefact_cutover_design.md) govern the planned work through 4E.
 
 ## Maintained repository references
 
 | Reference | Authority and use |
 | --- | --- |
 | [AI maintainer reference](ai_maintainer_reference.md) | Current product workflows, providers, settings, persistence, background jobs, traces and diagnosis. Update it after every implementation increment. |
-| [AI architecture standardisation](ai_architecture_standardisation.md) | Governs agreed terminology, model, service and current SQL names, Foundation AI, execution persistence, RubyLLM migration, domain acceptance and the seven increments. |
+| [AI architecture standardisation](ai_architecture_standardisation.md) | Governs agreed terminology, model, service and current SQL names, native RubyLLM migration, domain acceptance and delivery sequence. |
 | [Film Analysis domain and workflow](film_analysis_proposal.md) | Governs planned ownership, artifact lifecycle, eleven specialists, editorial and workflow gates, pilot and production prerequisites. |
 | [Architecture brief](architecture_brief.md) | Existing ownership, shared reads, durable event coordination, deployment and verification conventions. The proposals state how these extend to future Foundation AI and Film Analysis work. |
 | [AI model services design](ai_model_services_design.md), [AI configuration](ai_configuration.md) and [assessment reruns](assessment_reruns.md) | Current service shapes and operational contracts. Increment 1A standardised application names. Increment 1B renamed the PostgreSQL tables and provenance columns. Historical JSON keys and inherited assessment references, established telemetry and event fields, and the SQLite snapshot format retain their compatibility where applicable. |
