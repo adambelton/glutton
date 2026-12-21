@@ -10,7 +10,7 @@ The RubyLLM migration is complete through Increment 3C. Registry attribution, Ra
 
 PR #218 removed deployment-triggered reconciliation. CI-gated automatic web and worker deploy and the ordinary migration path remain in use. [On-demand operation](assessment_reruns.md#assessment-policy-changes)
 
-Forward-only policy versions, accepted-state standardisation and evaluation infrastructure remain subsequent increments. Film Analysis remains separate product work. [Remaining increments](ai_architecture_standardisation.md#implementation-sequence-and-verification-gates) · [Film Analysis](film_analysis_proposal.md#validation-and-rollout)
+Original Increments 4 and 5 are delivered together as Slices 4A–4E. The Slice 4A contract, inventory and cutover design is ready for maintainer review. Registry attribution (4B), Ratings scoring (4C), Glutton Profile synthesis (4D) and cross-workload verification (4E) follow in order after review and merge of each preceding slice. Conventional AI evaluations (6) and Film Analysis (7) remain separate subsequent increments. [Agreed specification](ai_artefact_implementation_plan.md) · [Cutover design](ai_artefact_cutover_design.md) · [Film Analysis](film_analysis_proposal.md#validation-and-rollout)
 
 ## Delivery order
 

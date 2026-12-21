@@ -225,7 +225,7 @@ The [Registry assessment and execution link](ai_maintainer_reference.md#storage-
 
 Existing associations fail explicitly instead of being overwritten. Provider work precedes short write locks; changed sources/vocabulary or intervening assignments prevent application. A failed association write rolls back the new links and retains the completed assessment and technical invocation history. Stale assessments are retained but not applied. Provider failures retain a failed assessment with partial answers, safe errors and attempted-call history; requests blocked before sending are identified and excluded from the provider-call count. Usage/cost totals include validated responses only, and incomplete usage is flagged. Unparseable/transport failures have no JSON response to retain.
 
-Requests have size/time/call/cost bounds and no automatic retries or long-context opt-in; the Foundation transport reserves a conservative cost allowance before dispatch and reconciles validated input-token usage afterward. Investigate old running executions or pending attempts before manually initiating another provider call. [Recovery guidance](ai_maintainer_reference.md#persistence-and-recovery)
+The configured native request retains the workload size and transport bounds and zero automatic retries. Review GoodJob, the domain assessment and metadata-only native traces before admitting a retry. [Recovery guidance](ai_maintainer_reference.md#persistence-and-recovery)
 
 For an explicit batch, enqueue the Registry job with selected IDs:
 
