@@ -94,8 +94,8 @@ sequenceDiagram
     participant Journal as CheckJournalEvidence
     participant Profile as CheckProfileEvidence
     participant Accept as AcceptRatingQualityScores
-    Job->>Score: rating ID and applicable Profile revision or request
-    Note over Score: Admit current rating and resolve live or frozen definitions and published Profile
+    Job->>Score: rating ID
+    Note over Score: Admit current rating and capture definition basis and current published Profile
     Score->>Assess: rating, definition basis, published Profile and composition policy
     opt Journal present and applicable questions
         Assess->>Journal: rating notes, reaction and journal question scope
@@ -114,7 +114,7 @@ sequenceDiagram
     Score-->>Job: Accepted set or existing domain outcome
 ```
 
-Each evidence check calls its existing native Judge if it lacks compatible coverage. No applicable definition coverage ends the workflow before assessment or acceptance. Assessment owns the conditional branch and can reuse a persisted combined result once it has resolved its actual dependencies.
+The Profile reassessment job uses its existing revision argument to locate and acknowledge the durable request. Scoring captures the current published revision for the individual rating, then supplies that captured revision to assessment. An already running ordinary assessment can still accept an earlier captured revision under the existing chronology rules. Each evidence check calls its existing native Judge if it lacks compatible coverage. No applicable definition coverage ends the workflow before assessment or acceptance. Assessment owns the conditional branch and can reuse a persisted combined result once it has resolved its actual dependencies.
 
 ### Glutton Profile refresh
 
@@ -127,7 +127,7 @@ sequenceDiagram
     participant Specialist as TasteProfileSpecialist
     participant Validate as ValidateTasteProfileSynthesis
     participant Publish as PublishTasteProfile
-    Job->>Refresh: user ID and refresh cause
+    Job->>Refresh: authorised user ID
     Refresh->>Evidence: active owner and published evidence basis
     Evidence-->>Refresh: captured journals, comparison and citation mapping
     Note over Refresh: Keep ordinary no-ops and continue for applicable policy work
@@ -215,12 +215,12 @@ Inputs below describe the proposed operation boundaries. Scope and policy are do
 | `ObtainFilmQualityJudgment` from assignment | Film, scoped source evidence, inference definitions and operation context. Owns compatibility with the Judge’s configured inference contract. | Exact relevant source and title, rendered question IDs/content, model, policy, film and complete coverage. Technical validation precedes an independent insert of `FilmQualityJudgment`. Existing `FilmQualityJudge` produces the typed probabilities. |
 | `AssessInitialFilmQualities` from assignment | Resolved judgment and category/definition snapshot. Owns deterministic selection. | Match judgment identity, selection version and relevant selection and freshness inputs. Validate selected IDs, ranks and reasons, then persist and return `FilmQualityAssessment` independently. |
 | `AcceptInitialFilmQualities` from assignment | Film, assessment, captured source/vocabulary and expected initial state. Owns acceptance eligibility and transaction coordination. | Re-read source, vocabulary, applicable versions and current membership under lock. The film model enforces initial-only mutation. Write `FilmQualitySet`, members and head together when selection is nonempty. Zero matches leave the assessment unapplied. Duplicate operator assignment has the existing explicit failure. |
-| Ratings `ScoreRatingQualities.call` from initial and reassessment jobs | Rating ID, optional requested published revision and job purpose. Owns admission, live versus frozen definition selection and per-rating coordination. | Reads current rating, current set, Registry definitions or frozen basis and applicable published revision. Returns the accepted set or domain outcome without a separate orchestration record. |
+| Ratings `ScoreRatingQualities.call` from initial and reassessment jobs | Rating ID and execution context. Owns admission, live versus frozen definition selection and per-rating coordination. Resolve active policy applicability from accepted coverage using the existing job arguments. | Reads current rating, current set, Registry definitions or frozen basis and applicable published revision. Returns the accepted set or domain outcome without a separate orchestration record. |
 | `CheckJournalEvidence` from assessment | Rating revision, notes, reaction and applicable rendered question scope. Owns journal judgment compatibility. | Same rating and exact rendered evidence/model/questions and inference version. Require complete contract coverage. Native `JournalEvidenceJudge` fills missing judgment work. Independently returns a persisted journal `RatingEvidenceJudgment`. |
 | `CheckProfileEvidence` from assessment | Rating film lineage, published Profile revision, reaction and eligible definition groups. Owns profile judgment compatibility. | Same owner and lineage, exact published revision, rendered inputs/model/questions and inference version. Return complete per-quality groups with batch origins. Native `ProfileEvidenceJudge` answers missing groups and each new batch commits independently as a profile `RatingEvidenceJudgment`. |
 | `AssessRatingQualities` from scoring | Rating, captured definition basis, optional published revision and composition policy. Owns journal precedence, profile eligibility and composition. | Resolve journal first where applicable, interpret it, then pass unresolved eligible groups to the profile check. Match exact dependencies including relevant skipped/absent evidence, frozen or live definition basis and composition version. Validate coverage and lineage, then persist and return `RatingQualityAssessment` independently. |
 | `AcceptRatingQualityScores` from scoring | Assessment, captured head/chronology/definition basis and scoring policy. Owns score-set acceptance. | Recheck active owner, latest rating, current head, chronological coverage, applicable versions and live or frozen basis. The rating model enforces mutation and uses `RatingQualityScores` for member calculation. Write `RatingQualitySet`, scores and head together. Compatible re-entry can return the current set. |
-| Profile `RefreshTasteProfile.call` from refresh job | Active owner ID and refresh cause. Owns workflow admission and coordinates evidence, inference, processing and publication. | Reads published revision and pending evidence state. Acknowledgement remains at the existing job/request boundary after successful publication or a valid no-op. Return `TasteProfileRevision` when present. |
+| Profile `RefreshTasteProfile.call` from refresh job | Authorised user ID and execution context. Owns workflow admission and coordinates evidence, inference, processing and publication. The job retains its manual authorisation and evidence-request handling. Check applicable policies without requiring a new job payload. | Reads published revision and pending evidence state. Acknowledgement remains at the existing job/request boundary after successful publication or a valid no-op. Return `TasteProfileRevision` when present. |
 | `JournalEvidence` from refresh and publication | Active owner, and prior captured notes when a comparison is needed. Owns journal selection, evidence equivalence and freshness projections. | Query current noted ratings plus film context. Return exact evidence, substantive comparison and retained-note mapping using `NoteComparison`. Join evidence under the existing owner/transaction rules. Persist evidence provenance on consuming results, with no separate evidence table. |
 | `SynthesizeTasteProfile` from refresh | Owner and journal evidence. Previous published revision is contextual for production on a miss, along with inference context. | Resolve a compatible `TasteProfileDraftSynthesis` by evidence, owner and inference policy. The existing native Agent produces the draft on a miss. Validate the structure, persist exact production evidence and incremental basis independently, return the draft. |
 | `ValidateTasteProfileSynthesis` from refresh | Draft or explicit deterministic clearing case, supplied citation evidence and processing policy. | Match exact draft, processing version and citation evidence/projection, or clearing evidence and policy. Apply narrative, summary, quote and annotation rules. Independently persist and return the validated `TasteProfileSynthesis`. |
