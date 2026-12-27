@@ -6,7 +6,9 @@ AI workflows assess or synthesise versioned evidence and may persist a proposed 
 
 ## Planned artefact lifecycle
 
-The proposed capability service admits the request and passes resolved evidence and intermediate artefacts explicitly between producers. Each operation owns compatibility with its inputs and versioned policy. The native specialist owns model interaction. Registry and Ratings independently persist judgments and assessments before accepting whole sets through a distinct business operation. Profile independently persists its specialist draft and validated synthesis before atomic revision publication and reassessment. Accepted-state reads use authoritative records directly. [Specification](ai_artefact_implementation_plan.md) · [Service contracts and diagrams](ai_artefact_cutover_design.md#explicit-orchestration)
+The proposed capability service admits the request and passes resolved evidence and intermediate artefacts explicitly between producers. Each operation owns compatibility with its inputs and versioned policy. The native specialist owns model interaction. Registry and Ratings independently persist judgments and assessments before accepting whole sets through a distinct business operation. A viewer’s `TasteProfile` independently owns its `TasteProfileInference` and validated `TasteProfileSynthesis` before atomic revision publication and reassessment. An identical journal resubmission can preserve inference, synthesis and publication together, including their original evidence and citations. Profile availability comes from its authoritative revision. [Specification](ai_artefact_implementation_plan.md) · [Service contracts and diagrams](ai_artefact_cutover_design.md#explicit-orchestration)
+
+Domain requests track outstanding work when the capability needs them. GoodJob tracks scheduling and attempts. Independently persisted artefacts survive failures for reuse on eligible executions, and ActivityMonitoring reports operational outcomes. [Work management and recovery](ai_artefact_cutover_design.md#work-management-and-recovery)
 
 The remaining sections describe deployed behavior until the owning slices land.
 

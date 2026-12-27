@@ -114,6 +114,8 @@ Establish freshness at the boundary that needs it. Review which transaction owns
 
 [Freshness rules](../AGENTS.md#object-roles-and-behaviour) · [Community profile transaction](../app/services/community/membership/with_profile_for_update.rb) · [Recommendation response](../app/services/recommendations/record_film_response.rb) · [Foundation lock decisions](domain_events.md#decision-and-boundaries)
 
+Business entities own artefacts produced in service of them. Artefact lineage follows the exact upstream inputs. A business revision records accepted results, including when compatible intermediate artefacts are reused across revisions. A stable owner can exist with intermediate work before the first acceptance. In the planned Profile lifecycle, availability comes from a published revision. [Business ownership and authoritative reads](ai_artefact_cutover_design.md#business-ownership-and-authoritative-reads)
+
 ## System verification
 
 Test domain-owned mutations through public entry points. Include authorisation, reject or retry outcomes, transaction rollbacks, current-versus-stale inputs, and durable event delivery as applicable. Use database constraints for persisted invariants. The Rails and browser suite commands are in [development](development.md#setup-and-verification). Use the [AI lifecycle and verification rules](ai_model_services_design.md#verification) for model integrations.
