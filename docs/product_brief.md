@@ -175,7 +175,7 @@ A source refresh updates source material without automatically replacing accepte
 
 Preserve rating-quality and recommendation-quality records as the record of the qualities and contributions used in historical scoring. Historical explanations read those saved results. They should not reconstruct earlier recommendations from a film's current qualities or the user's current profile.
 
-Owner confirmed removal of FilmAnalysis/AnalysisQuality. The four models are Quality, QualityCategory, Film and FilmQuality; FilmQuality links a film to a shared Quality. FilmQuality stores current accepted associations and evidence; past film-quality sets do not need an independent archive. Historical scoring explanations remain owned by Ratings and Recommendations. The analysis runtime has been removed, and the original creation migrations express the current schema directly.
+Registry retired its former FilmAnalysis and AnalysisQuality runtime. FilmQuality currently links a film to an accepted quality and retains any associated assessment provenance. The agreed artefact lifecycle adds coherent accepted quality sets and retains their history on future replacement. The earlier decision to omit historical set identity is superseded for this work. Registry owns set membership and provenance. Ratings and Recommendations retain ownership of historical scoring explanations. [Agreed acceptance and supersession](ai_artefact_implementation_plan.md#d3--acceptance-and-supersession)
 
 ### 5.4 Film information, reporting and comparison
 

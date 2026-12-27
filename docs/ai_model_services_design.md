@@ -1,8 +1,16 @@
 # AI model services design
 
-This document describes the implemented AI service patterns. Domain assessments and syntheses use their agreed application and storage names. New native RubyLLM specialists use the configured native client. The [AI standardisation plan](ai_architecture_standardisation.md) governs the agreed terminology, Foundation execution infrastructure and migration sequence. The [maintainer reference](ai_maintainer_reference.md) describes current configuration and operations. The [Film Analysis proposal](film_analysis_proposal.md) covers its separate domain and workflow.
+This document describes the implemented AI service patterns. Domain assessments and syntheses use their agreed application and storage names. New native RubyLLM specialists use the configured native client. The [AI standardisation plan](ai_architecture_standardisation.md) governs the agreed terminology, native RubyLLM integration and delivery sequence. The [maintainer reference](ai_maintainer_reference.md) describes current configuration and operations. The [Film Analysis proposal](film_analysis_proposal.md) covers its separate domain and workflow.
 
 AI workflows assess or synthesise versioned evidence and may persist a proposed result. The owning domain defines whether and how it becomes authoritative.
+
+## Planned artefact lifecycle
+
+The proposed capability service admits the request and passes resolved evidence and intermediate artefacts explicitly between producers. Each operation owns compatibility with its inputs and versioned policy. The native specialist owns model interaction. Registry and Ratings independently persist judgments and assessments before accepting whole sets through a distinct business operation. A viewer’s `TasteProfile` independently owns its `TasteProfileInference` and validated `TasteProfileSynthesis` before atomic revision publication and reassessment. An identical journal resubmission can preserve inference, synthesis and publication together, including their original evidence and citations. Profile availability comes from its authoritative revision. [Specification](ai_artefact_implementation_plan.md) · [Service contracts and diagrams](ai_artefact_cutover_design.md#explicit-orchestration)
+
+Domain requests track outstanding work when the capability needs them. GoodJob tracks scheduling and attempts. Independently persisted artefacts survive failures for reuse on eligible executions, and ActivityMonitoring reports operational outcomes. [Work management and recovery](ai_artefact_cutover_design.md#work-management-and-recovery)
+
+The remaining sections describe deployed behavior until the owning slices land.
 
 ## Service names
 
@@ -57,7 +65,7 @@ Prompt assets follow the Terms of Service convention. Keep numbered files beside
 
 Assign a new version to every effective policy change and keep released versions immutable. Register each new version in the owning operation and verify its request and recorded provenance in the same PR. Restoring V2 behaviour after V3 publishes V4. Emergency application and infrastructure rollback remain available. [Forward-only policy versions](ai_architecture_standardisation.md#forward-only-ai-policy-versions)
 
-Saved proposals keep the version and request that produced them. Historical proposals retain their original labels or absent version metadata. Reused answers keep their original provenance. The [on-demand Ratings reconciliation](assessment_reruns.md#assessment-policy-changes) checks the synthesis policy for Glutton Profile syntheses and the two evidence policies for rating quality assessments. Ratings retains content comparisons and existing evidence reuse through Increments 3B and 3C. Increment 4 makes the policy version authoritative for compatibility. Historical policy selection and automatic restoration are outside the current Ratings requirements.
+Saved proposals keep the version and request that produced them. Historical proposals retain their original labels or absent version metadata. Reused answers keep their original provenance. The deployed [on-demand Ratings reconciliation](assessment_reruns.md#assessment-policy-changes) checks the content of the applicable evidence or synthesis policies. Slices 4C and 4D establish [version-based reconciliation](assessment_reruns.md#planned-artefact-reconciliation) for independently owned inference and deterministic policies. Historical policy selection and automatic restoration are outside the current Ratings requirements.
 
 Glutton Profile [v2 instructions](../app/services/ratings/taste_profiling/taste_profile_prompt_v2.txt) and [v2 schema](../app/services/ratings/taste_profiling/taste_profile_schema_v2.json) require support from at least two films for each conclusion and add a short Home preview after the full narrative and anchored conclusions. The published revision exposes the validated preview from its linked immutable synthesis. Incremental synthesis and quality scoring use the full narrative. A completed synthesis with no qualifying pattern publishes an empty narrative and preview with the assessed evidence intact. A new journal entry can then be compared with every current note.
 

@@ -210,7 +210,7 @@ The batch runs films independently in list order, reports each import/assessment
 
 ## Assign initial film qualities
 
-Configure `TYPESAFE_API_KEY` in the ignored development environment. Registry uses application OpenTelemetry for metadata-only traces. The quality vocabulary must already be seeded and the film must have usable imported source data. From Rails console:
+Configure `TYPESAFE_API_KEY` in the ignored development environment. Registry uses ActivityMonitoring and native RubyLLM for metadata-only business and inference spans in Honeycomb. The quality vocabulary must already be seeded and the film must have usable imported source data. From Rails console:
 
 ```ruby
 result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id)
@@ -223,9 +223,9 @@ The service pins `jev-1.14.0` and uses the retained contextual-support questions
 
 The [Registry assessment and execution link](ai_maintainer_reference.md#storage-and-compatibility) identifies the IDs to inspect during diagnosis. Keep requests, responses and source payloads out of operational logs.
 
-Existing associations fail explicitly instead of being overwritten. Provider work precedes short write locks; changed sources/vocabulary or intervening assignments prevent application. A failed association write rolls back the new links and retains the completed assessment and technical invocation history. Stale assessments are retained but not applied. Provider failures retain a failed assessment with partial answers, safe errors and attempted-call history; requests blocked before sending are identified and excluded from the provider-call count. Usage/cost totals include validated responses only, and incomplete usage is flagged. Unparseable/transport failures have no JSON response to retain.
+Registry refuses assignment when associations already exist. Provider work precedes short write locks. Changed sources or vocabulary and intervening assignments can prevent application. A failed association write rolls back the new links and retains the completed domain assessment. For provider failures, inspect the failed assessment’s recorded domain reason and the native trace when available. The assessment records observed request or response evidence as applicable. Historical Foundation records remain available for older work.
 
-Requests have size/time/call/cost bounds and no automatic retries or long-context opt-in; the Foundation transport reserves a conservative cost allowance before dispatch and reconciles validated input-token usage afterward. Investigate old running executions or pending attempts before manually initiating another provider call. [Recovery guidance](ai_maintainer_reference.md#persistence-and-recovery)
+The configured native request retains the workload size and transport bounds and zero automatic retries. Review GoodJob, the domain assessment and metadata-only native traces before admitting a retry. [Recovery guidance](ai_maintainer_reference.md#persistence-and-recovery)
 
 For an explicit batch, enqueue the Registry job with selected IDs:
 
@@ -234,4 +234,6 @@ Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: selected_film_id
 Registry::Film.without_qualities # films needing assessment or manual intervention
 ```
 
-The job logs localized structured warnings for each film with zero qualities, an assessment error or an unexpected per-film failure, then continues with later films. Zero supported qualities retain a completed assessment with an empty accepted association list; an explicit later request may assess the film again. The review query also includes films not assessed yet. Insufficient coverage currently means zero, matching that query; no higher minimum or category quota is inferred. The job does not schedule itself or automatically process the catalogue.
+The job logs localized structured warnings for each film with zero qualities, an assessment error or an unexpected per-film failure, then continues with later films. Zero supported qualities retain a completed, unapplied assessment. An explicit later request may assess the film again. The review query also includes films not assessed yet. Insufficient coverage currently means zero, matching that query; no higher minimum or category quota is inferred. The job runs only for explicitly supplied film IDs.
+
+Slice 4B will independently persist reusable judgments and adopt a current accepted film quality set through an explicit acceptance operation. This console example describes the deployed interface. [Registry cutover and readers](ai_artefact_cutover_design.md#registry-film-quality-attribution)
