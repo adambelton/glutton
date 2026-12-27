@@ -8,7 +8,7 @@ Glutton uses AI to judge whether sources support film qualities, interpret what 
 
 Linked code and tests describe the implemented contracts. Live verification is scoped to the workload and environment described under [Increment 3A verification](#increment-3a-verification).
 
-The Slice 4A design is ready for review. It proposes independent judgement and generation persistence, explicit quality-set authority and phased cutover after the RubyLLM migration. The operational paths below describe the deployed implementation. [Agreed specification](ai_artefact_implementation_plan.md) · [Proposed cutover design](ai_artefact_cutover_design.md)
+Slice 4A is complete. Its approved specification and cutover design establish independent judgment and Profile inference persistence, explicit quality-set authority and the phased cutover for Slices 4B–4E. The operational paths below describe the deployed implementation. [Approved specification](ai_artefact_implementation_plan.md) · [Approved cutover design](ai_artefact_cutover_design.md)
 
 ## 1. What runs and why
 

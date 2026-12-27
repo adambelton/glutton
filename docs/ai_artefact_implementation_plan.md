@@ -1,8 +1,8 @@
 # Glutton — AI artefact persistence and lifecycle implementation plan
 
-**Status:** Agreed architectural specification. Final Slice 4A decisions incorporated for approval.  
+**Status:** Approved architectural specification for Slices 4B–4E. Slice 4A is complete.  
 **Scope:** Registry film quality attribution, Ratings quality scoring and Glutton Profile synthesis  
-**Baseline:** RubyLLM migration complete through Increment 3C; retirement deployed at `99ca8021`; closeout PR #225 merged. Exploratory report reviewed repository state at `5e9e4fea`. Slice 4A verified merged main at `c6e6c07e` (#225), with the same tree as the exploratory baseline.
+**Baseline:** RubyLLM migration complete through Increment 3C; retirement deployed at `99ca8021`; closeout PR #225 merged. Exploratory report reviewed repository state at `5e9e4fea`. The Slice 4A source inventory used `c6e6c07e` (#225), with the same tree as the exploratory baseline. Final verification incorporates the dependency maintenance merged in #227.
 
 ## 1. Objective and delivery agreement
 
@@ -144,7 +144,7 @@ Each capability defines admission, completion and recovery through its existing 
 
 **Work:**
 
-1. Read current main, AGENTS.md, domain guidance, task template, `docs/tasks/ai_artefact_boundaries.md`, AI architecture/maintainer/implementation plan, reconciliation guide, model/schema/migrations and critical tests. Confirm that prior migration closeout is unmodified. Trace actual source paths and entry points.
+1. Read current main, AGENTS.md, domain guidance, task template, exploratory source inventory, AI architecture/maintainer/implementation plan, reconciliation guide, model/schema/migrations and critical tests. Confirm that prior migration closeout is unmodified. Trace actual source paths and entry points.
 2. Inventory each existing artefact and its producer, caller, persisted form, readers, policy ownership, input scope, compatibility predicate, acceptance lock and transaction, failure path, historical/deletion/restore semantics. Identify all consumers of film qualities and rating qualities (including SQL, jobs, admin, views, recommendations, scores, activity and reconciliation).
 3. Propose a concrete cross-domain quality-set lifecycle and identity, including same-assessment/different-output cases, current/empty/unaccepted/superseded semantics, how legacy/manual associations migrate, and how current read paths stay correct. Prefer existing models and relationships; demonstrate why a new record/column is necessary if proposed. Confirm whether Registry and Ratings can use analogous normal Rails associations without coupling.
 4. Define per-operation compatibility and policy ownership. Inventory all existing versioned configurations and effective deterministic rules. Explicitly resolve policy version mapping, treatment of historical unknowns and content comparison removals. Include Registry source/vocabulary freshness, Ratings chronological profile coverage and latest rating guard, profile evidence compatibility vs current-head checks, Profile note grouping/context/remapping and publication policy freshness. Preserve current domain policy unless a difference is specifically approved; surface any genuine ambiguity for decision.
@@ -154,7 +154,7 @@ Each capability defines admission, completion and recovery through its existing 
 
 **Gate:** Documentation-only draft PR. No app/schema changes, backfills, paid inference or deployment. Link actual repository evidence, identify all decisions that require maintainer approval (including physical schema and release evidence, while recording approved set identity, empty behaviour, policy mapping and currentness). Demonstrate that each later slice is safe to merge independently. Run repository documentation checks and CI as applicable. No implementation until design review is complete.
 
-The [Slice 4A cutover design](ai_artefact_cutover_design.md) records repository evidence, proposed schema and policies, migration checks and the decisions pending maintainer approval.
+The [Slice 4A cutover design](ai_artefact_cutover_design.md) records repository evidence, proposed schema and policies, migration checks and the approved decisions and implementation checks for the owning slices.
 
 ## 5. Slice 4B — Registry attribution lifecycle
 
@@ -295,7 +295,7 @@ Retain the original validation sequence: independently rebuild Zombieland, World
 
 Use current repository versions when beginning each slice:
 
-- `docs/tasks/ai_artefact_boundaries.md` — exploratory inventory, reviewed at `5e9e4fea`; its conservative recommendations preceded these five decisions and are superseded where they conflict.
+- [Cutover inventory](ai_artefact_cutover_design.md#current-implementation-inventory) — repository evidence carried forward from the exploratory inventory at `5e9e4fea`, with superseded recommendations identified.
 - `docs/ai_architecture_standardisation.md` — original roadmap and forward-only policy contract; update active requirements.
 - `docs/ai_maintainer_reference.md` — completed RubyLLM migration and operational verification.
 - `docs/implementation_plan.md` — task sequencing.
@@ -306,4 +306,4 @@ Use current repository versions when beginning each slice:
 - `docs/product_brief.md` — account/privacy requirements.
 - `docs/task_template.md` and repository guidance — owning task records and normal release process.
 
-The specification records the maintainer decisions. The [Slice 4A review](ai_artefact_cutover_design.md) verifies the baseline and records the technical decisions pending approval before implementation.
+This specification and the [approved cutover design](ai_artefact_cutover_design.md) govern Slices 4B–4E. The owning slices verify the physical constraints, concurrency, migration and release evidence against this baseline.
