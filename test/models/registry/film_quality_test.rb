@@ -12,7 +12,7 @@ class Registry::FilmQualityTest < ActiveSupport::TestCase
   end
 
   test "current qualities survive a rejected reimport" do
-    @film.film_qualities.create!(quality: @quality)
+    observed_film_quality(film: @film, quality: @quality)
     assert_equal [ @quality ], @film.reload.qualities.to_a
     assert_equal [ @film ], @quality.films.to_a
     error = assert_raises(Registry::Errors::ImportIncomplete) { @film.import!(tmdb_data: {}, wikipedia_context: {}) }
@@ -22,10 +22,10 @@ class Registry::FilmQualityTest < ActiveSupport::TestCase
   end
 
   test "duplicate associations and dangling identities are rejected" do
-    @film.film_qualities.create!(quality: @quality)
+    observed_film_quality(film: @film, quality: @quality)
     assert_raises(ActiveRecord::RecordNotUnique) do
       Registry::FilmQuality.transaction(requires_new: true) do
-        @film.film_qualities.create!(quality: @quality)
+        observed_film_quality(film: @film, quality: @quality)
       end
     end
     [ { film_id: -1, quality_id: @quality.id },
@@ -37,7 +37,7 @@ class Registry::FilmQualityTest < ActiveSupport::TestCase
   end
 
   test "film and quality deletion cannot orphan accepted associations" do
-    @film.film_qualities.create!(quality: @quality)
+    observed_film_quality(film: @film, quality: @quality)
     assert_raises(ActiveRecord::DeleteRestrictionError) { @film.destroy! }
     assert_raises(ActiveRecord::DeleteRestrictionError) { @quality.destroy! }
   end

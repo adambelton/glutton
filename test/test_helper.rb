@@ -45,6 +45,32 @@ module ActiveSupport
     # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
     fixtures :all
 
+    # These rows predate the generated-only application writer. Use a fixture
+    # constructor with the real table constraints, as for a YAML fixture.
+    class ObservedMember < ApplicationRecord
+      self.table_name = "film_qualities"
+    end
+
+    # Construct pre-cutover catalogue fixtures, including manual and mixed origins.
+    def observed_film_quality(film:, quality:, film_quality_assessment: nil)
+      unless film.current_film_quality_set.present?
+        film.create_current_film_quality_set!(film:, baseline_observed_at: Time.current)
+        film.save!
+      end
+      row = ObservedMember.create!(film_id: film.id, film_quality_set_id: film.current_film_quality_set_id,
+        quality_id: quality.id, film_quality_assessment_id: film_quality_assessment&.id)
+      Registry::FilmQuality.find(row.id)
+    end
+
+    # Non-transactional test teardown only. Break the pointer cycle before disposing of fixtures.
+    def discard_quality_fixtures(film_ids)
+      Registry::Film.where(id: film_ids).update_all(current_film_quality_set_id: nil)
+      Registry::FilmQuality.where(film_id: film_ids).delete_all
+      Registry::FilmQualitySet.where(film_id: film_ids).delete_all
+      Registry::FilmQualityAssessment.where(film_id: film_ids).delete_all
+      Registry::FilmQualityJudgment.where(film_id: film_ids).delete_all
+    end
+
     def create_community_account(**attributes)
       profile = attributes.extract!(:community_username, :community_avatar_preset)
       Identity::UserRegistered.create!(**attributes).tap do |account|

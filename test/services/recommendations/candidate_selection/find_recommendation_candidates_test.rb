@@ -17,7 +17,7 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
 
   def film(title, *qualities)
     Registry::Film.create!(title:).tap do |film|
-      qualities.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+      qualities.each { |quality| observed_film_quality(film:, quality:) }
     end
   end
 

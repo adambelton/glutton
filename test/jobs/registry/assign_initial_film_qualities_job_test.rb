@@ -9,10 +9,10 @@ class Registry::AssignInitialFilmQualitiesJobTest < ActiveSupport::TestCase
     operation = lambda do |film_id:|
       calls << film_id
       case film_id
-      when 1 then { film_qualities: [] }
+      when 1 then { film_quality_set: nil }
       when 2 then raise Registry::Errors::AssignmentFailed.new(reason: :timeout)
       when 3 then raise ActiveRecord::StatementInvalid, "private error body secret"
-      when 4 then { film_qualities: [ Registry::FilmQuality.new ] }
+      when 4 then { film_quality_set: Registry::FilmQualitySet.new }
       end
     end
     output = StringIO.new

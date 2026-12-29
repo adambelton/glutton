@@ -21,7 +21,7 @@ module Admin
           summary { t("registry.view_evidence", id: assessment.id) }
           div(class: "evidence-content") do
             p(class: "muted") { t("registry.historical_evidence") }
-            support = output.fetch("support")[quality_id]
+            support = assessment.support[quality_id]
             p { t("registry.support", value: (support * 100).round) } unless support.nil?
             if paragraphs.any?
               nav(class: "source-links", aria: { label: t("registry.evidence_paragraphs") }) do

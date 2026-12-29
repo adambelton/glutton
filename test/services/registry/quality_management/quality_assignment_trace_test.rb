@@ -22,18 +22,17 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     ActivityMonitoring.operation_tracer = @previous_tracer
     OpenTelemetry.tracer_provider = @previous_provider
     @provider.shutdown
-    Registry::FilmQuality.where(film_id: @film.id).delete_all
-    Registry::FilmQualityAssessment.where(film_id: @film.id).delete_all
+    discard_quality_fixtures(@film.id)
     Registry::Film.where(id: @film.id).delete_all
     Registry::Quality.where(id: @quality.id).delete_all
   end
 
   test "normal assignment records one native judgment and keeps catalogue evidence in Registry" do
     assessment = assign(film_id: @film.id).fetch(:film_quality_assessment).reload
-    assert_equal 100, assessment.output.fetch("input_tokens")
-    assert_in_delta 0.0000042, assessment.output.fetch("calculated_cost_usd"), 0.000000001
+    assert_equal 100, assessment.film_quality_judgment.provenance.fetch("input_tokens")
+    assert_in_delta 0.0000042, assessment.film_quality_judgment.provenance.fetch("calculated_cost_usd"), 0.000000001
     assert_equal [ @quality.id ], @film.reload.quality_ids
-    assert_equal 1, assessment.output.fetch("call_count")
+    assert_equal 1, @film.film_quality_judgments.count
     assert_equal @quality.name, assessment.output.fetch("definitions").sole.fetch("name")
 
     spans = @exporter.finished_spans
@@ -41,13 +40,23 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     operation = spans.find { |span| span.name == "Registry::QualityManagement::AssignInitialFilmQualities#call" }
     assert_equal assessment.id, operation.attributes.fetch(ActivityMonitoring::Attributes::FILM_QUALITY_ASSESSMENT_ID)
     assert_equal operation.trace_id, native.trace_id
-    assert_equal native.hex_trace_id, assessment.output.fetch("trace_id")
+    assert_equal native.hex_trace_id, assessment.film_quality_judgment.provenance.fetch("trace_id")
     assert_equal operation.span_id, native.parent_span_id
     assert_equal [ 100, 10 ], native.attributes.values_at("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens")
-    assert_equal assessment.output.fetch("business_operation_id"), operation.attributes.fetch(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID)
+    assert_equal assessment.film_quality_judgment.provenance.fetch("business_operation_id"), operation.attributes.fetch(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID)
     assert spans.all? { |span| ActivityMonitoring::Scopes::ALL.include?(span.instrumentation_scope.name) }
     refute_includes spans.map(&:attributes).inspect, @quality.name
     refute_includes spans.map(&:attributes).inspect, "synthetic-key"
+  end
+
+  test "reusing zero matches adds a business operation without another native usage span" do
+    client = Client.new(default_support: 0.1)
+    2.times { assign(film_id: @film.id, client:) }
+    spans = @exporter.finished_spans
+    assert_equal 2, spans.count { |span| span.name == "Registry::QualityManagement::AssignInitialFilmQualities#call" }
+    assert_equal 1, spans.count { |span| span.name.start_with?("judgment ") }
+    assert_equal 1, client.requests.size
+    refute_includes spans.map(&:attributes).inspect, @quality.name
   end
 
   test "an exporter failure cannot undo the assessment" do
@@ -67,6 +76,6 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     operation = @exporter.finished_spans.select { |span| span.name == "Registry::QualityManagement::AssignInitialFilmQualities#call" }.sole
     assert_equal "superseded", operation.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
     assert_equal OpenTelemetry::Trace::Status::UNSET, operation.status.code
-    assert_equal assessment.output.fetch("business_operation_id"), operation.attributes.fetch(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID)
+    assert_equal assessment.film_quality_judgment.provenance.fetch("business_operation_id"), operation.attributes.fetch(ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID)
   end
 end

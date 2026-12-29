@@ -10,11 +10,7 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
   end
 
   def record_assessment
-    assessment = assess_with do
-      Registry::QualityManagement::AssessInitialFilmQualities.new(source: film_source_snapshot(film: @film),
-        definitions: quality_definition_snapshots, categories: quality_category_snapshots).call
-    end
-    Registry::FilmQualityAssessment.record!(film: @film, assessment:)
+    assess_fixture_for(film: @film)
   end
 
   test "recording is separate from application and retained evidence survives vocabulary edits" do
@@ -38,7 +34,7 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
       assert_not link.valid?
       assert link.errors.of_kind?(:film_quality_assessment, :invalid)
     end
-    @film.apply_initial_qualities!(assessment:)
+    @film.apply_initial_qualities!(assessment:, expected_head: nil, acceptance_version: "1")
     assert_equal assessment, @film.film_qualities.sole.film_quality_assessment
     link = @film.film_qualities.sole.reload
     assert_empty link.film_quality_assessment.output.fetch("evidence")
@@ -49,12 +45,13 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
   test "storage prevents dangling and cross-film assessment links and incomplete assessment records" do
     assessment = record_assessment
     other_film = imported_assignment_film(tmdb_id: 800002)
+    set = @film.create_current_film_quality_set!(film: @film, baseline_observed_at: Time.current)
     [ { film_id: other_film.id, film_quality_assessment_id: assessment.id },
       { film_id: @film.id, film_quality_assessment_id: -1 } ].each do |identities|
       assert_raises(ActiveRecord::InvalidForeignKey) do
         Registry::FilmQuality.transaction(requires_new: true) do
           # Deliberate bypass verifies the same-film provenance storage contract.
-          Registry::FilmQuality.insert_all!([ identities.merge(quality_id: @quality.id) ])
+          Registry::FilmQuality.insert_all!([ identities.merge(film_quality_set_id: set.id, quality_id: @quality.id) ])
         end
       end
     end
@@ -71,19 +68,23 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
   end
 
   test "rejects malformed snapshot contents even when all required fields are present" do
-    snapshot = record_assessment.output
+    assessment = record_assessment
+    snapshot = assessment.output
 
     assert_no_difference "Registry::FilmQualityAssessment.count" do
       malformed_fields = [
         { "selected_quality_ids" => [ @quality.id.to_s ] },
-        { "calls" => [ nil ] },
+        { "selection_decisions" => [ nil ] },
         { "source" => [] },
-        { "support" => { @quality.id.to_s => "0.95" } },
+        { "selection_decisions" => [] },
+        { "selection_decisions" => [ snapshot["selection_decisions"].sole.merge("rank" => 7) ] },
+        { "selection_decisions" => [ snapshot["selection_decisions"].sole.merge("support" => 0.95) ] },
         { "evidence" => { @quality.id.to_s => "P1" } }
       ]
       malformed_fields.each do |invalid_fields|
         assert_raises(ActiveRecord::RecordInvalid) do
-          Registry::FilmQualityAssessment.create!(film: @film, output: snapshot.merge(invalid_fields))
+          Registry::FilmQualityAssessment.create!(film: @film, output: snapshot.merge(invalid_fields),
+            film_quality_judgment: assessment.film_quality_judgment, selection_policy_version: "1")
         end
       end
     end
@@ -93,16 +94,14 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
     assessment = record_assessment
     @quality.destroy!
     error = assert_raises(Registry::Errors::AssignmentFailed) do
-      @film.apply_initial_qualities!(assessment:)
+      @film.apply_initial_qualities!(assessment:, expected_head: nil, acceptance_version: "1")
     end
     assert_equal :stale_inputs, error.reason
     assert_empty @film.reload.film_qualities
   end
 
   test "an uncompleted assessment cannot be recorded as a completed assessment" do
-    assessment = Registry::QualityManagement::AssessInitialFilmQualities.new(source: film_source_snapshot(film: @film),
-      definitions: [], categories: [])
-    assert_raises(ActiveRecord::RecordInvalid) { Registry::FilmQualityAssessment.record!(film: @film, assessment:) }
+    assert_raises(ActiveRecord::RecordInvalid) { Registry::FilmQualityAssessment.create!(film: @film, output: {}) }
     assert_empty @film.film_quality_assessments
   end
 end

@@ -65,7 +65,7 @@ class Registry::QualityCategoryTest < ActiveSupport::TestCase
     assert_equal source, quality.reload.quality_category
     category = Registry::QualityCategory.create!(name: "New")
     @film = Registry::Film.create!(title: "Quality move")
-    link = @film.film_qualities.create!(quality: quality)
+    link = observed_film_quality(film: @film, quality: quality)
     quality.recategorise!(quality_category: category)
     assert_equal category, quality.reload.quality_category
     assert_equal quality.id, link.reload.quality_id

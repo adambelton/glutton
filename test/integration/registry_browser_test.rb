@@ -12,8 +12,23 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
     @film = Registry::Film.create!(title: "The <script>film</script>", tmdb_id: 348, release_date: Date.new(1979, 5, 25),
       wikidata_id: "Q1", tmdb_metadata: { "details" => { "overview" => "Stored <script>overview</script>", "runtime" => 117 } },
       wikipedia_context: wikipedia_context(text: "Current source <script>text</script>"))
-    Registry::FilmQuality.create!(film: @film, quality: @quality)
+    observed_film_quality(film: @film, quality: @quality)
     bind_user(@user)
+  end
+
+  test "the film page and admin detail hide a superseded manual member" do
+    old = @film.current_film_quality_set
+    current = assessment_quality(name: "Current film trait")
+    proposal = assess_fixture_for(film: @film, client: Client.new(support: { "quality_#{@quality.id}" => 0.1 }))
+    @film.accept_quality_set!(assessment: proposal, expected_head: old.id, acceptance_version: "1")
+
+    [ admin_film_path(@film), registry_film_path(@film) ].each do |path|
+      get path
+      assert_response :success
+      assert_includes response.body, current.name
+      refute_includes response.body, ERB::Util.html_escape(@quality.name)
+    end
+    assert_equal [ @quality ], old.qualities
   end
 
   test "unusable optional TMDB data does not break Registry or shared rating presentation" do
@@ -155,7 +170,7 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
       "input_tokens" => 0, "calculated_cost_usd" => 0, "calls" => [], "call_count" => 0,
       "selection_decisions" => [], "status" => "completed", "usage_complete" => true
     })
-    association = Registry::FilmQuality.create!(film: @film, quality:, film_quality_assessment: assessment)
+    association = observed_film_quality(film: @film, quality:, film_quality_assessment: assessment)
     get admin_film_path(@film)
     assert_response :success
     assert_select ".evidence-content" do
@@ -294,8 +309,8 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
 
     26.times do |number|
       quality = Registry::Quality.create!(name: "Quality #{number.to_s.rjust(2, '0')}", quality_category: @category)
-      Registry::FilmQuality.create!(film: @film, quality:)
-      Registry::FilmQuality.create!(film: Registry::Film.find_by!(title: "A film #{number.to_s.rjust(2, '0')}"), quality: @quality) if number < 25
+      observed_film_quality(film: @film, quality:)
+      observed_film_quality(film: Registry::Film.find_by!(title: "A film #{number.to_s.rjust(2, '0')}"), quality: @quality) if number < 25
     end
     get admin_qualities_path
     assert_select "tbody tr", count: 10

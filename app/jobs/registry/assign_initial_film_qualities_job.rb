@@ -6,8 +6,7 @@ module Registry
       film_ids.each do |film_id|
         begin
           result = QualityManagement::AssignInitialFilmQualities.call(film_id:)
-          count = result.fetch(:film_qualities).size
-          if count.zero?
+          if result.fetch(:film_quality_set).nil?
             warnings << report_warning(film_id:, reason: :no_qualities)
           else
             assigned << film_id

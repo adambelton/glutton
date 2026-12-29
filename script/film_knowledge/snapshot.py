@@ -86,7 +86,11 @@ def validate(db, database):
     manifest = json.loads(manifests[0][0])
     if (manifest["format"], manifest["database"], manifest["read_only"]) != (1, database, "on"):
         raise ValueError("Snapshot format, source database or read-only state does not match")
-    if not manifest["schema_version"] or not datetime.fromisoformat(manifest["extracted_at"]).tzinfo:
+    # PostgreSQL drops trailing fractional zeros. Python 3.9 fromisoformat only
+    # accepts three or six fractional digits, while strptime accepts one to six.
+    timestamp = manifest["extracted_at"]
+    pattern = "%Y-%m-%dT%H:%M:%S.%f%z" if "." in timestamp else "%Y-%m-%dT%H:%M:%S%z"
+    if not manifest["schema_version"] or not datetime.strptime(timestamp, pattern).tzinfo:
         raise ValueError("Missing schema version or timezone-aware extraction date")
     for table in ("films", "links", "qualities", "categories", "evaluations"):
         if db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] != manifest[table]:

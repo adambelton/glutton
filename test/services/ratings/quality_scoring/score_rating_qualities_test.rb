@@ -15,7 +15,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     category = quality_categories(:tone)
     @quality, @other_quality = [ "Dread", "Isolation" ].map do |name|
       quality = category.qualities.create!(name:)
-      Registry::FilmQuality.create!(film: @film, quality:)
+      observed_film_quality(film: @film, quality:)
       quality
     end
   end
@@ -49,7 +49,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       quality = category.qualities.create!(name: "Additional quality #{index}",
         match_rule: "A sustained sense of unease that changes how the viewer interprets the setting.",
         not_sufficient: "An isolated surprise without an effect on the viewer’s sense of the setting.")
-      Registry::FilmQuality.create!(film: @film, quality:)
+      observed_film_quality(film: @film, quality:)
     end
     rating = submit([ "Dread builds slowly.", "The sound stood out.", "I liked the atmosphere." ])
     http = Http.new { |payload| response(payload.fetch("questions")) }
@@ -66,7 +66,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       quality = category.qualities.create!(name: "Additional quality #{index}",
         match_rule: "A sustained sense of unease that changes how the viewer interprets the setting.",
         not_sufficient: "An isolated surprise without an effect on the viewer’s sense of the setting.")
-      Registry::FilmQuality.create!(film: @film, quality:)
+      observed_film_quality(film: @film, quality:)
     end
     rating = submit([ "👻" * Ratings::Rating::MAX_NOTES_LENGTH ])
     http = Http.new do |payload|
@@ -313,7 +313,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   test "the database supplies score sources on inserts from a worker writing only classifications" do
     baseline_quality = quality_categories(:tone).qualities.create!(name: "Bleakness")
-    Registry::FilmQuality.create!(film: @film, quality: baseline_quality)
+    observed_film_quality(film: @film, quality: baseline_quality)
     rating = submit([ "The practical effects were great." ])
     add_profile_evidence(@user)
     publish_profile
@@ -414,7 +414,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   test "a changed journal policy queries the profile only for newly unresolved qualities" do
     retained_quality = quality_categories(:tone).qualities.create!(name: "Bleakness")
-    Registry::FilmQuality.create!(film: @film, quality: retained_quality)
+    observed_film_quality(film: @film, quality: retained_quality)
     rating = submit([ "The atmosphere and isolation stood out." ])
     add_profile_evidence(@user)
     publish_profile

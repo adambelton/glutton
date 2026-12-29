@@ -158,6 +158,8 @@ The [Slice 4A cutover design](ai_artefact_cutover_design.md) records repository 
 
 ## 5. Slice 4B — Registry attribution lifecycle
 
+**Implementation status** Ready for review. See the [Registry lifecycle](film_quality_requirements.md#film-quality-assessment-evidence) and [cutover procedure](operations/registry_attribution_cutover.md). The approval criteria below remain the review baseline.
+
 **Purpose:** Normalise the simplest judgment → assessment → accepted set path and establish Registry's supersession foundations.
 
 **Relevant existing operations:** `FilmQualityJudge`, `AssessInitialFilmQualities`, `AssignInitialFilmQualities`, `Film#apply_initial_qualities!`, `FilmQualityAssessment`, `FilmQuality`. Confirm namespaces and actual callers. Existing selection: support descending then ID ascending, inclusive minimum 0.60 and category ceilings. Existing assignment persists a proposal before a separate freshness-checked application.

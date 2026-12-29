@@ -6,7 +6,7 @@ class Ratings::RatingQualityTest < ActiveSupport::TestCase
     category = quality_categories(:tone)
     [ "Atmosphere", "Dread" ].each do |name|
       quality = category.qualities.create!(name:)
-      Registry::FilmQuality.create!(film:, quality:)
+      observed_film_quality(film:, quality:)
     end
     rating_film = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film:)
     values = Ratings::Rating::Values

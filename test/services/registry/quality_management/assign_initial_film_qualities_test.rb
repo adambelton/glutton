@@ -20,21 +20,22 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     assert_empty result.fetch(:film_quality_assessment).reload.output.fetch("evidence")
     assessment_result = result.fetch(:film_quality_assessment).output
     assert_equal [ second.id, first.id ], assessment_result.fetch("selected_quality_ids")
-    assert_equal 0.59, assessment_result.fetch("support").fetch(below.id.to_s)
+    assert_equal 0.59, result.fetch(:film_quality_assessment).support.fetch(below.id.to_s)
     assert_equal film.wikipedia_context, assessment_result.dig("source", "wikipedia_context")
-    assert_equal "jev-1.14.0", assessment_result.fetch("model")
+    assert_equal "jev-1.14.0", result.fetch(:film_quality_assessment).film_quality_judgment.model
     assessment = result.fetch(:film_quality_assessment).reload
     assert_equal assessment_result, assessment.output
-    assert_equal "1", assessment.output.dig("question_policy", "version")
-    assert_equal client.requests.first.dig(:state, "evidence_policy"), assessment.output.dig("question_policy", "evidence_policy")
+    assert_equal "1", assessment.film_quality_judgment.provenance.dig("question_policy", "version")
+    assert_equal client.requests.first.dig(:state, "evidence_policy"), assessment.film_quality_judgment.provenance.dig("question_policy", "evidence_policy")
     assert_equal film, assessment.film
     assert_equal [ assessment.id ], film.film_qualities.distinct.pluck(:film_quality_assessment_id)
-    assert_equal client.requests.map { |request| request.fetch(:questions).deep_stringify_keys }, assessment.input.map { |call| call.dig("request", "questions") }
-    assert_equal 1, assessment.output.fetch("call_count")
-    assert_equal client.requests.map { |request| request.fetch(:state).deep_stringify_keys }, assessment.input.map { |call| call.dig("request", "state") }
-    assert_equal 1, assessment.output.fetch("calls").count { |call| call.fetch("status") == "completed" }
+    judgment = assessment.film_quality_judgment
+    assert_equal client.requests.sole.fetch(:questions), judgment.input.fetch("questions")
+    assert_equal client.requests.sole.fetch(:state), judgment.input.fetch("state")
+    assert_empty assessment.input
+    assert_empty assessment.output.keys & %w[calls support question_policy]
     assert_equal [ "selected", "selected", "below_threshold" ], assessment.output.fetch("selection_decisions").sort_by { |decision| decision.fetch("quality_id") }.map { |decision| decision.fetch("reason") }
-    assert_equal 100, assessment_result.fetch("input_tokens")
+    assert_equal 100, judgment.provenance.fetch("input_tokens")
     assert_equal [ "quality-support" ], client.requests.map { |request| request.fetch(:phase) }
     assert_equal film.title, client.requests.first.dig(:state, "film_title")
     assert_not client.requests.first.fetch(:state).key?("tmdb_overview")
@@ -50,7 +51,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     assert_equal timestamp, film.reload.updated_at
   end
 
-  test "zero matches create no associations and an explicit later request assesses again" do
+  test "zero matches create no associations and an explicit later request reuses both artefacts" do
     film = imported_assignment_film
     assessment_quality
     client = Client.new(default_support: 0.1)
@@ -61,9 +62,9 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     assert_equal 1, client.requests.size
     second = assign(film_id: film.id, client:)
     assert_empty second.fetch(:film_qualities)
-    assert_equal 2, client.requests.size
-    assert_equal 2, film.film_quality_assessments.count
-    assert_not_equal result.fetch(:film_quality_assessment).id, second.fetch(:film_quality_assessment).id
+    assert_equal 1, client.requests.size
+    assert_equal 1, film.film_quality_assessments.count
+    assert_equal result.fetch(:film_quality_assessment).id, second.fetch(:film_quality_assessment).id
   end
 
   test "missing unready empty vocabulary and incomplete definitions fail before provider calls" do
@@ -88,7 +89,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
   test "preexisting manual associations are not replaced" do
     film = imported_assignment_film
     quality = assessment_quality
-    link = Registry::FilmQuality.create!(film:, quality:)
+    link = observed_film_quality(film:, quality:)
     error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id) }
     assert_equal :already_assigned, error.reason
     assert_equal link.id, film.reload.film_qualities.sole.id
@@ -131,7 +132,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     inserted = false
     client = Client.new(before_answer: lambda do
       unless inserted
-        Registry::FilmQuality.create!(film:, quality:)
+        observed_film_quality(film:, quality:)
         inserted = true
       end
     end)
@@ -168,7 +169,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     assert_equal [ "failed" ], assessment.output.fetch("calls").map { |call| call.fetch("status") }
     assert_empty assessment.output.fetch("support")
     assert_equal [], assessment.output.fetch("selected_quality_ids")
-    assert_raises(Registry::Errors::AssignmentFailed) { film.apply_initial_qualities!(assessment:) }
+    assert_raises(Registry::Errors::AssignmentFailed) { film.apply_initial_qualities!(assessment:, expected_head: nil, acceptance_version: "1") }
     assert_empty film.reload.film_qualities
   end
 
@@ -176,12 +177,8 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     film = imported_assignment_film
     assessment_quality
     source = film_source_snapshot(film:).merge("title" => "Older title")
-    assessment = assess_with do
-      Registry::QualityManagement::AssessInitialFilmQualities.new(source:, definitions: quality_definition_snapshots,
-        categories: quality_category_snapshots).call
-    end
-    assessment = Registry::FilmQualityAssessment.record!(film:, assessment:)
-    error = assert_raises(Registry::Errors::AssignmentFailed) { film.apply_initial_qualities!(assessment:) }
+    assessment = assess_fixture_for(film:, source:)
+    error = assert_raises(Registry::Errors::AssignmentFailed) { film.apply_initial_qualities!(assessment:, expected_head: nil, acceptance_version: "1") }
     assert_equal :stale_inputs, error.reason
     assert_empty film.reload.film_qualities
   end

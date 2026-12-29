@@ -1,8 +1,10 @@
 require "test_helper"
+require_relative "../../../support/quality_assessment_sources"
 require_relative "../../../support/assessed_recommendation_films"
 
 class Recommendations::ReplenishRecommendationQueueTest < ActiveSupport::TestCase
   include AssessedRecommendationFilms
+  include QualityAssessmentSources
 
   test "records from suppression alone do not skip ranking and the exclusion applies to admission" do
     user = Identity::UserGuest.create!
@@ -35,13 +37,13 @@ class Recommendations::ReplenishRecommendationQueueTest < ActiveSupport::TestCas
 
   test "match follows current quality averages while an admitted film stays in the queue" do
     user = Identity::UserGuest.create!
-    category = quality_categories(:tone)
-    qualities = 5.times.map { |index| category.qualities.create!(name: "Match quality #{index}") }
-    candidate = Registry::Film.create!(title: "Matching film")
-    qualities.each { |quality| Registry::FilmQuality.create!(film: candidate, quality:) }
+    category = Registry::QualityCategory.create!(name: "Match", maximum_qualities: 5)
+    qualities = 5.times.map { |index| assessment_quality(name: "Match quality #{index}", category:) }
+    candidate = imported_assignment_film
+    qualities.each { |quality| observed_film_quality(film: candidate, quality:) }
     ratings = 8.times.map do |index|
       film = Registry::Film.create!(title: "Source film #{index}")
-      qualities.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+      qualities.each { |quality| observed_film_quality(film:, quality:) }
       rating = Ratings::RatingFilm.create!(user:, film:).submit_rating!(value: "brilliant")
       Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
       Recommendations::RecommendationFilm.new(user:, film:).suppress!
@@ -52,10 +54,14 @@ class Recommendations::ReplenishRecommendationQueueTest < ActiveSupport::TestCas
     assert_equal candidate, result.recommendation_film.film
     assert_equal 83, result.match_percentage
 
-    unknown = category.qualities.create!(name: "Unscored quality")
-    expanded = Registry::FilmQuality.create!(film: candidate, quality: unknown)
+    unknown = assessment_quality(name: "Unscored quality", category:)
+    observed_film_quality(film: candidate, quality: unknown)
     assert_equal 78, Recommendations::CandidateSelection::ReplenishRecommendationQueue.call(user_id: user.id).match_percentage
-    expanded.destroy!
+    # A complete replacement excludes the unscored trait. Its old link stays in history.
+    baseline = candidate.current_film_quality_set
+    proposal = assess_fixture_for(film: candidate, client: Client.new(support: { "quality_#{unknown.id}" => 0.1 }))
+    candidate.accept_quality_set!(assessment: proposal, expected_head: baseline.id, acceptance_version: "1")
+    assert_includes baseline.qualities, unknown
 
     ratings.first(5).each_with_index do |rating, index|
       revised = rating.rating_film.revise_rating!(previous_rating_id: rating.id, value: "garbage")

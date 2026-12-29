@@ -17,10 +17,10 @@ module Registry
         film = ImportFilm.call(tmdb_id: @tmdb_id, tmdb_client: @tmdb_client,
           wikidata_client: @wikidata_client, wikipedia_client: @wikipedia_client)
         unless film.has_source_context?
-          return { film:, film_qualities: [], film_quality_assessment: nil, warnings: [ assignment_warning(film, :unready_film) ] }
+          return { film:, film_quality_set: nil, film_qualities: [], film_quality_assessment: nil, warnings: [ assignment_warning(film, :unready_film) ] }
         end
         result = QualityManagement::AssignInitialFilmQualities.call(film_id: film.id)
-        warnings = result.fetch(:film_qualities).empty? ? [ assignment_warning(film, :no_qualities) ] : []
+        warnings = result.fetch(:film_quality_set).nil? ? [ assignment_warning(film, :no_qualities) ] : []
         result.merge(warnings:)
       end
 

@@ -1,8 +1,8 @@
 # Production film knowledge snapshots
 
-Registry's extraction is one PostgreSQL SELECT. It uses one statement snapshot for every row and control total. Run it over the existing verified TLS connection to Glutton Production. The client needs SELECT on films, qualities, quality_categories, film_qualities, film_quality_assessments and the Rails schema migration version. Python 3.9+, its standard SQLite library with JSON functions, and psql with CSV output are sufficient. Rails and the development database are independent of this workflow.
+Registry's extraction is one PostgreSQL SELECT. It uses one statement snapshot for every row and control total. Run it over the existing verified TLS connection to Glutton Production. The client needs SELECT on films, qualities, quality_categories, film_qualities, film_quality_assessments, film_quality_judgments and the Rails schema migration version. Python 3.9+, its standard SQLite library with JSON functions, and psql with CSV output are sufficient. Rails and the development database are independent of this workflow.
 
-Match the extractor to the deployed PostgreSQL schema. The current extractor reads the assessment tables and preserves the published SQLite snapshot fields for existing consumers.
+Match the extractor to the deployed PostgreSQL schema. The 4B extractor scopes every count and member to the film’s current set and reads support, policy and model from linked judgments or legacy assessments. It retains SQLite format 1. Verify SELECT on the new table before switching scripts. Earlier deployments require the previous extractor.
 
 ## Create or refresh
 

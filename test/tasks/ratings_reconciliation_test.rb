@@ -36,7 +36,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     GoodJob::Job.where.not(id: @existing_jobs).delete_all
     @user.destroy_with_activity!
     @other_viewers.each(&:destroy_with_activity!)
-    Registry::FilmQuality.where(film_id: @film_ids).delete_all
+    discard_quality_fixtures(@film_ids)
     Registry::Film.where(id: @film_ids).delete_all
     @quality.destroy!
     RATING_JOB.queue_adapter = @adapter
@@ -376,7 +376,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
 
   def rating_under_previous_policy(title)
     film = Registry::Film.create!(title:).tap { |created_film| @film_ids << created_film.id }
-    Registry::FilmQuality.create!(film:, quality: @quality)
+    observed_film_quality(film:, quality: @quality)
     rating_film = Ratings::RatingFilm.create!(user: @user, film:)
     rating = rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: "The dread worked.")
     http = ratings_http do |questions:, **|

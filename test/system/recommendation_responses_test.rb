@@ -36,7 +36,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
       assess_recommendation_film(user:, film:, quality:)
     end
     pending_film = Registry::Film.create!(title: "Pending assessment")
-    Registry::FilmQuality.create!(film: pending_film, quality:)
+    observed_film_quality(film: pending_film, quality:)
     rating = Ratings::RatingFilm.create!(user:, film: pending_film).submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
     visit library_path
     assert_selector '.ui-nav [aria-describedby="recommendations-nav-tooltip"][aria-disabled="true"]'
@@ -61,10 +61,10 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     user = Identity::Session.last.user
 
     qualities = 5.times.map { |index| quality_categories(:tone).qualities.create!(name: "Match quality #{index}") }
-    qualities.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+    qualities.each { |quality| observed_film_quality(film:, quality:) }
     8.times do |index|
       source = Registry::Film.create!(title: "Match source #{index}")
-      qualities.each { |quality| Registry::FilmQuality.create!(film: source, quality:) }
+      qualities.each { |quality| observed_film_quality(film: source, quality:) }
       rating = Ratings::RatingFilm.create!(user:, film: source).submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
       Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
       Recommendations::RecommendationFilm.new(user:, film: source).suppress!
@@ -328,7 +328,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
 
     visit new_rating_path
     quality = quality_categories(:tone).qualities.create!(name: "Quiet scenes")
-    Registry::FilmQuality.create!(film: second, quality:)
+    observed_film_quality(film: second, quality:)
     evidence = Registry::Film.create!(title: "Newly assessed film")
     assess_recommendation_film(user:, film: evidence, quality:)
     assert_equal second, Recommendations::CandidateSelection::FindRecommendationCandidates.call(user:).film

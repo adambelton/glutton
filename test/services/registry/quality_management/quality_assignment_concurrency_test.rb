@@ -33,8 +33,7 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
     @threads.each { |thread| thread.kill.join if thread.alive? }
     Registry::FilmQuality.skip_callback(:create, :before, @callback, raise: false) if @callback
     # Remove only these disposable concurrency fixtures; no domain mutation is simulated here.
-    Registry::FilmQuality.where(film_id: @film.id).delete_all
-    Registry::FilmQualityAssessment.where(film_id: @film.id).delete_all
+    discard_quality_fixtures(@film.id)
     Registry::Film.where(id: @film.id).delete_all
     Registry::Quality.where(id: [ @quality.id, @added_quality&.id ]).delete_all
   end
@@ -51,7 +50,7 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
     @threads.last
   end
 
-  test "parallel assessments write once and report the losing action explicitly" do
+  test "parallel assessments write once and return the same accepted set" do
     ready, release = Queue.new, Queue.new
     2.times { start_assignment(client: PausedClient.new(ready:, release:)) }
     pids = Timeout.timeout(5) { 2.times.map { ready.pop } }
@@ -59,11 +58,12 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
     2.times { release << true }
     results = Timeout.timeout(5) { @threads.map(&:value) }
     assigned = @film.reload
-    successful = results.filter_map { |outcome| outcome[:result] }.sole
+    successful = results.first.fetch(:result)
     assert_equal assigned, successful.fetch(:film)
-    failure = results.filter_map { |outcome| outcome[:error] }.sole
-    assert_equal :already_assigned, failure.reason
-    assert_equal 2, assigned.film_quality_assessments.count
+    assert_equal [ assigned.current_film_quality_set_id ], results.map { |o| o.fetch(:result).fetch(:film_quality_set).id }.uniq
+    assert_equal 1, assigned.film_quality_judgments.count
+    assert_equal 1, assigned.film_quality_assessments.count
+    assert_equal 1, assigned.film_quality_sets.count
     assert_equal [ successful.fetch(:film_quality_assessment).id ], assigned.film_qualities.pluck(:film_quality_assessment_id).uniq
     assert_equal [ @quality.id ], assigned.quality_ids
     assert_equal [ @quality.id ], successful.fetch(:film_quality_assessment).output.fetch("selected_quality_ids")

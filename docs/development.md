@@ -55,6 +55,8 @@ Git ignores common dump and export filenames. `bin/check-ignored-files` checks t
 
 ## Production schema changes
 
+**Registry 4B is an incompatible release.** Follow the [dedicated hold, migration and recovery procedure](operations/registry_attribution_cutover.md) before merge. The ordinary overlapping path below cannot safely deploy this change.
+
 For incompatible schema changes, rehearse with representative data and the target and fallback builds. Confirm a recoverable backup, a bounded cutover and decision owner, the exact target SHA and one authorised migration executor with a direct database session. Gate public, private and operator traffic independently. Pause producers and verify outgoing worker exit, database sessions and execution locks. A live replacement can temporarily overlap with its predecessor. Verify the schema and provenance privately before starting the matching worker and reopening. For rollback, isolate both consumers before a compatible reverse migration. If reversal is unsafe, agree forward recovery or restore and reconcile external effects. [Release checks](operations/third_party_services.md#production-deployment-validation)
 
 Render runs `bin/rails db:prepare` before switching traffic to the new web instance. The outgoing web instance can still serve requests after the migration runs. The web and GoodJob worker also deploy independently, so either service may run the previous version against the updated database. An empty table still has to support the queries issued by running code.
@@ -215,15 +217,17 @@ Configure `TYPESAFE_API_KEY` in the ignored development environment. Registry us
 ```ruby
 result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film.id)
 result.fetch(:film_qualities)
-result.fetch(:film_quality_assessment) # persisted assessment, including request and response history
-result.fetch(:film_quality_assessment).output # complete persisted judgments, policies, calls and usage
+result.fetch(:film_quality_set) # nil when no quality was selected
+assessment = result.fetch(:film_quality_assessment)
+assessment.support # also reads legacy embedded support
+assessment.film_quality_judgment # new inference input, model, support and provenance
 ```
 
-The service pins `jev-1.14.0` and uses the retained contextual-support questions. Code selects support >=0.60 within each category's maximum, descending support then Quality ID for ties. Category weights do not affect membership; ceilings are maxima. Initial assignment makes one bundled support request per film and collects no paragraph references. The request includes the film title, Wikipedia paragraphs and the evidence policy. The stored TMDB overview is retained in the source snapshot. New assessments retain empty paragraph evidence with a not-collected policy; historical paragraph evidence remains readable. Explicit manual-review evidence collection is deferred and should use one bundled request unless measured cost or provider limits justify splitting. Model judgments still need inspection; support is not an enjoyment score or proof of correctness.
+The service pins `jev-1.14.0` and uses the retained contextual-support questions. Code selects support >=0.60 within each category's maximum, descending support then Quality ID for ties. Category weights do not affect membership; ceilings are maxima. Initial assignment makes one bundled support request on a judgment miss and collects no paragraph references. The request includes the film title, Wikipedia paragraphs and the evidence policy. The stored TMDB overview is retained in the source snapshot. New assessments retain empty paragraph evidence with a not-collected policy; historical paragraph evidence remains readable. Explicit manual-review evidence collection is deferred and should use one bundled request unless measured cost or provider limits justify splitting. Model judgments still need inspection; support is not an enjoyment score or proof of correctness.
 
 The [Registry assessment and execution link](ai_maintainer_reference.md#storage-and-compatibility) identifies the IDs to inspect during diagnosis. Keep requests, responses and source payloads out of operational logs.
 
-Registry refuses assignment when associations already exist. Provider work precedes short write locks. Changed sources or vocabulary and intervening assignments can prevent application. A failed association write rolls back the new links and retains the completed domain assessment. For provider failures, inspect the failed assessment’s recorded domain reason and the native trace when available. The assessment records observed request or response evidence as applicable. Historical Foundation records remain available for older work.
+Registry refuses assignment when a current set exists, including an empty one. Provider work precedes short write locks. Changed sources or vocabulary and intervening assignments can prevent application. A failed association write rolls back the new links and retains the completed domain assessment. For provider failures, inspect the failed assessment’s recorded domain reason and the native trace when available. New failures retain a safe reason and dispatch status. Historical payloads remain on the original assessments. Historical Foundation records remain available for older work.
 
 The configured native request retains the workload size and transport bounds and zero automatic retries. Review GoodJob, the domain assessment and metadata-only native traces before admitting a retry. [Recovery guidance](ai_maintainer_reference.md#persistence-and-recovery)
 
@@ -234,6 +238,6 @@ Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: selected_film_id
 Registry::Film.without_qualities # films needing assessment or manual intervention
 ```
 
-The job logs localized structured warnings for each film with zero qualities, an assessment error or an unexpected per-film failure, then continues with later films. Zero supported qualities retain a completed, unapplied assessment. An explicit later request may assess the film again. The review query also includes films not assessed yet. Insufficient coverage currently means zero, matching that query; no higher minimum or category quota is inferred. The job runs only for explicitly supplied film IDs.
+The job logs localized structured warnings for each film with zero qualities, an assessment error or an unexpected per-film failure, then continues with later films. Zero supported qualities retain a completed, unapplied assessment. Explicit eligible retries reuse compatible committed judgments and assessments, including zero matches. The review query also includes films not assessed yet. Insufficient coverage currently means zero, matching that query; no higher minimum or category quota is inferred. The job runs only for explicitly supplied film IDs.
 
-Slice 4B will independently persist reusable judgments and adopt a current accepted film quality set through an explicit acceptance operation. This console example describes the deployed interface. [Registry cutover and readers](ai_artefact_cutover_design.md#registry-film-quality-attribution)
+This example uses the 4B return keys. Match console and database versions. [Registry cutover and readers](ai_artefact_cutover_design.md#registry-film-quality-attribution)

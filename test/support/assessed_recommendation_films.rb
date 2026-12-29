@@ -8,7 +8,7 @@ module AssessedRecommendationFilms
   end
 
   def assess_recommendation_film(user:, film:, quality:)
-    Registry::FilmQuality.create!(film:, quality:)
+    observed_film_quality(film:, quality:)
     rating_film = Ratings::RatingFilm.create!(user:, film:)
     rating = rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
     apply_recommendation_assessment(rating:, quality:)

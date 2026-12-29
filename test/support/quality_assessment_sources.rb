@@ -24,6 +24,15 @@ module QualityAssessmentSources
     assess_with(client) { Registry::QualityManagement::AssignInitialFilmQualities.call(film_id:) }
   end
 
+  def assess_fixture_for(film:, source: film_source_snapshot(film:), definitions: quality_definition_snapshots,
+    categories: quality_category_snapshots, client: Client.new)
+    capability = Registry::QualityManagement::AssignInitialFilmQualities
+    judgment = assess_with(client) do
+      capability::ObtainFilmQualityJudgment.new(film:, source:, definitions:).call
+    end
+    capability::AssessInitialFilmQualities.new(judgment:, source:, definitions:, categories:).call
+  end
+
   class Client
     attr_reader :requests
 

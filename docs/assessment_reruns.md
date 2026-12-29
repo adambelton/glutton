@@ -100,15 +100,16 @@ Registry uses Jev to decide which qualities a film has based on its source mater
 ```mermaid
 flowchart TD
     Import["Public discovery import<br/>with usable TMDB and Wikipedia context"] --> Queue["Queue AssignInitialFilmQualitiesJob<br/>on registry_assignment"]
-    Queue --> Check{"Usable sources and no accepted qualities?"}
+    Queue --> Check{"Usable sources and no current set?"}
     Manual["Seed load or operator request"] --> Check
     Check -->|No| Ineligible["Assignment is ineligible"]
-    Check -->|Yes| Assess["Ask Jev which qualities the sources support"]
-    Assess -->|Supported qualities| Apply["Record assessment and apply initial qualities"]
+    Check -->|Yes| Judge["Resolve a compatible judgment or call Jev"]
+    Judge --> Assess["Resolve or produce the selection"]
+    Assess -->|Supported qualities| Apply["Check freshness and accept the whole set"]
     Assess -->|Zero supported qualities or assessment failure| Review["Keep assessment for review<br/>An operator can try again"]
 ```
 
-Seed loads and operators can call initial assignment directly. See the [initial assignment guide](development.md#assign-initial-film-qualities) for application failures, warnings and retained evidence.
+Seed loads and operators can call initial assignment directly. A selection failure leaves the committed judgment reusable. An acceptance failure retains both stages. A changed cap requires a fresh selection only. Zero matches retain the warning on eligible replay. Missing artefacts never initiate work. See the [initial assignment guide](development.md#assign-initial-film-qualities) for application failures, warnings and retained evidence.
 
 ## Operator recovery
 
@@ -121,13 +122,13 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 | Failed policy-only profile refresh | Retry the individual job in GoodJob after reviewing the failure and budget, or rerun the authorised profile reconciliation command | The last accepted revision remains current. The worker checks compatibility again before synthesis. |
 | Individual Glutton Profile refresh | An active superuser uses the refresh control on their own profile or calls `Ratings::TasteProfiling::RefreshOwnTasteProfile.enqueue!(user_id:)` with their ID | The operation checks authorisation before enqueue and again in the worker. When journals and policy still match, the existing revision is reused. |
 | Failed rating quality reassessments after profile publication | `Ratings::ReassessRatingQualitiesJob.enqueue!(user_id: user_id, profile_revision_id: revision_id)` | Use the current pending revision. Ratings skips individual ratings already assessed for that revision. |
-| An initial film assessment that failed or found zero supported qualities | `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` for one film, or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: film_ids)` for a selected batch | Use films with usable source context and no accepted qualities. Registry keeps failed assessments and warnings for review. See [initial assignment](development.md#assign-initial-film-qualities). |
+| An initial film assessment that failed or found zero supported qualities | `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` for one film, or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: film_ids)` for a selected batch | Use films with usable source context and no current set. Registry keeps failed assessments and warnings for review. See [initial assignment](development.md#assign-initial-film-qualities). |
 | A failed policy reconciliation command | Rerun the relevant authorised [Ratings task](#assessment-policy-changes). | Earlier records may have committed. Admission preserves existing jobs and journal requests. For an assessment that has already failed, inspect the failure and choose one recovery route. |
 
 ## Reruns Glutton does not support
 
 - **Force reruns based on model settings, scoring code or source context alone.** Current checks compare saved prompt, schema and question policy contents. The planned slices establish authoritative inference and deterministic policy versions for new results. [Planned policy reconciliation](#planned-artefact-reconciliation) Failed or missing assessments can still be recovered through the normal operator entry points.
-- **Replace a film’s accepted qualities.** Initial assignment refuses a film that already has qualities. TMDB refresh preserves them. Admin additions and removals and model-suggested changes are deferred. Changes to accepted qualities or their definitions have no automatic trigger for reassessing existing ratings. [Registry delivery plan](implementation_plan.md#delivery-order) · [Ratings scoring design](ratings_scoring_design.md#source-refresh-and-accepted-quality-changes)
+- **Replace a film’s accepted qualities.** Initial assignment refuses a film with any current accepted set. TMDB refresh preserves them. Admin additions and removals and model-suggested changes are deferred. Changes to accepted qualities or their definitions have no automatic trigger for reassessing existing ratings. [Registry delivery plan](implementation_plan.md#delivery-order) · [Ratings scoring design](ratings_scoring_design.md#source-refresh-and-accepted-quality-changes)
 
 ## Evidence and prompt checks
 

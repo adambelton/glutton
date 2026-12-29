@@ -6,7 +6,7 @@ Glutton is a server-rendered Rails application with PostgreSQL, Hotwire and Good
 
 | Domain | Owns |
 | --- | --- |
-| Registry | Canonical film identity, metadata and media, source provenance, and accepted quality associations and vocabulary. [Registry rules](film_quality_requirements.md) |
+| Registry | Canonical identity, metadata, media, source provenance, vocabulary, film quality judgments, assessments and accepted sets. Current reads use the film’s explicit pointer. [Registry rules](film_quality_requirements.md) |
 | Library | The viewer's canonical Watchlist or Watched relationship. Derive rating display from Ratings. |
 | Ratings | Rating admissions, submissions and revisions, private notes, applied quality scores, Glutton Profile and reassessment. [Scoring](ratings_scoring_design.md) · [Ratings browser contract](ratings_targeted_entry.md) |
 | Recommendations | [Match, eligibility, ranking, queue, responses and evidence](recommendations_design.md). Acceptance publishes a fact that Library can act on. |

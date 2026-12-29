@@ -15,7 +15,7 @@ class SnapshotRefreshTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             manifest = dict(format=1, database="fixture", read_only="on", schema_version="1",
-                            extracted_at="2026-01-01T00:00:00+00:00", films=2, classified=1,
+                            extracted_at="2026-01-01T00:00:00.38257+00:00", films=2, classified=1,
                             qualities=1, links=1, categories=1, evaluations=0)
             rows = [
                 ("category", [1, "Category", 3, 1, 0]),

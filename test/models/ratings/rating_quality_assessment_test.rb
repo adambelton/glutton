@@ -6,7 +6,7 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
     category = quality_categories(:tone)
     @quality = category.qualities.create!(name: "Dread", match_rule: "Sustained anticipation", not_sufficient: "A single jump scare")
     @other_quality = category.qualities.create!(name: "Isolation")
-    [ @quality, @other_quality ].each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+    [ @quality, @other_quality ].each { |quality| observed_film_quality(film:, quality:) }
     @rating_film = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film:)
     @rating = @rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: "The dread builds slowly.")
   end
@@ -88,7 +88,7 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
   test "Rating scores the captured qualities after Registry accepts another quality" do
     assessment = record(assessment_output)
     quality = quality_categories(:tone).qualities.create!(name: "Unease")
-    Registry::FilmQuality.create!(film: @rating_film.film, quality:)
+    observed_film_quality(film: @rating_film.film, quality:)
 
     assert @rating.apply_quality_assessment!(assessment:)
     assert_equal({ @quality.id => 5, @other_quality.id => 2 }, scores(assessment))

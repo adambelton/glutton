@@ -62,7 +62,7 @@ class FilmPageTest < ActionDispatch::IntegrationTest
     isolation = quality_categories(:emotional_character).qualities.create!(name: "Isolation")
     silence = category.qualities.create!(name: "Silence")
     unscored = category.qualities.create!(name: "Unscored quality")
-    [ dread, isolation, silence, unscored ].each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+    [ dread, isolation, silence, unscored ].each { |quality| observed_film_quality(film:, quality:) }
     rating_film = Ratings::RatingFilm.create!(user: viewer, film:)
     previous = rating_film.submit_rating!(value: "brilliant")
     add_score_set(previous, dread => 98)
@@ -144,7 +144,7 @@ class FilmPageTest < ActionDispatch::IntegrationTest
     viewer = Identity::UserGuest.create!
     film = Registry::Film.create!(title: "The match")
     qualities = 5.times.map { |index| quality_categories(:tone).qualities.create!(name: "Quality #{index}") }
-    qualities.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+    qualities.each { |quality| observed_film_quality(film:, quality:) }
     8.times do |index|
       previous_film = Registry::Film.create!(title: "Previous film #{index}")
       rating = Ratings::RatingFilm.create!(user: viewer, film: previous_film).submit_rating!(value: "brilliant")
@@ -210,7 +210,7 @@ class FilmPageTest < ActionDispatch::IntegrationTest
     viewer = registered_viewer("catalogue-quality-owner", superuser: true)
     film = Registry::Film.create!(title: "Assigned catalogue qualities")
     quality = quality_categories(:tone).qualities.create!(name: "Atmospheric")
-    Registry::FilmQuality.create!(film:, quality:)
+    observed_film_quality(film:, quality:)
     bind_user(viewer)
 
     get registry_film_path(film)

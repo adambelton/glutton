@@ -14,8 +14,7 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
   teardown do
     # Delete only disposable batch fixtures; do not simulate model mutations.
     film_ids = Registry::Film.where(tmdb_id: TMDB_IDS).ids
-    Registry::FilmQuality.where(film_id: film_ids).delete_all
-    Registry::FilmQualityAssessment.where(film_id: film_ids).delete_all
+    discard_quality_fixtures(film_ids)
     Registry::Film.where(id: film_ids).delete_all
     Registry::Quality.where(id: @quality.id).delete_all
   end
