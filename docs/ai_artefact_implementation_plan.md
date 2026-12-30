@@ -171,7 +171,7 @@ The [Slice 4A cutover design](ai_artefact_cutover_design.md) records repository 
 
 ## 5. Slice 4B — Registry attribution lifecycle
 
-**Implementation status** Ready for review. See the [Registry lifecycle](film_quality_requirements.md#film-quality-assessment-evidence) and [cutover procedure](operations/registry_attribution_cutover.md). The approval criteria below remain the review baseline.
+**Implementation status** Deployed on 30 December 2026. See the [Registry lifecycle](film_quality_requirements.md#film-quality-assessment-evidence) and [production verification](operations/registry_attribution_cutover.md#production-outcome). The approval criteria below remain the review baseline.
 
 **Purpose:** Normalise the simplest judgment → assessment → accepted set path and establish Registry's supersession foundations.
 

@@ -1,8 +1,28 @@
 # Registry attribution cutover
 
-Follow the [coordinated incompatible release convention](../development.md#coordinated-incompatible-releases). Old writers omit set IDs and old readers would include superseded links. Old assignment jobs carry a different keyword.
+## Production outcome
+
+On 30 December 2026 both production services deployed `51285d03c8d44a1994fb30f3044babf549828006`. The procedure below records the one-time release. Do not rerun it or start the previous build against the migrated database.
+
+| Stage (UTC) | Verified result |
+| --- | --- |
+| Inactivity | Honeycomb and Render logs agreed for 14:10:15–14:25:15 and 14:10:30–14:25:30. The last unclassified request at 14:09:58 was treated as activity. After excluding health checks, background work and a known operator request, both intervals had zero user requests. |
+| Isolation | Both automatic deployments were off before maintenance began at 14:26:57. By 14:32:41 the previous processes had exited and no outstanding work or competing writers remained. The full export completed and point-in-time recovery covered the drained database. |
+| Observation `20261228120000` | 14:56:42–14:56:54. The held worker ran the migration after main CI passed. All 13 comparisons returned zero rows, including the checks on 4,836 legacy assessments and the original member references. |
+| Retirement `20261230120000` | 14:59:12–14:59:21. All ten business checks returned zero rows again. The database had all 62 migration versions, valid constraints and indexes, the required grants and no Registry assessments or judgments. |
+| Startup | Web went live at 15:06:30. The restricted worker completed one health job at 15:09:59. The ordinary worker went live at 15:12:21. After the restricted scheduler stopped at 15:14:22, all three ordinary schedules ran successfully at 15:15. |
+
+Of 4,837 films, 4,826 had observed current sets and 11 still had no set. All 98,346 membership IDs, film and quality pairs and timestamps matched before and after retirement. Both catalogue extracts agreed on films, 235 qualities, nine categories and every membership. Referenced assessments fell from 4,826 to zero as intended. The cutover created no inferred evidence.
+
+The cutover took 65 minutes 29 seconds from the first hold at 14:25:59.836 to restoration of the last deployment setting at 15:31:29. The database, both builds and ordinary worker execution passed verification before minute 60. A locked operator desktop delayed reopening. Public maintenance lasted 62 minutes 50 seconds, from 14:26:57 to 15:29:47. Both hosts returned HTTP 200 for `/up` and `/`. Honeycomb confirmed web and worker activity on the same revision. Render confirmed the original commands, maintenance off and both automatic deployments set to `checksPass`.
+
+Production checks covered the Rails readers, including recommendation inputs, ordered Ratings definitions and sampled admin evidence. Signed-in browser checks ran locally. Recovery verification used the local restore and production backup controls. No hosted restore, live inference, reconciliation or catalogue reattribution ran.
 
 ## Release gates
+
+Follow the [coordinated incompatible release convention](../development.md#coordinated-incompatible-releases). Old writers omit set IDs and old readers would include superseded links. Old assignment jobs carry a different keyword.
+
+### Conditions of approval
 
 The maintainer conditionally authorised this cutover, including loss of legacy Registry processing evidence **only after** observation verification. Use existing production infrastructure and isolated local rehearsal. Record UTC times, revision, operator, limits, comparisons and decisions privately. Stop on any missing prerequisite, unexpected difference, failed check, loss of isolation or expired cutoff. Keep holds during recovery. Never run inference, reconciliation or catalogue reattribution as a release check.
 
@@ -56,7 +76,7 @@ The final local rehearsal restored a full pre-4B development dump into isolated 
 
 Seven recent Render deployments took 68–226 seconds for web and 29–153 seconds for worker including builds. On `fb3e946c` these were 123 and 59 seconds. Outgoing web shutdown began about 119 seconds after replacement and worker scheduler shutdown followed its replacement by about 120 seconds. Neither a live deploy nor elapsed time proves exit.
 
-**Recommend 90 minutes** from first hold, replacing the provisional 30. These are planning limits for one hosted environment. Local timings cannot predict hosted locks, PITR, queue delay or service recovery. No separate hosted rehearsal is required.
+The maintainer approved **90 minutes** from the first hold, replacing the provisional 30. The table records the agreed limits for this release. Local timings cannot predict hosted locks, PITR, queue delay or service recovery. No separate hosted rehearsal is required.
 
 | Elapsed | Required progress |
 | --- | --- |
