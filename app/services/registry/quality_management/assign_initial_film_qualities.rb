@@ -24,7 +24,7 @@ module Registry
         film.ensure_initial_qualities_eligible!
         expected_head = film.current_film_quality_set_id
         source = film.quality_source
-        definitions, categories = self.class.capture_vocabulary
+        definitions, categories = CaptureQualityVocabulary.call
         acceptance_version = AcceptInitialFilmQualities::VERSION
 
         judgment = ObtainFilmQualityJudgment.new(film:, source:, definitions:).call(context: @context)
@@ -36,23 +36,6 @@ module Registry
           film_quality_assessment: assessment }
       rescue ActiveRecord::RecordNotFound
         raise Errors::AssignmentFailed.new(reason: :film_missing), cause: nil
-      end
-
-      def self.capture_vocabulary
-        definitions = Quality.order(:id).map do |quality|
-          if quality.match_rule.blank? || quality.not_sufficient.blank?
-            raise Errors::AssignmentFailed.new(reason: :invalid_vocabulary)
-          end
-          { "id" => quality.id, "name" => quality.name, "quality_category_id" => quality.quality_category_id,
-            "match_rule" => quality.match_rule, "not_sufficient" => quality.not_sufficient }
-        end
-        categories = QualityCategory.order(:id).map do |quality_category|
-          { "id" => quality_category.id, "name" => quality_category.name, "maximum_qualities" => quality_category.maximum_qualities }
-        end
-        if definitions.empty? || definitions.any? { |definition| categories.none? { |category| category.fetch("id") == definition.fetch("quality_category_id") } }
-          raise Errors::AssignmentFailed.new(reason: :invalid_vocabulary)
-        end
-        [ definitions, categories ]
       end
     end
   end

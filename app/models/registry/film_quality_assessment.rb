@@ -61,31 +61,9 @@ module Registry
       return false unless output["status"] == "completed" && output["assessed_at"].present? && output["source"].is_a?(Hash) &&
         output["source"]["wikipedia_context"].is_a?(Hash) && output["evidence"] == {} &&
         %w[definitions categories selection_decisions].all? { |key| snapshot_records?(output[key]) }
-      definitions = output.fetch("definitions")
-      return false unless judgment.valid? && judgment.covers?(source: output.fetch("source"), definitions:)
-
       decisions = output.fetch("selection_decisions")
-      valid_decisions?(decisions, definitions, judgment) &&
+      decisions.pluck("quality_id").tally == output.fetch("definitions").pluck("id").tally &&
         output["selected_quality_ids"] == decisions.select { |decision| decision["selected"] }.pluck("quality_id")
-    end
-
-    def valid_decisions?(decisions, definitions, judgment)
-      ids = definitions.pluck("id")
-      return false unless decisions.pluck("quality_id").tally == ids.tally
-      categories = output.fetch("categories").index_by { |category| category["id"] }
-      by_id = definitions.index_by { |definition| definition["id"] }
-      ranks = Hash.new(0)
-      decisions.all? do |decision|
-        category_id = by_id.fetch(decision["quality_id"])["quality_category_id"]
-        category = categories[category_id]
-        ranks[category_id] += 1
-        decision["support"] == judgment.support.fetch(decision["quality_id"].to_s) &&
-          category.present? && decision["quality_category_id"] == category_id &&
-          decision["maximum_qualities"] == category["maximum_qualities"] &&
-          decision["rank"] == ranks[category_id] &&
-          %w[selected below_threshold category_ceiling].include?(decision["reason"]) &&
-          decision["selected"] == (decision["reason"] == "selected")
-      end
     end
 
     def valid_support?(support)

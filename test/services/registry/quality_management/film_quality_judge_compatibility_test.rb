@@ -25,7 +25,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     assert_equal 0, http.max_retries
   end
 
-  test "invalid parsed provider answers leave sanitized failures and no reusable support" do
+  test "invalid parsed provider answers leave no artefacts" do
     reply = @legacy.fetch("response")
     malformed_responses = [
       reply.except("model"),
@@ -43,13 +43,11 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
       reply.deep_merge("usage" => { "input_tokens" => -1 })
     ]
     malformed_responses.each do |response|
-      assessment = assert_rejected(response_http(response), :invalid_response)
-      assert_equal "failed", assessment.output.fetch("calls").sole.fetch("status")
+      assert_rejected(response_http(response), :invalid_response)
     end
 
     mismatch = reply.merge("model" => "jev-latest")
-    assessment = assert_rejected(response_http(mismatch), :invalid_response)
-    assert_not assessment.output.fetch("calls").sole.key?("response")
+    assert_rejected(response_http(mismatch), :invalid_response)
   end
 
   test "oversized evidence is rejected before dispatch" do
@@ -60,6 +58,8 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     end
     assert_equal :too_large, error.reason
     assert_empty http.requests
+    assert_empty @film.film_quality_judgments
+    assert_empty @film.film_quality_assessments
   end
 
   test "concurrent and nested judge contexts keep credentials at their own transport boundaries" do
@@ -99,6 +99,8 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     end
     assert_equal :configuration, error.reason
     assert_empty http.requests
+    assert_empty @film.film_quality_judgments
+    assert_empty @film.film_quality_assessments
   end
 
   private
@@ -126,10 +128,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     assert_nil error.cause
     assert_equal 1, http.requests.size
     assert_empty @film.film_quality_judgments
-    assessment = @film.film_quality_assessments.last
-    assert_empty assessment.output.fetch("support")
-    assert_empty assessment.output.fetch("selected_quality_ids")
-    assert_equal false, assessment.output.fetch("usage_complete")
-    assessment
+    assert_empty @film.film_quality_assessments
+    assert_empty @film.film_quality_sets
   end
 end

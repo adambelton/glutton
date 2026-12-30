@@ -77,8 +77,6 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
         { "selection_decisions" => [ nil ] },
         { "source" => [] },
         { "selection_decisions" => [] },
-        { "selection_decisions" => [ snapshot["selection_decisions"].sole.merge("rank" => 7) ] },
-        { "selection_decisions" => [ snapshot["selection_decisions"].sole.merge("support" => 0.95) ] },
         { "evidence" => { @quality.id.to_s => "P1" } }
       ]
       malformed_fields.each do |invalid_fields|
@@ -98,6 +96,23 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
     end
     assert_equal :stale_inputs, error.reason
     assert_empty @film.reload.film_qualities
+  end
+
+  test "a historical failed assessment remains readable and cannot be applied" do
+    legacy = Registry::FilmQualityAssessment.create!(film: @film, output: {
+      "status" => "failed", "assessed_at" => Time.current.iso8601, "source" => @film.quality_source,
+      "definitions" => [], "categories" => [], "question_policy" => { "version" => "1", "minimum_support" => 0.6 },
+      "minimum_support" => 0.6, "model" => "legacy", "support" => {}, "evidence" => {},
+      "selected_quality_ids" => [], "selection_decisions" => [], "usage_complete" => false,
+      "input_tokens" => nil, "calculated_cost_usd" => nil, "call_count" => 1,
+      "calls" => [ { "status" => "failed" } ], "error" => { "reason" => "timeout" }
+    })
+    assert_equal "timeout", legacy.reload.output.dig("error", "reason")
+    assert_empty legacy.support
+    assert_raises(Registry::Errors::AssignmentFailed) do
+      @film.apply_initial_qualities!(assessment: legacy, expected_head: nil, acceptance_version: "1")
+    end
+    assert_empty @film.film_quality_sets
   end
 
   test "an uncompleted assessment cannot be recorded as a completed assessment" do

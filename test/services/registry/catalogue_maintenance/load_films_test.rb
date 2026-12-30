@@ -33,7 +33,7 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
     Rails.logger = ActiveSupport::Logger.new(output)
     result = nil
     assert_no_difference [ "Library::LibraryFilm.count", "Ratings::Rating.count", "DomainEvents::DomainEvent.count" ] do
-      assert_difference [ "Registry::Film.count", "Registry::FilmQualityAssessment.count" ], 5 do
+      assert_difference({ "Registry::Film.count" => 5, "Registry::FilmQualityAssessment.count" => 3 }) do
         result = load_films(tmdb_ids: [ first, import_failure, assessment_failure, zero, first, unexpected, last ], film_loader: sources)
       end
     end
@@ -48,10 +48,9 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
       film = Registry::Film.find_by!(tmdb_id:)
       assert film.has_source_context?
       assert_not film.has_film_qualities?
-      assert_equal 1, film.film_quality_assessments.count
+      assert_empty film.film_quality_assessments unless tmdb_id == zero
     end
     assert_equal "completed", Registry::Film.find_by!(tmdb_id: zero).film_quality_assessments.sole.output.fetch("status")
-    assert_equal "failed", Registry::Film.find_by!(tmdb_id: unexpected).film_quality_assessments.sole.output.fetch("status")
     assert_equal 7, result.fetch(:limits).fetch(:maximum_requests)
     refute_includes output.string, "private-loading-test-key"
     refute_includes output.string, "private-provider-body"

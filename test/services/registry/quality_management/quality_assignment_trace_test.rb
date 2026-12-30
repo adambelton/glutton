@@ -59,6 +59,21 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     refute_includes spans.map(&:attributes).inspect, @quality.name
   end
 
+  test "technical failure records the operation without a fabricated assessment or provider content" do
+    client = Client.new(before_answer: -> { raise Net::ReadTimeout.new("private-response") })
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: @film.id, client:) }
+    assert_equal :timeout, error.reason
+    spans = @exporter.finished_spans
+    operation = spans.select { |span| span.name == "Registry::QualityManagement::AssignInitialFilmQualities#call" }.sole
+    assert_equal OpenTelemetry::Trace::Status::ERROR, operation.status.code
+    assert_predicate operation.attributes[ActivityMonitoring::Attributes::AI_BUSINESS_OPERATION_ID], :present?
+    refute operation.attributes.key?(ActivityMonitoring::Attributes::FILM_QUALITY_ASSESSMENT_ID)
+    refute_includes spans.map(&:attributes).inspect, "private-response"
+    refute_includes spans.map(&:attributes).inspect, @quality.name
+    assert_empty @film.film_quality_judgments
+    assert_empty @film.film_quality_assessments
+  end
+
   test "an exporter failure cannot undo the assessment" do
     @exporter.define_singleton_method(:export) { |*, **| OpenTelemetry::SDK::Trace::Export::FAILURE }
     assessment = assign(film_id: @film.id).fetch(:film_quality_assessment)

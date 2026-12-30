@@ -14,7 +14,7 @@ module Registry
               raise Errors::AssignmentFailed.new(reason: :invalid_response)
             end
             unless current_policies?(candidate, acceptance_version) && candidate.output.fetch("source") == owner.quality_source &&
-                candidate.output.values_at("definitions", "categories") == AssignInitialFilmQualities.capture_vocabulary
+                candidate.output.values_at("definitions", "categories") == CaptureQualityVocabulary.call
               raise Errors::AssignmentFailed.new(reason: :stale_inputs)
             end
 

@@ -1,12 +1,12 @@
 # Registry attribution cutover
 
-**Proposed procedure for maintainer review. No production change authorised.** This is a coordinated, incompatible release. Keep the PR unmerged until the owner approves the window, fallback, automatic deployment hold and named operator. The [4A design](../ai_artefact_cutover_design.md#migration-and-release-sequence) and [general recovery rules](../development.md#production-schema-changes) apply.
+**Proposed controls for review.** Follow the [coordinated incompatible release convention](../development.md#coordinated-incompatible-releases). No release is authorised. Old writers omit set IDs and old readers would include superseded links. Old assignment jobs carry a different keyword.
 
-## Why both services must be held
+## Outstanding approval gates
 
-The Glutton workspace has `glutton-production-web` and `glutton-production-worker` on main with `checksPass` automatic deployments. Both run `bin/rails db:prepare`, web before deploy and worker before `exec bundle exec good_job start`. Neither can provide the migration window while its predecessor still runs. Old writers omit set IDs. Old readers would include historical links. A new worker starts consuming immediately unless explicitly gated.
-
-**Before merge**, arrange and verify a hold on automatic deployment for both services, freeze unrelated releases and confirm no pending builds, hooks or one-offs can deploy. Keep main CI required. The [migration](../../db/migrate/20261228120000_version_registry_film_qualities.rb) also stops production preparation before DDL unless the single executor has a process-local opt-in. Never save that setting on a service. The check alone cannot prevent a mixed release or failed startup. If either hold cannot be demonstrated, defer merge.
+- Both Render services track main with `checksPass` and run `db:prepare`. Verify **both** automatic deployment holds before merge. Rehearse maintenance, private isolation, producer shutdown, actual web and worker retirement, prevention of reconnects and exact-SHA startup. Demonstrate how normal queues and schedules stay gated while the target worker is tested. The December web pre-deploy path alone cannot meet these conditions.
+- Identify a working target-build migration executor that remains available with both application processes stopped, including direct PostgreSQL access and verified role grants. The [production guard](../../db/migrate/20261228120000_version_registry_film_qualities.rb) rejects preparation before DDL without process-local opt-in. Never configure the opt-in on a service.
+- Verify live catalogue, grants and pending work below. Time a comparable hosted rehearsal and full database restore. The provisional window remains unapproved. Missing evidence blocks release.
 
 ## PostgreSQL inventory
 
@@ -38,11 +38,28 @@ The 1 December private production manifest counted 4,832 films and 98,293 links.
 
 Allow **30 minutes provisionally**, with preparation, target build, restore rehearsal and CI complete before the hold. Recent five Render deploys took roughly 1–4 minutes for web and 0.5–3 minutes for worker. These include build time and do not measure a coordinated outage. Budget five minutes for drain and baseline, two for migration, five for checks, ten for coordinated boots and eight for decisions and contingency. Verify on a comparable restored host with current volumes before approval. Agree a separate recovery time for restoring a backup. If gating, measured migration, restore or service startup cannot fit the agreed limits, stop and review an expand/backfill/cutover/contract sequence with a read-compatible bridge within 4B.
 
+## Assignment job transition
+
+Discovery keeps `registry_assignment` and operators may use the default queue. Both submit one keyword hash with a single `film_id:` per execution. The old `film_ids:` array cannot run on the new worker. Inspect all queues at authorised preflight and again after the drain. Include future schedules, interrupted executions, outstanding retries and retained failures eligible for manual retry. Record job IDs and argument shapes privately, never argument values or raw errors in logs.
+
+```sql
+SELECT j.id, j.queue_name, j.scheduled_at, j.performed_at, j.finished_at,
+       j.locked_at, j.error_event, j.executions_count, j.error IS NOT NULL AS has_error,
+       jsonb_typeof(j.serialized_params->'arguments') AS arguments,
+       jsonb_typeof(j.serialized_params #> '{arguments,0,film_ids}') AS old_batch,
+       jsonb_typeof(j.serialized_params #> '{arguments,0,film_id}') AS single_film,
+       e.error_event AS execution_event, e.finished_at AS execution_finished
+FROM good_jobs j LEFT JOIN good_job_executions e ON e.active_job_id = j.active_job_id
+WHERE j.job_class = 'Registry::AssignInitialFilmQualitiesJob'
+  AND (j.finished_at IS NULL OR j.error IS NOT NULL OR e.error_event IS NOT NULL)
+ORDER BY j.id, e.created_at;
+```
+
+Stop admission first. Let already authorised old work finish on the old build at its due time. Check the legacy per-film warnings and accepted state because a completed batch can contain failures. Preserve job IDs, schedules, retry metadata and execution history. Do not retry a completed batch on the new build. Review interruptions, partial outcomes and uncertain dispatches individually with the owner. Require zero runnable or outstanding old payloads and an explicit disposition for retained failures. Unknown shapes or work that cannot drain in time block cutover pending a separately reviewed transition. Never silently discard, split, resubmit, expedite or globally retry work.
+
 ## Preflight and baseline
 
-1. Confirm the merge SHA passed **Repository checks**, the exact old web and worker SHAs, the target build, and the Glutton production database identity and region. Prepare private target boot, queue isolation and an old-build fallback on the restored pre-cutover schema. Do not let a resumed service boot an old build against changed storage. Confirm point-in-time recovery or an equivalent consistent backup with a tested restore, deletion replay access and a recorded recovery point. Include jobs and the whole application database.
-2. Gate public, private, operator and bypass requests. Stop imports, schedulers, consoles and producers. Pause queue consumption, drain in-flight work gracefully and shut down outgoing workers and web processes. Verify there is no reconnect path, no active executions, no unexpected sessions, blocking locks or prepared transactions. Check `pg_stat_activity`, `pg_locks` and `pg_prepared_xacts` without dumping query text. A forced exit or unknown provider outcome requires review before retry.
-3. Run read-only inventory against the actual target. Verify constraints and indexes against the table above. Record sizes and counts, latest migration and pending/retrying jobs by queue, class and shape only. Confirm `Registry::AssignInitialFilmQualitiesJob` still receives one keyword hash with an array of film IDs, on the import queue or the existing operator queue. Keep scheduled times, retry state and IDs. Do not globally retry, enqueue or discard jobs. Stop on unknown payloads.
+Verify the target database and role, current schema, grants, index definitions and actual counts before applying the shared hold. Repeat after isolation.
 
 ```sql
 SELECT current_database(), current_setting('server_version'), max(version) FROM schema_migrations;
@@ -53,13 +70,17 @@ FROM pg_constraint WHERE conrelid::regclass::text IN
  ('films','film_qualities','film_quality_assessments','film_quality_judgments','film_quality_sets');
 SELECT tablename, indexdef FROM pg_indexes WHERE schemaname = 'public'
 AND tablename IN ('films','film_qualities','film_quality_assessments','film_quality_judgments','film_quality_sets');
-SELECT queue_name, job_class, jsonb_typeof(serialized_params->'arguments') AS arguments,
-       jsonb_typeof(serialized_params #> '{arguments,0,film_ids}') AS film_ids,
-       count(*), count(*) FILTER (WHERE error IS NOT NULL) AS with_error
-FROM good_jobs WHERE finished_at IS NULL GROUP BY 1,2,3,4;
+SELECT c.relname, pg_get_userbyid(c.relowner) AS owner, c.relacl,
+       has_table_privilege(current_user, c.oid, 'SELECT') AS can_read,
+       has_table_privilege(current_user, c.oid, 'INSERT') AS can_insert,
+       has_table_privilege(current_user, c.oid, 'UPDATE') AS can_update
+FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relname IN
+ ('films','film_qualities','film_quality_assessments','film_quality_judgments','film_quality_sets',
+  'qualities','quality_categories');
+SELECT current_user, has_schema_privilege(current_user, 'public', 'CREATE') AS can_create;
 ```
 
-4. Capture controls in a dedicated direct verification session, in **temporary tables only**. Commit each statement and leave no open transaction during DDL. Keep the session isolated and connected, with a recoverable baseline on the restored copy. If the connection is lost, recover the controls from that copy before proceeding. Use a private location outside the checkout for any exports. Compare count and identity of manual and mixed groups and record failed and completed proposal totals. Keep source and provider content private.
+Check owner or role membership for ALTER, sequence rights and runtime and snapshot grants separately. Capture controls in a dedicated direct verification session, in **temporary tables only**. Commit each statement and leave no open transaction during DDL. Keep the session isolated and connected, with a recoverable baseline on the restored copy. If the connection is lost, recover the controls from that copy before proceeding. Use a private location outside the checkout for any exports. Compare count and identity of manual and mixed groups and record failed and completed proposal totals. Keep source and provider content private.
 
 ```sql
 CREATE TEMP TABLE before_members AS SELECT * FROM film_qualities;
@@ -110,9 +131,8 @@ SELECT id FROM film_qualities EXCEPT ALL SELECT id FROM visible;
 SELECT id FROM film_quality_judgments;
 ```
 
-3. Boot only the matching web SHA privately. Verify `/up`, signed-in catalogue and film page, manual and generated evidence where available, coverage, Ratings definition ordering and recommendation inputs. Confirm the [snapshot](../../script/film_knowledge/README.md) passes under the intended read role. Use the existing job with synthetic transport on the isolated rehearsal only.
-4. Start the matching worker with normal queues and schedulers still held. Check its preparation has no pending DDL. Verify both SHAs, old process retirement and a completed safe non-inference job in isolation. If isolation cannot be demonstrated, do not start the worker or proceed. Review errors, queue backlog, traces and catalogue counts before restoring consumers, producers and traffic in order. Restore CI-gated automatic deploys only after explicit release sign-off and an empty pending release list. No reconciliation or inference smoke run.
+Before resuming, compare signed-in catalogue filters, film pages, manual and generated evidence where available, coverage, Ratings definition order and recommendation inputs. Verify the [snapshot](../../script/film_knowledge/README.md) under the intended role. Verify a serialized single-film job with synthetic transport only on the isolated rehearsal. Use a safe non-inference job for production worker health.
 
-## Recovery
+## Recovery constraints
 
-Before commit, let PostgreSQL roll back and verify the original version, uniqueness, controls and both old builds before reopening. After commit, keep the hold and prefer a compatible forward repair. The migration has no destructive down path. An application rollback alone cannot write the new schema. If the owner elects restore, isolate both services and all clients, preserve the failed database for investigation and restore the verified pre-window backup to a separate target. Validate controls, old grants and old job compatibility. Replay account deletions, reconcile external effects, pending jobs and any intervening writes explicitly before routing the matching fallback pair. Once new history exists, an old projection can lose accepted and unaccepted work. Require a schema-aware recovery or an explicit data recovery decision. Never infer a safe retry from a timeout.
+Follow [shared recovery](../development.md#coordinated-incompatible-releases). This migration has no destructive down path. An application-only rollback cannot create new links. Keep the hold and prefer forward repair after commit. A restore needs matching pre-cutover clients and job contracts. After new writes, an old projection can lose accepted history and unaccepted evidence. Require schema-aware recovery or an explicit owner decision on intervening data.

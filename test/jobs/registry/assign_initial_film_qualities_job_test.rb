@@ -4,36 +4,33 @@ require_relative "../../support/quality_assessment_sources"
 class Registry::AssignInitialFilmQualitiesJobTest < ActiveSupport::TestCase
   include QualityAssessmentSources
 
-  test "warnings isolate zero coverage provider errors and unexpected failures from later films" do
-    calls = []
-    operation = lambda do |film_id:|
-      calls << film_id
-      case film_id
-      when 1 then { film_quality_set: nil }
-      when 2 then raise Registry::Errors::AssignmentFailed.new(reason: :timeout)
-      when 3 then raise ActiveRecord::StatementInvalid, "private error body secret"
-      when 4 then { film_quality_set: Registry::FilmQualitySet.new }
-      end
-    end
+  test "zero matches log a manual review warning and retain a completed assessment" do
+    film = imported_assignment_film
+    assessment_quality
     output = StringIO.new
     original_logger = Rails.logger
-    original_operation = Registry::QualityManagement::AssignInitialFilmQualities.method(:call)
     Rails.logger = ActiveSupport::Logger.new(output)
-    result = nil
-    Registry::QualityManagement::AssignInitialFilmQualities.define_singleton_method(:call, operation)
-    result = Registry::AssignInitialFilmQualitiesJob.perform_now(film_ids: [ 1, 2, 3, 4 ])
-    assert_equal [ 1, 2, 3, 4 ], calls
-    assert_equal [ 4 ], result.fetch(:assigned_film_ids)
-    assert_equal [ 1, 2, 3 ], result.fetch(:warnings).map { |warning| warning.fetch(:film_id) }
-    assert_equal [ :no_qualities, :assessment_failed, :unexpected_failure ], result.fetch(:warnings).map { |warning| warning.fetch(:reason) }
-    assert_includes result.fetch(:warnings).first.fetch(:message), "needs manual review"
-    assert_includes result.fetch(:warnings)[1].fetch(:message), "timed out"
-    refute_includes output.string, "private error body"
-    refute_includes output.string, "secret"
-    refute_match(/translation missing/i, output.string)
+    assess_with(Client.new(default_support: 0.1)) do
+      Registry::AssignInitialFilmQualitiesJob.perform_now(film_id: film.id)
+    end
+    assert_includes output.string, I18n.t("registry.assignment.warnings.no_qualities", film_id: film.id)
+    assert_equal "completed", film.film_quality_assessments.sole.output.fetch("status")
+    assert_empty film.film_quality_sets
   ensure
     Rails.logger = original_logger
-    Registry::QualityManagement::AssignInitialFilmQualities.define_singleton_method(:call, original_operation)
+  end
+
+  test "a competing assignment supersedes the job and explicit operator admission still rejects it" do
+    film = imported_assignment_film
+    quality = assessment_quality
+    client = Client.new(before_answer: -> { observed_film_quality(film:, quality:) })
+    assess_with(client) do
+      Registry::AssignInitialFilmQualitiesJob.perform_now(film_id: film.id)
+    end
+    assert_predicate film.reload.current_film_quality_set.baseline_observed_at, :present?
+    error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id, client:) }
+    assert_equal :already_assigned, error.reason
+    assert_equal 1, client.requests.size
   end
 
   test "without qualities finds unassessed and zero-match films but excludes assigned films" do

@@ -46,7 +46,7 @@ Native Agents and Judges declare model, provider, protocol, policy and any task-
 
 ## Lifecycle and failure handling
 
-The service captures the minimum inputs the assessment needs, including authoritative versions and access scope. Call the provider outside write locks. Before applying the result, acquire the owning lock and re-read the inputs and any current result that could have changed. Reject stale work. For the deployed Ratings workflows, save the completed proposal and application atomically until their respective cutovers. When a workflow retains failed or unapplied assessments, keep the proposal focused on the assessment. The result records what applied. Define how application failures surface and how recovery affects the existing result. Job retries, duplicate delivery, unchanged input, and a provider timeout with uncertain billing need explicit outcomes in the task.
+The service captures the minimum inputs the assessment needs, including authoritative versions and access scope. Call the provider outside write locks. Before applying the result, acquire the owning lock and re-read the inputs and any current result that could have changed. Reject stale work. For the deployed Ratings workflows, save the completed proposal and application atomically until their respective cutovers. Only successfully produced results become artefacts. Each producer validates its own output. Consumers check applicability and fail explicitly on upstream violations. Keep historical failures readable and use individual GoodJob executions for new technical failures. The result records what applied. Define how application failures surface and how recovery affects the existing result. Job retries, duplicate delivery, unchanged input, and a provider timeout with uncertain billing need explicit outcomes in the task.
 
 ## Evidence and configuration
 
@@ -54,14 +54,14 @@ Keep the effective structured request evidence in `input`, with its phase and no
 
 ## Prompt versions
 
-Prompt assets follow the Terms of Service convention. Keep numbered files beside their specialist, and select the active numbered version in the specialist. Each prompt family has its own version sequence.
+Native Judges and Agents own model settings. Specialists own instructions, questions and schemas. Interpretation belongs to the operation producing that result, and mutable domain inputs stay with their models. Prefer Ruby for small policies. When a longer prompt or schema benefits from a separate asset, keep numbered files beside the specialist and select the active version there. Each family has its own version sequence. A file move alone leaves the version unchanged.
 
 | Prompt family | Versioned assets | Recorded version |
 | --- | --- | --- |
 | Taste profile synthesis | [v1 instructions](../app/services/ratings/taste_profiling/taste_profile_prompt_v1.txt), [v1 schema](../app/services/ratings/taste_profiling/taste_profile_schema_v1.json), [v2 instructions](../app/services/ratings/taste_profiling/taste_profile_prompt_v2.txt), [v2 schema](../app/services/ratings/taste_profiling/taste_profile_schema_v2.json) | `TasteProfileSynthesis.output.synthesis.prompt.version` |
 | Rating quality scoring · journal evidence check | [v1 policy](../app/services/ratings/quality_scoring/check_journal_evidence_v1.json), [v2 policy](../app/services/ratings/quality_scoring/check_journal_evidence_v2.json) | `RatingQualityAssessment.output.question_policy.version` |
 | Rating quality scoring · profile evidence check | [Question policy](../app/services/ratings/quality_scoring/check_profile_evidence_v1.json) | `RatingQualityAssessment.output.implicit_assessment.question_policy.version` |
-| Film quality attribution · initial assignment | [Question policy](../app/services/registry/quality_management/assign_initial_film_qualities/assess_initial_film_qualities_v1.json) | `FilmQualityJudgment.inference_policy_version` for new batches. Legacy evidence remains in `FilmQualityAssessment.output.question_policy` |
+| Film quality attribution · initial assignment | [Question policy](../app/services/registry/quality_management/assign_initial_film_qualities/film_quality_judge.rb) | `FilmQualityJudgment.inference_policy_version` for new batches. Legacy evidence remains in `FilmQualityAssessment.output.question_policy` |
 
 Assign a new version to every effective policy change and keep released versions immutable. Register each new version in the owning operation and verify its request and recorded provenance in the same PR. Restoring V2 behaviour after V3 publishes V4. Emergency application and infrastructure rollback remain available. [Forward-only policy versions](ai_architecture_standardisation.md#forward-only-ai-policy-versions)
 
@@ -87,7 +87,7 @@ The three implemented workflows have distinct persistence rules.
 
 | Capability | Composition and persistence |
 | --- | --- |
-| Film quality attribution | The judgment owns the effective inference input, normalised probabilities, version, correlation and usage. A linked assessment stores selection and freshness evidence. The accepted set owns the members. Legacy and failed assessments remain inspectable. |
+| Film quality attribution | The judgment owns the effective inference input, normalised probabilities, version, correlation and usage. A linked assessment stores selection and freshness evidence. The accepted set owns the members. Legacy assessments, including historical failures, remain inspectable. |
 | Rating quality scoring | `ScoreRatingQualities` captures current and reusable evidence. `AssessRatingQualities` combines the journal evidence check (`CheckJournalEvidence`) and the profile evidence check (`CheckProfileEvidence`). The assessment and the complete score set commit atomically. Failed or obsolete work leaves the last applied set intact. |
 | Taste profile synthesis | `DispatchPendingProfileRefreshes` queues work for debounced journal requests. `ReconcileProfilePolicies` queues stale profiles and pending evidence immediately. `RefreshOwnTasteProfile` authorises and queues a superuser’s own refresh. All three use `RefreshTasteProfileJob`, which rechecks manual authorisation and delegates to `RefreshTasteProfile` for evidence, synthesis and publication. `GenerateTasteProfile` uses `NoteComparison` and validates generated citations. The synthesis, profile revision and rating quality reassessment request commit atomically. A failure preserves the last good revision. |
 
@@ -95,7 +95,7 @@ The native workloads share RubyLLM transport, native usage and metadata-only tra
 
 | Workload | Admission and provider contract | Acceptance and accounting |
 | --- | --- | --- |
-| Registry attribution | System-owned native judgment with an evidence byte limit. Validates the raw answer contract and verifies the returned Jev model before pricing. | Persists completed and failed proposals for review. Film accepts an eligible result in a separate transaction. |
+| Registry attribution | System-owned native judgment with an evidence byte limit. Validates the raw answer contract and verifies the returned Jev model before pricing. | Only completed judgments and selections persist. Film accepts an eligible result in a separate transaction. |
 | Ratings scoring | Viewer-owned journal and profile judgments share a business operation UUID. Reused answers can avoid new calls. | The assessment and scores commit atomically. The assessment records new requests and responses. Reused evidence keeps its original provenance. |
 | Profile synthesis | One viewer-owned Responses call when needed. Checks the existing evidence size and strict response contract within bounded transport. Resolved models and provider usage remain observable when returned pricing is unknown. | The synthesis, revision and reassessment commit together. Native inference spans can record technical success even if domain validation or supersession prevents publication. |
 

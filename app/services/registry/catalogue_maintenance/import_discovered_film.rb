@@ -4,7 +4,7 @@ module Registry
       def self.call(tmdb_id:)
         film = ImportFilm.call(tmdb_id:)
         if film.has_source_context?
-          AssignInitialFilmQualitiesJob.set(queue: :registry_assignment).perform_later(film_ids: [ film.id ])
+          AssignInitialFilmQualitiesJob.set(queue: :registry_assignment).perform_later(film_id: film.id)
         end
         film
       end

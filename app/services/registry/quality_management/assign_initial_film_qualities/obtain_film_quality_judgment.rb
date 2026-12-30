@@ -28,7 +28,7 @@ module Registry
 
         def compatible_judgment
           @film.film_quality_judgments.where(inference_policy_version: @policy.fetch("version"), model: @model)
-            .order(:id).detect { |candidate| candidate.input == input && candidate.valid? }
+            .order(:id).detect { |candidate| candidate.input == input }
         end
 
         def input
@@ -67,7 +67,7 @@ module Registry
 
           questions = input.fetch("questions")
           native_questions = questions.transform_values { |question| question.merge("type" => :probability) }
-          judgment = FilmQualityJudge.judge(input.fetch("state"), questions: native_questions, context:)
+          judgment = request_judgment(native_questions, context:)
           unless Foundation::AI::Compatibility::SystemOneResponse.valid?(judgment, questions:, model: @model)
             raise Errors::AssignmentFailed.new(reason: :invalid_response, request_sent: true)
           end
@@ -78,16 +78,16 @@ module Registry
           end
           { support:, provenance: provenance.merge("input_tokens" => judgment.tokens.input,
             "output_tokens" => judgment.tokens.output, "calculated_cost_usd" => judgment.cost.total) }
+        end
+
+        def request_judgment(questions, context:)
+          FilmQualityJudge.judge(input.fetch("state"), questions:, context:)
         rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, RubyLLM::Error => error
           reason = Foundation::AI::Compatibility::SystemOneResponse.failure_reason(error)
-          record_failure(reason, sent: reason != :configuration)
           raise Errors::AssignmentFailed.new(reason:, request_sent: reason != :configuration), cause: nil
-        rescue Errors::AssignmentFailed => error
-          record_failure(error.reason, sent: error.request_sent)
-          raise
         rescue StandardError
-          record_failure(:unexpected_failure, sent: true)
-          raise
+          # Native errors can include provider content. Never forward that text to GoodJob.
+          raise Errors::AssignmentFailed.new(reason: :unexpected_failure), cause: nil
         end
 
         def provenance
@@ -95,20 +95,6 @@ module Registry
             "business_operation_id" => @operation_id, "trace_id" => ActivityMonitoring.operation_correlation_id,
             "started_at" => @started_at, "finished_at" => Time.current.utc.iso8601,
             "wikipedia" => @source.fetch("wikipedia_context").except("source_paragraphs") }
-        end
-
-        def record_failure(reason, sent:)
-          failure = { "reason" => reason.to_s }
-          assessment = Film.transaction do
-            FilmQualityAssessment.create!(film: Film.lock.find(@film.id), output: provenance.merge(
-              "status" => "failed", "error" => failure, "assessed_at" => Time.current.utc.iso8601,
-              "model" => @model, "source" => @source, "definitions" => @definitions, "categories" => [],
-              "minimum_support" => @policy.fetch("minimum_support"), "support" => {}, "evidence" => {},
-              "selected_quality_ids" => [], "selection_decisions" => [], "usage_complete" => false,
-              "input_tokens" => nil, "calculated_cost_usd" => nil, "call_count" => sent ? 1 : 0,
-              "calls" => [ { "phase" => "quality-support", "status" => sent ? "failed" : "not_sent", "error" => failure } ]))
-          end
-          ActivityMonitoring.record_metadata(film_quality_assessment_id: assessment.id)
         end
       end
     end

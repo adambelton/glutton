@@ -86,6 +86,8 @@ Assign a new version to every effective policy change. Released versions are imm
 
 Restoring V2 behaviour after V3 is a new V4 release, even when its instructions and schema reproduce V2. Authorised reconciliation to V4 resolves dependencies under the active contract. A V2 result retains its original version. Automatic historical restoration and policy-aware historical current-state selection are superseded options for Ratings.
 
+Version the effective contract independently of its file layout. Small policies can live directly in the owning Ruby operation. [Policy ownership and validation](ai_artefact_implementation_plan.md#d2--idempotent-ownership-and-compatible-reuse)
+
 Keep Registry judgment, Ratings journal and Profile evidence, Glutton Profile inference and each future Film Analysis specialist policy independently versioned. Independently version deterministic selection, assessment composition, synthesis processing and scoring when their results have distinct lifecycles. New shapes use exact policy versions by default. Use historical content comparisons only for the legacy admission baseline. Each owner decides which accepted results and dependencies a policy change affects. Publishing a replacement Glutton Profile continues to initiate the appropriate rating quality reassessment.
 
 Keep emergency infrastructure and application rollback available. Preserve policy progression where recovery allows it. If recovering a release with policy changes, account explicitly for which policies the running processes can use, which work was admitted and which outcomes can safely be accepted. Investigate policy immutability, progression and publication safeguards in the corresponding increments.

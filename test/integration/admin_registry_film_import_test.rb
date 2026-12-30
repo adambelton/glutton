@@ -73,7 +73,7 @@ class AdminRegistryFilmImportTest < ActionDispatch::IntegrationTest
       assert_redirected_to admin_films_path(q: "Alien")
       film = Registry::Film.find_by!(tmdb_id: 348)
       assert film.has_source_context?
-      assert_enqueued_with(job: Registry::AssignInitialFilmQualitiesJob, queue: "registry_assignment", args: [ { film_ids: [ film.id ] } ])
+      assert_enqueued_with(job: Registry::AssignInitialFilmQualitiesJob, queue: "registry_assignment", args: [ { film_id: film.id } ])
       follow_redirect!
       assert_select "tbody a[href=?]", admin_film_path(film), text: "Alien" do
         assert_select ".film-year", count: 0

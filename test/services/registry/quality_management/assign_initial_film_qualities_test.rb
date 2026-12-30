@@ -32,6 +32,8 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     judgment = assessment.film_quality_judgment
     assert_equal client.requests.sole.fetch(:questions), judgment.input.fetch("questions")
     assert_equal client.requests.sole.fetch(:state), judgment.input.fetch("state")
+    refute judgment.provenance.fetch("question_policy").key?("minimum_support")
+    assert_equal 0.6, assessment.output.fetch("minimum_support")
     assert_empty assessment.input
     assert_empty assessment.output.keys & %w[calls support question_policy]
     assert_equal [ "selected", "selected", "below_threshold" ], assessment.output.fetch("selection_decisions").sort_by { |decision| decision.fetch("quality_id") }.map { |decision| decision.fetch("reason") }
@@ -163,13 +165,9 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     client = Client.new(before_answer: -> { raise Net::ReadTimeout })
     error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: film.id, client:) }
     assert_equal :timeout, error.reason
-    assessment = film.film_quality_assessments.sole
-    assert_equal "failed", assessment.output.fetch("status")
-    assert_equal 1, assessment.output.fetch("call_count")
-    assert_equal [ "failed" ], assessment.output.fetch("calls").map { |call| call.fetch("status") }
-    assert_empty assessment.output.fetch("support")
-    assert_equal [], assessment.output.fetch("selected_quality_ids")
-    assert_raises(Registry::Errors::AssignmentFailed) { film.apply_initial_qualities!(assessment:, expected_head: nil, acceptance_version: "1") }
+    assert_empty film.film_quality_judgments
+    assert_empty film.film_quality_assessments
+    assert_empty film.film_quality_sets
     assert_empty film.reload.film_qualities
   end
 
@@ -180,20 +178,6 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     assessment = assess_fixture_for(film:, source:)
     error = assert_raises(Registry::Errors::AssignmentFailed) { film.apply_initial_qualities!(assessment:, expected_head: nil, acceptance_version: "1") }
     assert_equal :stale_inputs, error.reason
-    assert_empty film.reload.film_qualities
-  end
-
-  test "unexpected provider failure retains partial evidence without private exception text" do
-    film = imported_assignment_film
-    assessment_quality
-    client = Client.new(before_answer: -> { raise "private-test-key private-provider-response" })
-    assert_raises(RuntimeError) { assign(film_id: film.id, client:) }
-    assessment = film.film_quality_assessments.sole
-    assert_equal "failed", assessment.output.fetch("status")
-    assert_equal "unexpected_failure", assessment.output.fetch("error").fetch("reason")
-    assert_equal 1, assessment.output.fetch("calls").size
-    refute_includes assessment.output.to_json, "private-test-key"
-    refute_includes assessment.output.to_json, "private-provider-response"
     assert_empty film.reload.film_qualities
   end
 

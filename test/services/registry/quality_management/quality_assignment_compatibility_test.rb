@@ -56,18 +56,32 @@ class Registry::QualityAssignmentCompatibilityTest < ActiveSupport::TestCase
     assert_equal 1, @client.requests.size
   end
 
+  test "earlier inference provenance with a threshold remains reusable without controlling selection" do
+    legacy = obtain_with_policy("minimum_support" => 0.9)
+    selection = assign(film_id: @film.id, client: @client).fetch(:film_quality_assessment)
+    assert_equal legacy, selection.film_quality_judgment
+    assert_equal [ @quality.id ], selection.output.fetch("selected_quality_ids")
+    assert_equal 0.9, legacy.reload.provenance.dig("question_policy", "minimum_support")
+    assert_equal 1, @client.requests.size
+  end
+
+  test "selection rejects an inapplicable judgment rather than supplying missing answers" do
+    judgment = obtain
+    assessment_quality(name: "A subsequent addition")
+    error = assert_raises(Registry::Errors::AssignmentFailed) do
+      Capability::AssessInitialFilmQualities.new(judgment:, source: @film.quality_source,
+        definitions: quality_definition_snapshots, categories: quality_category_snapshots).call
+    end
+    assert_equal :stale_inputs, error.reason
+    assert_empty @film.film_quality_assessments
+    assert_equal 1, @client.requests.size
+  end
+
   test "changed rendered questions and inference version are separate misses even with identical definitions" do
     first = obtain
-    judge = Capability::FilmQualityJudge
-    policy = judge.question_policy
-    original = judge.method(:question_policy)
-    judge.define_singleton_method(:question_policy) { policy.merge("question_template" => "Different {name}?") }
-    refute_equal first, obtain
-    judge.define_singleton_method(:question_policy) { policy.merge("version" => "2") }
-    refute_equal first, obtain
+    refute_equal first, obtain_with_policy("question_template" => "Different {name}?")
+    refute_equal first, obtain_with_policy("version" => "2")
     assert_equal 3, @client.requests.size
-  ensure
-    judge.define_singleton_method(:question_policy, original) if original
   end
 
   test "source changes block acceptance while non-inference metadata only refreshes selection provenance" do
@@ -101,6 +115,15 @@ class Registry::QualityAssignmentCompatibilityTest < ActiveSupport::TestCase
   end
 
   private
+
+  def obtain_with_policy(changes)
+    judge = Capability::FilmQualityJudge
+    original = judge.method(:question_policy)
+    judge.define_singleton_method(:question_policy) { original.call.merge(changes) }
+    obtain
+  ensure
+    judge.define_singleton_method(:question_policy, original)
+  end
 
   def obtain(film: @film, source: @film.quality_source, definitions: quality_definition_snapshots)
     assess_with(@client) { Capability::ObtainFilmQualityJudgment.new(film:, source:, definitions:).call }

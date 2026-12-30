@@ -56,15 +56,15 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     assert_empty sources.assessment_requests
   end
 
-  test "assessment failure preserves imported context and a failed assessment without qualities" do
+  test "inference failure preserves imported context without producing artefacts" do
     sources = loading_sources(assessment_failure_ids: [ TMDB_IDS.first ])
     error = assert_raises(Registry::Errors::AssignmentFailed) { load_film(sources:) }
     assert_equal :timeout, error.reason
     film = Registry::Film.find_by!(tmdb_id: TMDB_IDS.first)
     assert film.has_source_context?
     assert_not film.has_film_qualities?
-    assessment = film.film_quality_assessments.sole
-    assert_equal "failed", assessment.output.fetch("status")
+    assert_empty film.film_quality_judgments
+    assert_empty film.film_quality_assessments
     assert_equal 1, sources.assessment_requests.size
   end
 

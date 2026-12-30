@@ -12,6 +12,10 @@ module Registry
         end
 
         def call
+          unless @judgment.covers?(source: @inputs.fetch("source"), definitions: @inputs.fetch("definitions"))
+            raise Errors::AssignmentFailed.new(reason: :stale_inputs)
+          end
+
           existing = compatible_assessment
           return existing if existing.present?
 
@@ -30,7 +34,7 @@ module Registry
 
         def compatible_assessment
           @judgment.film_quality_assessments.where(selection_policy_version: VERSION).order(:id).detect do |candidate|
-            candidate.output.slice(*@inputs.keys) == @inputs && candidate.valid?
+            candidate.output.slice(*@inputs.keys) == @inputs
           end
         end
 

@@ -28,7 +28,11 @@ module Registry
             warnings << report_failure(tmdb_id:, reason: :import_failed, detail: error.message,
               failure_reason: error.reason, stage: error.stage)
           rescue Errors::AssignmentFailed => error
-            warnings << report_failure(tmdb_id:, reason: :assessment_failed, detail: error.message, failure_reason: error.reason)
+            if error.reason == :unexpected_failure
+              warnings << report_failure(tmdb_id:, reason: :unexpected_failure)
+            else
+              warnings << report_failure(tmdb_id:, reason: :assessment_failed, detail: error.message, failure_reason: error.reason)
+            end
           rescue StandardError
             warnings << report_failure(tmdb_id:, reason: :unexpected_failure)
           end

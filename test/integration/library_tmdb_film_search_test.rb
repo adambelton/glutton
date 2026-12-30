@@ -99,7 +99,7 @@ class LibraryTmdbFilmSearchTest < ActionDispatch::IntegrationTest
       film = Registry::Film.find_by!(tmdb_id: 348)
       assert film.has_source_context?
       assert Library::LibraryFilm.find_by!(user: @user, film:).watched?
-      assert_enqueued_with(job: Registry::AssignInitialFilmQualitiesJob, queue: "registry_assignment", args: [ { film_ids: [ film.id ] } ])
+      assert_enqueued_with(job: Registry::AssignInitialFilmQualitiesJob, queue: "registry_assignment", args: [ { film_id: film.id } ])
     end
   end
 

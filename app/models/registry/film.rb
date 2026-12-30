@@ -45,7 +45,7 @@ module Registry
         raise Errors::AssignmentFailed.new(reason: :stale_inputs) unless current_film_quality_set_id == expected_head
 
         assessment = film_quality_assessments.find_by(id: assessment.id)
-        unless assessment&.film_quality_judgment_id.present? && assessment.valid?
+        unless assessment&.film_quality_judgment_id.present?
           raise Errors::AssignmentFailed.new(reason: :invalid_response)
         end
         selected_ids = assessment.selected_quality_ids_for(film: self)
