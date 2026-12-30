@@ -1,16 +1,29 @@
 # Registry attribution cutover
 
-**Proposed controls for review.** Follow the [coordinated incompatible release convention](../development.md#coordinated-incompatible-releases). No release is authorised. Old writers omit set IDs and old readers would include superseded links. Old assignment jobs carry a different keyword.
+Follow the [coordinated incompatible release convention](../development.md#coordinated-incompatible-releases). Old writers omit set IDs and old readers would include superseded links. Old assignment jobs carry a different keyword.
 
-## Outstanding approval gates
+## Release gates
 
-- Both Render services track main with `checksPass` and run `db:prepare`. Verify **both** automatic deployment holds before merge. Rehearse maintenance, private isolation, producer shutdown, actual web and worker retirement, prevention of reconnects and exact-SHA startup. Demonstrate how normal queues and schedules stay gated while the target worker is tested. The December web pre-deploy path alone cannot meet these conditions.
-- Identify a working target-build migration executor that remains available with both application processes stopped, including direct PostgreSQL access and verified role grants. The [observation guard](../../db/migrate/20261228120000_version_registry_film_qualities.rb) rejects preparation before DDL without process-local opt-in. The [retirement guard](../../db/migrate/20261230120000_retire_registry_processing_history.rb) requires its own approval and process-local value. Never configure either on a service or run both steps with a single preparation command.
-- Verify live catalogue, grants and pending work below. Time a comparable hosted rehearsal and full database restore. The provisional window remains unapproved. Missing evidence blocks release.
+The maintainer conditionally authorised this cutover, including loss of legacy Registry processing evidence **only after** observation verification. Use existing production infrastructure and isolated local rehearsal. Record UTC times, revision, operator, limits, comparisons and decisions privately. Stop on any missing prerequisite, unexpected difference, failed check, loss of isolation or expired cutoff. Keep holds during recovery. Never run inference, reconciliation or catalogue reattribution as a release check.
+
+- Require green PR CI on the exact reviewed head, unchanged main and service configuration, fresh inventory, working dashboard, direct SQL and executor access, verified recovery options and an agreed time budget. Freeze unrelated releases. Record previous revisions and settings. The fallback must match the pre-window schema.
+- Verify both automatic deployment holds, block admission, drain and prove isolation, secure a recoverable baseline **before merge**. Require green main CI and matching reviewed contents before deploying even the held target.
+- Only the isolated worker Shell may execute migrations. The [observation guard](../../db/migrate/20261228120000_version_registry_film_qualities.rb) and [retirement guard](../../db/migrate/20261230120000_retire_registry_processing_history.rb) use separate process-local values. Never configure either on a service or run both steps with a single preparation command.
 
 ## PostgreSQL inventory
 
-Verified on a local PostgreSQL 17.9 catalogue at migration 20261217140000. Render reports major 17. The connector could not inspect production SQL through its IP allowlist. Recheck the database, schema, jobs, privileges and timings on an authorised connection before approval. Do not widen network access for this procedure.
+On 30 December 2026 at 13:46–13:48 UTC the existing operator connection verified the production endpoint directly over TLS 1.3 in read-only mode. PostgreSQL 17.12 reported 582 MB and 60 migration versions matching main through 20261217140000. The isolated 17.9 backup also recorded 20261208120000, absent from production and the migration files. The six relations below matched on ordered column names, types, nullability, constraint definitions and indexes. All checked constraints were validated and indexes valid and ready. Recheck before release. Do not alter migration history or widen network or credential access.
+
+| Relation | Rows | Total bytes | Constraints | Indexes |
+| --- | ---: | ---: | ---: | ---: |
+| films | 4,837 | 42,852,352 | 4 | 3 |
+| film_qualities | 98,346 | 15,212,544 | 4 | 5 |
+| film_quality_assessments | 4,836 | 378,077,184 | 4 | 3 |
+| qualities | 235 | 139,264 | 4 | 3 |
+| quality_categories | 9 | 49,152 | 4 | 2 |
+| schema_migrations | 60 | 32,768 | 1 | 1 |
+
+4,826 films had links and 11 had none. There were 4,826 referenced and ten unreferenced assessments, no manual or mixed groups and no duplicate pairs. Existing memberships have film, quality and same-film assessment FKs, lookup indexes and unique film/quality. The vocabulary retains its category FK, category lookup and case-insensitive name indexes.
 
 | Relation | Existing storage and change |
 | --- | --- |
@@ -20,7 +33,7 @@ Verified on a local PostgreSQL 17.9 catalogue at migration 20261217140000. Rende
 | `film_quality_sets` | New film FK, unique `(id,film_id)`, history `(film_id,id)`, assessment index and same-film composite assessment FK. Unique observed baseline per film. Checked alternatives are observation time alone or assessment, acceptance time and policy. Generated writes require a completed linked assessment. |
 | `film_qualities` | Keep ID, quality FK and index and both timestamps. Add required set key. Replace unique film/quality with unique set/quality. The temporary composite set/film FK protects observation. Retirement drops `film_id`, `film_quality_assessment_id` and their dependent indexes and FKs, then installs the simple set FK. |
 
-Every new FK target has a unique key. No private account graph changes. Check runtime privileges for the new tables and sequences and grant the authorised snapshot reader SELECT on sets and judgments through the existing access process. Preserve grants for all existing tables. Check before switching the extractor.
+Every new FK target has a unique key. No private account graph changes. The production login could use the owning role, create in public, create temporary tables, read and write all six relations including DELETE and use all five sequences. The operator could read the catalogue in a read-only session. No dedicated snapshot login was established. Verify the actual executor's ownership and rights below, runtime DML and sequence rights and the intended extractor's SELECT including sets and judgments after each step. Preserve existing grants. Stop if missing.
 
 ## Reader cutover
 
@@ -32,17 +45,54 @@ Every new FK target has a unique key. No private account graph changes. Check ru
 | Admin evidence used embedded support | Follow the set to the assessment and its judgment. | Check generated probability and attributed source in rehearsal. All observed members lack evidence after cutover. |
 | Snapshot counted all rows and exported linked assessments | One current-members CTE drives counts and referenced evaluations. | Match films, qualities, categories and link identities exactly. Baseline evaluation IDs and support become null. |
 
-## Sizing and hold points
+## Timing evidence and limits
 
-The 1 December private production manifest counted 4,832 films and 98,293 links. The revised two-step rehearsal restored the schema and catalogue from a pre-4B local backup on isolated PostgreSQL 17.9. It included 4,834 films, 235 qualities, nine categories, 98,301 links and 4,836 legacy assessments. Rails reported 1.68 seconds for observation and 2.03 seconds for retirement. Both steps use a five-second lock timeout and hold exclusive locks through commit. These local timings exclude full restore, hosted lock waits and comparison time.
+The final local rehearsal restored a full pre-4B development dump into isolated PostgreSQL 17.9 in 17.16 seconds. It added manual and mixed membership and a synthetic account through the old build. The baseline had 4,835 films, 4,825 classified, ten absent, 98,303 links and 4,836 assessments.
 
-All ten business checks below were empty at each gate. The three legacy comparisons also passed before retirement. There were 4,824 observed heads, ten films without links and zero judgments. Retirement left zero assessments. Read-only SQLite format 1 imports matched films, categories, qualities and every link ID and film/quality pair in both directions. Referenced evaluations fell from 4,824 to zero. No inference or reconciliation ran. The [migration test](../../test/migrations/version_registry_film_qualities_test.rb) separately covers mixed, manual, failed, unapplied, missing and repeat observation cases, disabled retirement and a broken pointer.
+- The window dump took 20.68 seconds and a separate restore 21.77 seconds. Checksum, schema, ownership, grants, sequences and row multiset digests across 52 tables matched. Source and restored checks took 8.58 and 9.45 seconds. The previous build read the restored data. With stubbed deletion storage, replay removed the synthetic account, session and rating ownership, skipped a repeat and left unrelated data intact (0.64 seconds).
+- Observation took 1.26 seconds in Rails (2.00 elapsed). All 13 comparisons were empty (10.89 seconds). Without its opt-in retirement refused and legacy data remained. With simulated approval retirement took 4.86 seconds (5.55 elapsed). All ten business checks were empty again (0.22 seconds). Both migrations use a five-second lock timeout and hold exclusive locks through commit.
+- All 4,825 heads were observed. No judgments, generated heads, remaining assessments, invalid indexes or unvalidated constraints. Catalogue, admin, Ratings definitions, membership and five recommendation results matched (0.74 seconds). SQLite format 1 pre/post imports took 2.79 and 0.74 seconds. Both-way comparisons (0.29 seconds) matched films, 235 qualities, nine categories and all link identities. Referenced evaluations fell from 4,824 to zero.
+- Local web readiness took 0.54–0.76 seconds, a health job about 0.67 seconds and shutdown about one second. Only after verification, a single isolated assignment job using synthetic transport produced one judgment, one assessment and 28 memberships. The [migration test](../../test/migrations/version_registry_film_qualities_test.rb) also exercises failed, unapplied, missing and repeat observation cases, disabled retirement and a broken pointer.
 
-Allow **30 minutes provisionally**, with preparation, target build, restore rehearsal and CI complete before the hold. Recent five Render deploys took roughly 1–4 minutes for web and 0.5–3 minutes for worker. These include build time and do not measure a coordinated outage. Budget five minutes for drain and baseline, two for migration, five for checks, ten for coordinated boots and eight for decisions and contingency. Verify on a comparable restored host with current volumes before approval. Agree a separate recovery time for restoring a backup. If gating, measured migration, restore or service startup cannot fit the agreed limits, stop and review an expand/backfill/cutover/contract sequence with a read-compatible bridge within 4B.
+Seven recent Render deployments took 68–226 seconds for web and 29–153 seconds for worker including builds. On `fb3e946c` these were 123 and 59 seconds. Outgoing web shutdown began about 119 seconds after replacement and worker scheduler shutdown followed its replacement by about 120 seconds. Neither a live deploy nor elapsed time proves exit.
+
+**Recommend 90 minutes** from first hold, replacing the provisional 30. These are planning limits for one hosted environment. Local timings cannot predict hosted locks, PITR, queue delay or service recovery. No separate hosted rehearsal is required.
+
+| Elapsed | Required progress |
+| --- | --- |
+| 0–15 min | Hold both services, gate traffic, drain, prove exits and isolation. Stop if drain exceeds 15 minutes. |
+| 15–30 min | Verify backup and controls, merge and wait for main CI. |
+| 30–45 min | Stage held target, verify executor, observe and compare. Do not start retirement after minute 45. |
+| 45–60 min | Retire, repeat verification, boot exact builds and check safe execution. |
+| 60–90 min | At minute 60 stop forward execution if unverified and enter recovery. Reserve 30 minutes for contingency and recovery decisions. Never reopen on a timer. |
+
+## Production controls
+
+At inspection both Frankfurt services tracked main with automatic deploys on `checksPass`. Web maintenance was off, health path `/up`, pre-deploy `bin/rails db:prepare`, start `bundle exec puma -C config/puma.rb`. Worker had no pre-deploy and started with `bin/rails db:prepare && exec bundle exec good_job start`. Both were live at `fb3e946cd2b87b23809610d77eae0fd6c78f8945`. Verify the Glutton workspace, production IDs, both commands, deploy hooks, pending builds, shutdown deadlines, database identity and absence of opt-ins before proceeding.
+
+1. Verify access to [deploy settings](https://render.com/docs/deploys), [Shell](https://render.com/docs/ssh) and [backup and recovery](https://render.com/docs/postgresql-backups). Before downtime and again in the held target worker Shell, verify the revision and a **direct**, unpooled production connection using the existing service URL. Never print it. Compare identity privately with the operator session and run the rights checks below. Successful normal preparation and jobs on the previous release establish service connectivity only. Interactive Shell and recovery controls require live verification.
+
+   ```sh
+   printenv RENDER_GIT_COMMIT
+   PGOPTIONS='-c default_transaction_read_only=on' bundle exec ruby -rpg -e 'PG.connect(ENV.fetch("DATABASE_URL")) { |db| p db.exec("SELECT current_database(), session_user, current_user, current_setting($$transaction_read_only$$), pg_is_in_recovery(), max(version) FROM schema_migrations").first }'
+   ```
+
+2. Once PR CI, preflight and recovery rehearsal pass, query Honeycomb production `glutton-production` over the preceding 15 minutes. Count web server requests by action, method, minute and revision. Cross-check recent known requests and Render HTTP logs for both hosts, ingestion latency, sampling, missing intervals and routes outside controller tracing. Exclude health probes, jobs and positively identified automation. Count uncertain interactive traffic as activity. Require 15 continuous inactive minutes and repeat immediately before the first hold. Record both intervals and coverage. Stop on insufficient telemetry.
+3. In Settings turn Auto-Deploy Off on **both** services. Read back both settings, ensure no concurrent hooks, one-offs or queued releases, then enable [web maintenance](https://render.com/docs/maintenance-mode). Verify 503 on both public hosts. Separately freeze private and bypass access, console, admin imports, discovery, synchronous loaders, operator batches, retries and extracts. Drain requests, deliveries, refreshes, reassessments and jobs. Check the queue inventory below.
+4. With deploys held, clear web pre-deploy and replace the web start command with the database-free [health responder](https://render.com/docs/health-checks) below. Set worker start to `exec sleep 1000000`. Inspect the queue after each save. If needed use Manual Deploy → Deploy a specific commit on the **current live SHA** for each. A restart can reuse old commands. Require only these processes, private 200 on `/up` and 503 elsewhere. The responder was exercised locally without a usable database.
+
+   ```sh
+   exec bundle exec rackup -E production -s puma -o 0.0.0.0 -p "$PORT" -b 'run ->(env) { [env["PATH_INFO"] == "/up" ? 200 : 503, {"content-type"=>"text/plain"}, ["hold"]] }'
+   ```
+
+5. Check instance IDs, outgoing Puma and GoodJob shutdown and actual exits. Require no old schedulers, claims, in-flight requests, producers or reconnects. Inspect `pg_stat_activity`, `pg_locks` including advisory and waiting locks, and `pg_prepared_xacts`. Account for every connection and repeat across the old shutdown interval. A forced exit, unexplained session or uncertain work blocks release.
+6. Secure the full baseline below. Recheck both holds and exact PR head before merging. Wait for main CI, verify the merged tree and branch tip, then explicitly deploy that SHA on **both held commands**, still without pre-deploy. Verify live SHAs, settings, exits, isolation, backup and Shell access again. No application or automatic preparation may run before the second migration is verified.
 
 ## Assignment job transition
 
 Discovery keeps `registry_assignment` and operators may use the default queue. Both submit one keyword hash with a single `film_id:` per execution. The old `film_ids:` array cannot run on the new worker. Inspect all queues at authorised preflight and again after the drain. Include future schedules, interrupted executions, outstanding retries and retained failures eligible for manual retry. Record job IDs and argument shapes privately, never argument values or raw errors in logs.
+
+Production preflight found one old batch completed once on 25 December at 08:56 UTC. Its one film had accepted membership. Retain through ordinary retention and never replay. Separate reads counted 22,877 jobs and 22,878 executions across a sweep. No open, future, claimed, retried or errored jobs, orphaned, unfinished or failed executions, outstanding refreshes, reassessments or incomplete deliveries were found. Other activity was recurring domain dispatch (30 seconds), worker health (five minutes) and Ratings profile refresh dispatch (15 minutes). Seven connections including inspection, no lock waits, advisory locks, prepared transactions or idle transactions. Repeat all checks under the hold.
 
 ```sql
 SELECT j.id, j.queue_name, j.scheduled_at, j.performed_at, j.finished_at,
@@ -53,15 +103,20 @@ SELECT j.id, j.queue_name, j.scheduled_at, j.performed_at, j.finished_at,
        e.error_event AS execution_event, e.finished_at AS execution_finished
 FROM good_jobs j LEFT JOIN good_job_executions e ON e.active_job_id = j.active_job_id
 WHERE j.job_class = 'Registry::AssignInitialFilmQualitiesJob'
-  AND (j.finished_at IS NULL OR j.error IS NOT NULL OR e.error_event IS NOT NULL)
 ORDER BY j.id, e.created_at;
+
+SELECT e.active_job_id, e.finished_at, e.error_event, e.error IS NOT NULL AS has_error,
+       jsonb_typeof(e.serialized_params #> '{arguments,0,film_ids}') AS old_batch
+FROM good_job_executions e LEFT JOIN good_jobs j ON j.active_job_id = e.active_job_id
+WHERE e.job_class = 'Registry::AssignInitialFilmQualitiesJob' OR j.id IS NULL
+   OR e.finished_at IS NULL OR e.error IS NOT NULL OR e.error_event IS NOT NULL;
 ```
 
 Stop admission first. Let already authorised old work finish on the old build at its due time. Check the legacy per-film warnings and accepted state because a completed batch can contain failures. Preserve job IDs, schedules, retry metadata and execution history. Do not retry a completed batch on the new build. Review interruptions, partial outcomes and uncertain dispatches individually with the owner. Require zero runnable or outstanding old payloads and an explicit disposition for retained failures. Unknown shapes or work that cannot drain in time block cutover pending a separately reviewed transition. Never silently discard, split, resubmit, expedite or globally retry work.
 
 ## Preflight and baseline
 
-Verify the target database and role, current schema, grants, index definitions and actual counts before applying the shared hold. Repeat after isolation.
+Verify the target database and role, current schema, grants, index definitions and actual counts before applying the shared hold. Repeat after isolation. Use read-only sessions for inspection. Compare the complete ordered migration list to the expected files.
 
 ```sql
 SELECT current_database(), current_setting('server_version'), max(version) FROM schema_migrations;
@@ -75,14 +130,23 @@ AND tablename IN ('films','film_qualities','film_quality_assessments','film_qual
 SELECT c.relname, pg_get_userbyid(c.relowner) AS owner, c.relacl,
        has_table_privilege(current_user, c.oid, 'SELECT') AS can_read,
        has_table_privilege(current_user, c.oid, 'INSERT') AS can_insert,
-       has_table_privilege(current_user, c.oid, 'UPDATE') AS can_update
+       has_table_privilege(current_user, c.oid, 'UPDATE') AS can_update,
+       has_table_privilege(current_user, c.oid, 'DELETE') AS can_delete,
+       pg_has_role(current_user, c.relowner, 'USAGE') AS uses_owner
 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relname IN
  ('films','film_qualities','film_quality_assessments','film_quality_judgments','film_quality_sets',
   'qualities','quality_categories');
 SELECT current_user, has_schema_privilege(current_user, 'public', 'CREATE') AS can_create;
+SELECT relname, has_sequence_privilege(current_user, oid, 'USAGE') AS can_use
+FROM pg_class WHERE relkind = 'S' AND relnamespace = 'public'::regnamespace
+AND relname IN ('films_id_seq','film_qualities_id_seq','film_quality_assessments_id_seq',
+  'film_quality_judgments_id_seq','film_quality_sets_id_seq','qualities_id_seq','quality_categories_id_seq');
+SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid OR NOT indisready;
 ```
 
-Check owner or role membership for ALTER and DELETE, sequence rights and runtime and snapshot grants separately. Take and verify a recoverable full backup after draining all writers. Save the pre-cutover read-only snapshot with the deployed extractor. Capture controls in a dedicated direct verification session, in **temporary tables only**. Commit each statement and leave no open transaction during DDL. Keep the session isolated and connected, with a recoverable baseline on the restored copy. If the connection is lost, recover the controls from that copy before proceeding. Use a private location outside the checkout for any exports. Compare count and identity of manual and mixed groups and record failed and completed proposal totals. Keep source and provider content private.
+After isolation secure a full database backup and record the UTC recovery point before merge. Verify completion, identity, integrity, access, retention, restore route and deletion-log access. For PITR verify coverage through the drained timestamp. A catalogue export alone cannot restore private data or queued work. Save the pre-cutover read-only snapshot with the deployed extractor. Store exports privately outside the checkout.
+
+During the window use a separate direct verification session allowing **temporary tables only** for writes. Commit each statement and leave no transaction open during DDL. Keep it connected. If lost, stop and reconstruct controls from the verified baseline before continuing. Compare manual and mixed groups and record failed and completed proposal totals. Keep source and provider content private.
 
 ```sql
 CREATE TEMP TABLE before_members AS SELECT * FROM film_qualities;
@@ -143,7 +207,7 @@ SELECT b.id FROM before_members b JOIN film_qualities q ON q.id = b.id
 WHERE b.film_quality_assessment_id IS DISTINCT FROM q.film_quality_assessment_id;
 ```
 
-**Destructive retirement.** Record the comparisons, confirm the tested restore point is accessible and obtain explicit authorisation for loss of legacy Registry evidence. Keep services and all writers isolated. Run only the second command. It refuses new judgments, empty or non-current observations and mismatched heads. It removes obsolete Registry processing including failed and unapplied rows. Leave Foundation, GoodJob, Ratings, Profile and operational history alone.
+**Destructive retirement.** Record the comparisons, reconfirm recovery access and record that all conditions of the maintainer’s explicit retirement authorisation have been met within the cutoff. Keep services and all writers isolated. Run only the second command. It refuses new judgments, empty or non-current observations and mismatched heads. It removes obsolete Registry processing including failed and unapplied rows. Leave Foundation, GoodJob, Ratings, Profile and operational history alone.
 
 ```sh
 GLUTTON_REGISTRY_RETIREMENT=20261230120000 RAILS_ENV=production bin/rails db:migrate:up VERSION=20261230120000
@@ -151,8 +215,23 @@ GLUTTON_REGISTRY_RETIREMENT=20261230120000 RAILS_ENV=production bin/rails db:mig
 
 Repeat the business checks above. Verify both versions recorded, no pending migrations, the final columns and constraints in the inventory, and zero rows in assessments and judgments. Compare [snapshot](../../script/film_knowledge/README.md) identities under the intended reader role. Verify the expected loss of exported processing evidence. Check signed-in filters, film pages, baseline evidence, coverage, Ratings definition order and recommendation inputs before resuming. Test generated evidence and the serialised single-film job only in isolated rehearsal with stubbed transport.
 
-Start the same reviewed SHA on web and worker under the shared hold. Verify live revisions, health endpoint, catalogue reads and a completed safe non-inference job. Recheck queue shapes and logs before restoring admission, schedules and deployment settings. Close the temporary control session and dispose of private exports under the retention policy.
+## Controlled startup
+
+1. Verify main and both held SHAs again. Restore web start and pre-deploy exactly, still under maintenance with auto-deploy off. Inspect queued builds after each change and deploy the specific merge commit if needed. Verify the live revision, private health and affected reads. Keep the worker gated until these pass.
+2. Verify the temporary queue is empty. Deploy the worker on the same SHA with the following locally tested command. GoodJob 4.22.1 can fall back to Rails cron settings with the flag alone. Clear the process schedule and abort if still enabled. Verify no other queues or schedulers started.
+
+   ```sh
+   GOOD_JOB_CLEANUP_INTERVAL_JOBS=0 GOOD_JOB_CLEANUP_INTERVAL_SECONDS=0 exec bundle exec ruby -rgood_job/cli -e 'GoodJob::CLI.within_exe=true; require "./config/environment"; GoodJob.configuration.options[:cron]={}; abort if GoodJob.configuration.enable_cron?; GoodJob::CLI.start(ARGV)' start --queues=pf_4b_canary --threads=1 --no-enable-cron --poll-interval=1
+   ```
+
+3. From the matching Shell run `bin/rails runner 'ReportWorkerHealthJob.set(queue: :pf_4b_canary).perform_later'` once. Verify the specific execution finished successfully on that worker. Inspect queues again before resuming ordinary work. Stop on any unexpected jobs or legacy payloads.
+4. Restore the original worker start command and deploy the exact SHA. Confirm previous exits, normal queues and schedules, successful ordinary execution, no pending migrations, matching revisions, telemetry and logs. Restore private clients, admission, public traffic and producers in steps. Verify both public hosts and catalogue health. Check branch tip and pending deploys before restoring and reading back both `checksPass` settings. Record timings, comparisons, service health and any remaining concerns. Close control sessions and dispose of private exports under the retention policy.
 
 ## Recovery constraints
 
-Follow [shared recovery](../development.md#coordinated-incompatible-releases). Neither migration has a destructive down path. If either transaction fails, verify rollback and keep the hold. After observation the old writer is unsafe. After retirement even old reads can fail. Prefer forward repair. Recover lost evidence only from a tested full pre-window backup with matching clients, job contracts and deletion replay. After new writes, require schema-aware recovery or an explicit owner decision on intervening data. Never recreate lost history by inference.
+Follow [shared recovery](../development.md#coordinated-incompatible-releases). Preserve the database and holds on failure. Neither migration has a destructive down path.
+
+- Before observation commits, verify rollback, versions, schema, controls and job state before considering the previous builds. For a failed retirement transaction verify that the observation and all historical controls remain intact.
+- After observation, old writers are unsafe. Keep all clients isolated. Establish the exact committed state, prefer a verified forward correction and repeat both verification gates before retirement. If retirement has committed, even old reads can fail. Keep the new schema for forward repair with compatible builds, then repeat final checks and controlled startup. Never regenerate evidence.
+- For fallback after either commit, require a separate validated restore at the drained point and the matching previous SHA on **both** clients. Render PITR creates a new instance. Escalate any resource, routing or data-loss decision outside the approval. Validate full schema, table contents, sequences, grants and old reader compatibility. With the isolated restore explicitly targeted and restricted deletion-log reader outside the services, run `ACCOUNT_DELETION_RESTORE_DATABASE="$restored_database" bin/rails identity:replay_account_deletions` using the actual name. Verify deletions and unrelated records. Stop on failure. Account for every intervening write, retry, schedule and external effect including mail before reconnecting. Never replay jobs indiscriminately.
+- Hosted recovery duration, PITR provisioning, live deletion-log access, actual drain and held starts cannot be established by the local exercise. Escalate uncertain integrity or recovery at once. Preserve the holds past the cutoff if necessary.

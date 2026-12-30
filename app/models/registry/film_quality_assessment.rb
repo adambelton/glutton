@@ -53,11 +53,18 @@ module Registry
     def complete_selection
       return if film_quality_judgment.blank?
 
-      decisions = output["selection_decisions"]
-      unless decisions.is_a?(Array) && decisions.all? { |d| d.is_a?(Hash) && %w[quality_id quality_category_id rank reason].all? { |key| d.key?(key) } } &&
+      decisions = output["selection_decisions"] if output.is_a?(Hash)
+      unless decisions.is_a?(Array) && decisions.all? { |decision| valid_decision?(decision) } &&
           decisions.pluck("quality_id").tally == film_quality_judgment.input.fetch("definitions").pluck("id").tally
         errors.add(:output, :invalid)
       end
+    end
+
+    def valid_decision?(decision)
+      decision.is_a?(Hash) &&
+        decision["quality_id"].is_a?(Integer) && decision["quality_category_id"].is_a?(Integer) &&
+        decision["rank"].is_a?(Integer) && decision["rank"].positive? &&
+        %w[selected category_ceiling below_threshold].include?(decision["reason"])
     end
   end
 end

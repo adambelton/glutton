@@ -50,6 +50,32 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "a misspelled selection reason cannot turn an accepted quality into an omission" do
+    assessment = record_assessment
+    assert_equal [ @quality.id ], assessment.selected_quality_ids
+    decision = assessment.output.fetch("selection_decisions").sole.merge("reason" => "selcted")
+
+    assert_no_difference("Registry::FilmQualityAssessment.count") do
+      assert_raises(ActiveRecord::RecordInvalid) do
+        Registry::FilmQualityAssessment.create!(film: @film, film_quality_judgment: assessment.film_quality_judgment,
+          selection_policy_version: "1", output: assessment.output.merge("selection_decisions" => [ decision ]))
+      end
+    end
+  end
+
+  test "selection decisions require integer identities, a positive integer rank and a reason" do
+    assessment = record_assessment
+    decision = assessment.output.fetch("selection_decisions").sole
+    [ nil, decision.except("reason"), decision.merge("quality_id" => @quality.id.to_s),
+      decision.merge("quality_category_id" => nil), decision.merge("rank" => 0),
+      decision.merge("rank" => 1.5) ].each do |malformed|
+      candidate = Registry::FilmQualityAssessment.new(film: @film, film_quality_judgment: assessment.film_quality_judgment,
+        selection_policy_version: "1", output: assessment.output.merge("selection_decisions" => [ malformed ]))
+      refute candidate.valid?
+      assert candidate.errors.of_kind?(:output, :invalid)
+    end
+  end
+
   test "a removed selected quality prevents application instead of silently omitting it" do
     assessment = record_assessment
     @quality.destroy!
