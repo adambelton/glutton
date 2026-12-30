@@ -6,7 +6,7 @@ Glutton is a server-rendered Rails application with PostgreSQL, Hotwire and Good
 
 | Domain | Owns |
 | --- | --- |
-| Registry | Canonical film identity, metadata and media, source provenance, and accepted quality associations and vocabulary. [Registry rules](film_quality_requirements.md) |
+| Registry | Canonical identity, metadata, media, source provenance, vocabulary, film quality judgments, assessments and accepted sets. Current reads use the film’s explicit pointer. [Registry rules](film_quality_requirements.md) |
 | Library | The viewer's canonical Watchlist or Watched relationship. Derive rating display from Ratings. |
 | Ratings | Rating admissions, submissions and revisions, private notes, applied quality scores, Glutton Profile and reassessment. [Scoring](ratings_scoring_design.md) · [Ratings browser contract](ratings_targeted_entry.md) |
 | Recommendations | [Match, eligibility, ranking, queue, responses and evidence](recommendations_design.md). Acceptance publishes a fact that Library can act on. |
@@ -66,7 +66,9 @@ Ratings discovery uses Registry's named vote-count query for ordered film IDs. R
 
 When a task adds a workflow analogous to an existing one, compare the two entry points before implementation. Review service lifecycle, transaction ownership, provider adapters, failure handling, tracing and persisted evidence. Record intentional differences in the working task and exercise both paths when changing a shared contract.
 
-Registry and Ratings judgments use native RubyLLM judges and Foundation accounting. Owning domains retain the assessment inputs and policy provenance in their records. Production traces carry metadata while excluding source text, private notes and provider payloads. [AI maintenance](ai_maintainer_reference.md)
+For AI workflows, request evidence through domain models or focused queries and pass it explicitly. Each producer validates and commits its own successful result. Check relevance and freshness at consumption and report contract breaches explicitly. Use individual jobs for independently retryable work. [Artefact conventions](ai_artefact_implementation_plan.md#d2--idempotent-ownership-and-compatible-reuse)
+
+Registry and Ratings judgments use native RubyLLM judges and native usage accounting. Owning domains retain the inputs and policy provenance for newly produced artefacts in their records. Production traces carry metadata while excluding source text, private notes and provider payloads. [AI maintenance](ai_maintainer_reference.md)
 
 Use an orchestration service whenever a workflow composes data from multiple services, within one domain or across domains. Place it alongside the services in the domain that owns the outcome and name it for that outcome. When several workflows share a capability, group them by that capability. Controllers and components call the orchestrator. Each collaborating service owns its queries, rules and transactions.
 

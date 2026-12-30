@@ -10,11 +10,7 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
   end
 
   def record_assessment
-    assessment = assess_with do
-      Registry::QualityManagement::AssessInitialFilmQualities.new(source: film_source_snapshot(film: @film),
-        definitions: quality_definition_snapshots, categories: quality_category_snapshots).call
-    end
-    Registry::FilmQualityAssessment.record!(film: @film, assessment:)
+    assess_fixture_for(film: @film)
   end
 
   test "recording is separate from application and retained evidence survives vocabulary edits" do
@@ -22,70 +18,61 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
     assert_empty @film.reload.film_qualities
     original_category_id = @quality.quality_category_id
     @quality.recategorise!(quality_category: quality_categories(:emotional_character))
-    assert_equal original_category_id, assessment.reload.output.fetch("definitions").sole.fetch("quality_category_id")
+    assert_equal original_category_id, assessment.reload.output.fetch("selection_decisions").sole.fetch("quality_category_id")
     assert_raises(ActiveRecord::DeleteRestrictionError) { @film.destroy! }
     assert_raises(ActiveRecord::ReadOnlyRecord) { assessment.touch }
     assert_raises(ActiveRecord::ReadOnlyRecord) { assessment.destroy! }
   end
 
-  test "accepted links must match the assessment film and selected quality" do
+  test "members derive their film and assessment from the generated set" do
     assessment = record_assessment
-    other_film = imported_assignment_film(tmdb_id: 800002)
-    other_quality = assessment_quality(name: "Other quality")
-    [ { film: other_film, quality: @quality },
-      { film: @film, quality: other_quality } ].each do |attributes|
-      link = Registry::FilmQuality.new(**attributes, film_quality_assessment: assessment)
-      assert_not link.valid?
-      assert link.errors.of_kind?(:film_quality_assessment, :invalid)
-    end
-    @film.apply_initial_qualities!(assessment:)
-    assert_equal assessment, @film.film_qualities.sole.film_quality_assessment
-    link = @film.film_qualities.sole.reload
-    assert_empty link.film_quality_assessment.output.fetch("evidence")
-    assert_equal [ link.id ], assessment.film_qualities.ids
-    assert_raises(ActiveRecord::DeleteRestrictionError) { @film.destroy! }
+    set = @film.apply_initial_qualities!(assessment:, expected_head: nil, acceptance_version: "1")
+    link = set.film_qualities.sole.reload
+    assert_equal @film, link.film
+    assert_equal assessment, link.film_quality_assessment
+    assert_equal [ link ], assessment.film_qualities
+    assert_raises(ActiveRecord::ReadOnlyRecord) { link.destroy! }
   end
 
-  test "storage prevents dangling and cross-film assessment links and incomplete assessment records" do
+  test "a selection requires a judgment and complete decisions" do
     assessment = record_assessment
-    other_film = imported_assignment_film(tmdb_id: 800002)
-    [ { film_id: other_film.id, film_quality_assessment_id: assessment.id },
-      { film_id: @film.id, film_quality_assessment_id: -1 } ].each do |identities|
-      assert_raises(ActiveRecord::InvalidForeignKey) do
-        Registry::FilmQuality.transaction(requires_new: true) do
-          # Deliberate bypass verifies the same-film provenance storage contract.
-          Registry::FilmQuality.insert_all!([ identities.merge(quality_id: @quality.id) ])
-        end
-      end
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Registry::FilmQualityAssessment.create!(film: @film, selection_policy_version: "1", output: assessment.output)
     end
-    assert_raises(ActiveRecord::StatementInvalid) do
-      Registry::FilmQualityAssessment.transaction(requires_new: true) do
-        Registry::FilmQualityAssessment.insert_all!([ { film_id: @film.id, output: {} } ])
-      end
+    assert_raises(ActiveRecord::RecordInvalid) do
+      Registry::FilmQualityAssessment.create!(film: @film, film_quality_judgment: assessment.film_quality_judgment,
+        selection_policy_version: "1", output: assessment.output.merge("selection_decisions" => []))
     end
-    assert_raises(ActiveRecord::StatementInvalid) do
+    assert_raises(ActiveRecord::NotNullViolation) do
       Registry::FilmQualityAssessment.transaction(requires_new: true) do
-        Registry::FilmQualityAssessment.insert_all!([ { film_id: @film.id, input: {}, output: assessment.output } ])
+        Registry::FilmQualityAssessment.insert_all!([ { film_id: @film.id, selection_policy_version: "1", output: assessment.output } ])
       end
     end
   end
 
-  test "rejects malformed snapshot contents even when all required fields are present" do
-    snapshot = record_assessment.output
+  test "a misspelled selection reason cannot turn an accepted quality into an omission" do
+    assessment = record_assessment
+    assert_equal [ @quality.id ], assessment.selected_quality_ids
+    decision = assessment.output.fetch("selection_decisions").sole.merge("reason" => "selcted")
 
-    assert_no_difference "Registry::FilmQualityAssessment.count" do
-      malformed_fields = [
-        { "selected_quality_ids" => [ @quality.id.to_s ] },
-        { "calls" => [ nil ] },
-        { "source" => [] },
-        { "support" => { @quality.id.to_s => "0.95" } },
-        { "evidence" => { @quality.id.to_s => "P1" } }
-      ]
-      malformed_fields.each do |invalid_fields|
-        assert_raises(ActiveRecord::RecordInvalid) do
-          Registry::FilmQualityAssessment.create!(film: @film, output: snapshot.merge(invalid_fields))
-        end
+    assert_no_difference("Registry::FilmQualityAssessment.count") do
+      assert_raises(ActiveRecord::RecordInvalid) do
+        Registry::FilmQualityAssessment.create!(film: @film, film_quality_judgment: assessment.film_quality_judgment,
+          selection_policy_version: "1", output: assessment.output.merge("selection_decisions" => [ decision ]))
       end
+    end
+  end
+
+  test "selection decisions require integer identities, a positive integer rank and a reason" do
+    assessment = record_assessment
+    decision = assessment.output.fetch("selection_decisions").sole
+    [ nil, decision.except("reason"), decision.merge("quality_id" => @quality.id.to_s),
+      decision.merge("quality_category_id" => nil), decision.merge("rank" => 0),
+      decision.merge("rank" => 1.5) ].each do |malformed|
+      candidate = Registry::FilmQualityAssessment.new(film: @film, film_quality_judgment: assessment.film_quality_judgment,
+        selection_policy_version: "1", output: assessment.output.merge("selection_decisions" => [ malformed ]))
+      refute candidate.valid?
+      assert candidate.errors.of_kind?(:output, :invalid)
     end
   end
 
@@ -93,16 +80,14 @@ class Registry::FilmQualityAssessmentTest < ActiveSupport::TestCase
     assessment = record_assessment
     @quality.destroy!
     error = assert_raises(Registry::Errors::AssignmentFailed) do
-      @film.apply_initial_qualities!(assessment:)
+      @film.apply_initial_qualities!(assessment:, expected_head: nil, acceptance_version: "1")
     end
     assert_equal :stale_inputs, error.reason
     assert_empty @film.reload.film_qualities
   end
 
   test "an uncompleted assessment cannot be recorded as a completed assessment" do
-    assessment = Registry::QualityManagement::AssessInitialFilmQualities.new(source: film_source_snapshot(film: @film),
-      definitions: [], categories: [])
-    assert_raises(ActiveRecord::RecordInvalid) { Registry::FilmQualityAssessment.record!(film: @film, assessment:) }
+    assert_raises(ActiveRecord::RecordInvalid) { Registry::FilmQualityAssessment.create!(film: @film, output: {}) }
     assert_empty @film.film_quality_assessments
   end
 end

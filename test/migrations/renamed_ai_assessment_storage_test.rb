@@ -4,7 +4,7 @@ class RenamedAiAssessmentStorageTest < ActiveSupport::TestCase
   test "the renamed schema retains each composite provenance constraint" do
     connection = ActiveRecord::Base.connection
     links = [
-      [ :film_qualities, :film_quality_assessments, %w[film_quality_assessment_id film_id], %w[id film_id], nil ],
+      [ :film_quality_sets, :film_quality_assessments, %w[film_quality_assessment_id film_id], %w[id film_id], nil ],
       [ :rating_qualities, :rating_quality_assessments, %w[rating_quality_assessment_id rating_id], %w[id rating_id], :cascade ],
       [ :taste_profile_revisions, :taste_profile_syntheses, %w[taste_profile_id taste_profile_synthesis_id], %w[taste_profile_id id], :cascade ]
     ]
@@ -22,7 +22,7 @@ class RenamedAiAssessmentStorageTest < ActiveSupport::TestCase
   test "the three provenance columns keep their nullability and unique child links" do
     connection = ActiveRecord::Base.connection
 
-    assert connection.column_exists?(:film_qualities, :film_quality_assessment_id, null: true)
+    assert connection.column_exists?(:film_quality_sets, :film_quality_assessment_id, null: true)
     assert connection.column_exists?(:rating_qualities, :rating_quality_assessment_id, null: false)
     assert connection.column_exists?(:taste_profile_revisions, :taste_profile_synthesis_id, null: false)
     assert connection.index_exists?(:rating_qualities, %i[rating_quality_assessment_id quality_id], unique: true)

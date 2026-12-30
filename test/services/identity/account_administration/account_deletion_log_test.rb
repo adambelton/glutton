@@ -1,6 +1,9 @@
 require "test_helper"
+require_relative "../../../support/quality_assessment_sources"
 
 class AccountDeletionLogTest < ActiveSupport::TestCase
+  include QualityAssessmentSources
+
   setup do
     @account = Identity::UserRegistered.create!(email_address: "delete-log@example.test",
       password: "a long test password", password_confirmation: "a long test password", email_confirmed_at: Time.current)
@@ -64,6 +67,25 @@ class AccountDeletionLogTest < ActiveSupport::TestCase
     assert_equal 0, replay.call
     assert_not Identity::Session.exists?(@session.id)
     assert_username_released
+  end
+
+  test "restore replay removes private rating ownership and retains shared Registry history" do
+    film = imported_assignment_film
+    quality = assessment_quality
+    assigned = assign(film_id: film.id).fetch(:film_quality_set)
+    other = Identity::UserGuest.create!
+    [ @account, other ].each { |user| Ratings::RatingFilm.create!(user:, film:) }
+    pending = assess_fixture_for(film:, categories: quality_category_snapshots.map { |category| category.merge("maximum_qualities" => 0) })
+    key = "account-deletions/v1/recovery/#{@account.deletion_replay_id}.json"
+    @client.stub_responses(:list_objects_v2, contents: [ { key: } ])
+    @client.stub_responses(:get_object, body: JSON.generate(account_id: @account.deletion_replay_id, recorded_at: Time.current.iso8601))
+
+    assert_equal 1, Identity::AccountAdministration::ReplayAccountDeletions.new(deletion_log: @log).call
+    assert_equal [ other.id ], Ratings::RatingFilm.where(film:).pluck(:user_id)
+    assert_equal assigned, film.reload.current_film_quality_set
+    assert_equal [ quality ], film.qualities
+    assert_empty pending.reload.film_quality_sets
+    assert_equal pending.film_quality_judgment, film.film_quality_judgments.sole
   end
 
   private

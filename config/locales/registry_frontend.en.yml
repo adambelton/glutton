@@ -50,11 +50,10 @@ en:
     pagination: Pagination
     empty: No records on this page.
     no_qualities: No accepted qualities are stored. This does not establish that assignment completed or that no qualities match.
-    no_evidence: No assessment provenance is linked to this association.
+    no_evidence: This quality was present at migration. No assessment evidence was retained.
     view_evidence: "View evidence · Assessment %{id} · Spoilers"
     historical_evidence: Evidence below comes from the assessment’s saved source revision, rather than the current film context.
     support: "Recorded contextual support: %{value}%. This is evidence confidence, not preference value."
-    evidence_paragraphs: Referenced evidence paragraphs
     metadata: TMDB metadata
     wikipedia: Wikipedia source context
     metadata_spoilers: Show metadata · May contain spoilers

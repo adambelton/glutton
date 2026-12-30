@@ -2,12 +2,24 @@ en:
   activerecord:
     models:
       registry/film_quality_assessment: Film quality assessment
+      registry/film_quality_judgment: Film quality judgment
+      registry/film_quality_set: Film quality set
     attributes:
+      registry/film_quality_judgment:
+        film: Film
+        model: Model
+        inference_policy_version: Inference policy version
+        input: Judgment input
+        support: Quality support
+      registry/film_quality_set:
+        film: Film
+        film_quality_assessment: Film quality assessment
       registry/film_quality_assessment:
         output: Assessment output
-        application: Application outcome
+        film_quality_judgment: Film quality judgment
+        selection_policy_version: Selection policy version
       registry/film_quality:
-        film_quality_assessment: Film quality assessment
+        film_quality_set: Film quality set
   registry:
     assignment:
       errors:
@@ -17,6 +29,7 @@ en:
         invalid_vocabulary: The quality vocabulary is empty or has incomplete definitions.
         stale_inputs: The assessment inputs changed before qualities could be assigned.
         invalid_response: The assessment source returned invalid or incomplete answers.
+        unexpected_failure: The assessment request failed unexpectedly.
         unsupported_model: The assessment source returned a different model.
         configuration: TypeSafe access is not configured.
         too_large: The assessment exceeded the supported request or response size.
@@ -29,5 +42,3 @@ en:
       warnings:
         no_qualities: "Film %{film_id} has no supported qualities and needs manual review."
         unready_film: "Film %{film_id} was imported. Quality assignment needs usable Wikipedia context."
-        assessment_failed: "Film %{film_id} could not be assessed and needs manual review: %{detail}"
-        unexpected_failure: "Film %{film_id} could not be assessed because of an unexpected failure and needs manual review."

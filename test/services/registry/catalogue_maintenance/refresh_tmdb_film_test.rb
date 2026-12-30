@@ -13,7 +13,7 @@ class Registry::RefreshTmdbFilmTest < ActiveSupport::TestCase
   test "refresh replaces the complete packet while preserving identity and accepted knowledge" do
     quality = Registry::Quality.create!(name: "Atmospheric", quality_category: quality_categories(:tone),
       match_rule: "Sustained atmosphere", not_sufficient: "One moment")
-    association = Registry::FilmQuality.create!(film: @film, quality:)
+    association = observed_film_quality(film: @film, quality:)
     payload = { "id" => 348, "title" => "Alien", "release_date" => "1979-05-25", "vote_count" => 1000,
       "popularity" => 12.5, "future" => { "values" => [ false, nil, "" ] } }
     assert_no_difference [ "Registry::Film.count", "Registry::FilmQuality.count", "Registry::FilmQualityAssessment.count", "DomainEvents::DomainEvent.count" ] do

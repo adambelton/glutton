@@ -9,12 +9,12 @@ class Ratings::ScoreRatingQualitiesPersistenceTest < ActiveSupport::TestCase
     @user = Identity::UserGuest.create!
     @film = Registry::Film.create!(title: "Film with journal and profile evidence")
     @quality = quality_categories(:tone).qualities.create!(name: "Dread")
-    @film_quality = Registry::FilmQuality.create!(film: @film, quality: @quality)
+    observed_film_quality(film: @film, quality: @quality)
   end
 
   teardown do
     @user&.destroy_with_activity!
-    @film_quality&.destroy!
+    discard_quality_fixtures(@film.id)
     @film&.destroy!
     @quality&.destroy!
   end

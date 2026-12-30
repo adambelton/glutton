@@ -91,7 +91,7 @@ A Profile refresh admitted with fully compatible policy and relevant journal evi
 
 Deploying a policy starts no historical processing. After successful deployment, an authorised operation can select every affected Profile, an affected rating subset or a selected set of future Film Analysis records. Existing accepted state is authoritative until valid replacement. A new effective policy receives a higher immutable version in its own sequence. There are no cross-version equivalence declarations. Deliberate reruns under an unchanged policy, such as after a provider quality incident, remain deferred until a concrete need exists.
 
-Preserve legacy admission against the frozen cutover baseline. Missing independent records or unknown historical versions alone do not create reconciliation candidates. When a later operation is otherwise eligible, create and immediately reuse new validated artefacts under their own contracts. Historical embedded judgments remain provenance. Verify these paths through the authorised task and normal jobs, including scoring-only and processing-only work and their dispatch counts. [Policy and compatibility contracts](ai_artefact_cutover_design.md#compatibility-and-production-ownership)
+Preserve legacy admission against the frozen cutover baseline. Missing independent records or unknown historical versions alone do not create reconciliation candidates. When a later operation is otherwise eligible, create and immediately reuse new validated artefacts under their own contracts. Registry retires legacy processing after verification. Ratings and Profile must determine which business evidence to retain before their cutovers. Verify these paths through the authorised task and normal jobs, including scoring-only and processing-only work and their dispatch counts. [Policy and compatibility contracts](ai_artefact_cutover_design.md#compatibility-and-production-ownership)
 
 ## Initial film quality assignment
 
@@ -100,15 +100,16 @@ Registry uses Jev to decide which qualities a film has based on its source mater
 ```mermaid
 flowchart TD
     Import["Public discovery import<br/>with usable TMDB and Wikipedia context"] --> Queue["Queue AssignInitialFilmQualitiesJob<br/>on registry_assignment"]
-    Queue --> Check{"Usable sources and no accepted qualities?"}
+    Queue --> Check{"Usable sources and no current set?"}
     Manual["Seed load or operator request"] --> Check
     Check -->|No| Ineligible["Assignment is ineligible"]
-    Check -->|Yes| Assess["Ask Jev which qualities the sources support"]
-    Assess -->|Supported qualities| Apply["Record assessment and apply initial qualities"]
+    Check -->|Yes| Judge["Resolve a compatible judgment or call Jev"]
+    Judge --> Assess["Resolve or produce the selection"]
+    Assess -->|Supported qualities| Apply["Check freshness and accept the whole set"]
     Assess -->|Zero supported qualities or assessment failure| Review["Keep assessment for review<br/>An operator can try again"]
 ```
 
-Seed loads and operators can call initial assignment directly. See the [initial assignment guide](development.md#assign-initial-film-qualities) for application failures, warnings and retained evidence.
+Seed loads and operators can call initial assignment directly. A selection failure leaves the committed judgment reusable. An acceptance failure retains both stages. A changed cap requires a fresh selection only. Zero matches retain the warning on eligible replay. Missing artefacts never initiate work. See the [initial assignment guide](development.md#assign-initial-film-qualities) for application failures, warnings and retained evidence.
 
 ## Operator recovery
 
@@ -121,16 +122,16 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 | Failed policy-only profile refresh | Retry the individual job in GoodJob after reviewing the failure and budget, or rerun the authorised profile reconciliation command | The last accepted revision remains current. The worker checks compatibility again before synthesis. |
 | Individual Glutton Profile refresh | An active superuser uses the refresh control on their own profile or calls `Ratings::TasteProfiling::RefreshOwnTasteProfile.enqueue!(user_id:)` with their ID | The operation checks authorisation before enqueue and again in the worker. When journals and policy still match, the existing revision is reused. |
 | Failed rating quality reassessments after profile publication | `Ratings::ReassessRatingQualitiesJob.enqueue!(user_id: user_id, profile_revision_id: revision_id)` | Use the current pending revision. Ratings skips individual ratings already assessed for that revision. |
-| An initial film assessment that failed or found zero supported qualities | `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` for one film, or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_ids: film_ids)` for a selected batch | Use films with usable source context and no accepted qualities. Registry keeps failed assessments and warnings for review. See [initial assignment](development.md#assign-initial-film-qualities). |
+| Failed initial attribution or zero matches | Review the individual job first. For eligible work use `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_id: film_id)`. | Require usable source context and no current set. Check existing deliveries before admitting work. Technical errors remain on the execution. Zero matches keep the completed assessment. See [initial assignment](development.md#assign-initial-film-qualities). |
 | A failed policy reconciliation command | Rerun the relevant authorised [Ratings task](#assessment-policy-changes). | Earlier records may have committed. Admission preserves existing jobs and journal requests. For an assessment that has already failed, inspect the failure and choose one recovery route. |
 
 ## Reruns Glutton does not support
 
 - **Force reruns based on model settings, scoring code or source context alone.** Current checks compare saved prompt, schema and question policy contents. The planned slices establish authoritative inference and deterministic policy versions for new results. [Planned policy reconciliation](#planned-artefact-reconciliation) Failed or missing assessments can still be recovered through the normal operator entry points.
-- **Replace a film’s accepted qualities.** Initial assignment refuses a film that already has qualities. TMDB refresh preserves them. Admin additions and removals and model-suggested changes are deferred. Changes to accepted qualities or their definitions have no automatic trigger for reassessing existing ratings. [Registry delivery plan](implementation_plan.md#delivery-order) · [Ratings scoring design](ratings_scoring_design.md#source-refresh-and-accepted-quality-changes)
+- **Replace a film’s accepted qualities.** Initial assignment refuses a film with any current accepted set. TMDB refresh preserves them. Admin additions and removals and model-suggested changes are deferred. Changes to accepted qualities or their definitions have no automatic trigger for reassessing existing ratings. [Registry delivery plan](implementation_plan.md#delivery-order) · [Ratings scoring design](ratings_scoring_design.md#source-refresh-and-accepted-quality-changes)
 
 ## Evidence and prompt checks
 
-Use `RatingQualityAssessment`, `TasteProfileSynthesis` and `FilmQualityAssessment` to see what was assessed. Saved assessments and syntheses retain their original evidence and prompt provenance. GoodJob shows job delivery and failures. Follow the business operation UUID to the operation and its native inference spans in Honeycomb. Earlier records can have historical Foundation attempt details. [AI model services design](ai_model_services_design.md)
+Use `RatingQualityAssessment`, `TasteProfileSynthesis` and `FilmQualityAssessment` to see what was assessed. Follow a film assessment to its judgment. Observed sets lack inference evidence. GoodJob shows job delivery and failures. Follow the business operation UUID to the operation and its native inference spans in Honeycomb. Earlier records can have historical Foundation attempt details. [AI model services design](ai_model_services_design.md)
 
 The [synthetic rating-quality benchmark](development.md#rating-quality-prompt-benchmark) exercises candidate questions using synthetic notes. It checks expected scores and evidence sources without updating saved rating scores. The [synthetic profile synthesis harness](development.md#profile-synthesis-live-verification) verifies the native OpenAI path with explicit approval. Recommendation ranking uses saved quality scores and runs without a model call. [AI configuration](ai_configuration.md) · [Recommendation scoring](recommendations_design.md#current-match-and-admission)

@@ -65,7 +65,7 @@ class FlowQualityActivityTest < ActiveSupport::TestCase
 
   def rate(viewer, title, qualities, value)
     film = Registry::Film.create!(title:)
-    qualities.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+    qualities.each { |quality| observed_film_quality(film:, quality:) }
     rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value:)
     Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     rating

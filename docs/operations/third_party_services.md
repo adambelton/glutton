@@ -34,6 +34,8 @@ The local development environment was cleared of `LANGFUSE_BASE_URL`, `LANGFUSE_
 
 ## Production deployment validation
 
+Classify schema changes using the [shared release convention](../development.md#production-schema-changes). For Registry 4B, [hold automatic deployment before merge](registry_attribution_cutover.md). Ordinary overlapping web and worker deployment is unsafe across this migration.
+
 - Verify the main `Repository checks` result for the exact merge SHA. Both production services track `main` and use Render's CI-gated automatic deploy. A check that gates a deploy must finish independently of the deploy it gates.
 - Confirm both deploys reached the same live SHA. Inspect web pre-deploy and worker startup for `db:prepare`, and check the versioned migration where applicable. Verify `/up` and a completed ordinary GoodJob execution. Confirm outgoing worker retirement before running any version-sensitive operation. A healthy web route does not establish worker readiness.
 - Review new runtime failures and queue admission within the release window. Routine deploys do not reconcile Ratings policy history. Use the [authorised Ratings commands](../assessment_reruns.md#assessment-policy-changes) after deployment only for an agreed policy change.

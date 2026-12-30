@@ -232,7 +232,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
 
   def assess(user, value, *qualities)
     film = Registry::Film.create!(title: "Rated film")
-    qualities.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+    qualities.each { |quality| observed_film_quality(film:, quality:) }
     rating = Ratings::RatingFilm.create!(user:, film:).submit_rating!(value:)
     assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
       notes: {}, calls: [],

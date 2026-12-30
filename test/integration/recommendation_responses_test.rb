@@ -90,7 +90,7 @@ class RecommendationResponsesRequestTest < ActionDispatch::IntegrationTest
 
   test "displays neutral and then reflects new quality evidence for the queued film" do
     quality = quality_categories(:tone).qualities.create!(name: "Match quality")
-    Registry::FilmQuality.create!(film: @film, quality:)
+    observed_film_quality(film: @film, quality:)
     unlock_recommendations_for(user: @user)
 
     get recommendation_path
@@ -99,12 +99,12 @@ class RecommendationResponsesRequestTest < ActionDispatch::IntegrationTest
 
     viewer = Identity::UserGuest.create!
     other_film = Registry::Film.create!(title: "Another viewer's film")
-    Registry::FilmQuality.create!(film: other_film, quality:)
+    observed_film_quality(film: other_film, quality:)
     other_rating = Ratings::RatingFilm.create!(user: viewer, film: other_film).submit_rating!(value: "garbage")
     Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: other_rating.id)
 
     film = Registry::Film.create!(title: "Current viewer source")
-    Registry::FilmQuality.create!(film:, quality:)
+    observed_film_quality(film:, quality:)
     rating = Ratings::RatingFilm.create!(user: @user, film:).submit_rating!(value: "brilliant")
     Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     get recommendation_path

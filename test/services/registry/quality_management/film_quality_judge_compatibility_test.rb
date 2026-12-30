@@ -5,6 +5,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
   include QualityAssessmentSources
 
   setup do
+    @film = imported_assignment_film
     @legacy = JSON.parse(file_fixture("registry_legacy_judgment.json").read)
   end
 
@@ -17,15 +18,23 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     assert_equal "Bearer synthetic-key", request["Authorization"]
     assert_equal "application/json", request["Content-Type"]
     assert_equal JSON.parse(@legacy.fetch("serialized_request")), JSON.parse(request.body)
-    assert_equal JSON.parse(request.body), assessment.input.sole.fetch("request")
-    assert_equal @legacy.fetch("response"), assessment.result.fetch("calls").sole.fetch("response")
-    assert_equal @legacy.fetch("outcome"), assessment.result.slice(*@legacy.fetch("outcome").keys)
+    judgment = assessment.film_quality_judgment
+    assert_equal JSON.parse(request.body), judgment.input.slice("questions", "state").merge("model" => judgment.model)
+    expected = @legacy.fetch("outcome")
+    assert_equal expected.fetch("support"), judgment.support
+    assert_equal expected.fetch("selected_quality_ids"), assessment.selected_quality_ids
+    decisions = expected.fetch("selection_decisions").map { |d| d.slice("quality_id", "quality_category_id", "rank", "reason") }
+    assert_equal decisions, assessment.output.fetch("selection_decisions")
+    assert_equal expected.fetch("input_tokens"), judgment.provenance.fetch("input_tokens")
+    assert_equal expected.fetch("calculated_cost_usd"), judgment.provenance.fetch("calculated_cost_usd")
     assert_equal 0, http.max_retries
   end
 
-  test "invalid parsed provider answers are retained but cannot become support" do
+  test "invalid parsed provider answers leave no artefacts" do
     reply = @legacy.fetch("response")
     malformed_responses = [
+      reply.except("model"),
+      reply.except("answers"),
       reply.merge("answers" => reply.fetch("answers").except("quality_19")),
       reply.merge("answers" => "SYNTHETIC_MALFORMED_JEV_ANSWER"),
       reply.deep_merge("answers" => { "unexpected" => { "type" => "noul", "noul" => 0.8 } }),
@@ -39,13 +48,11 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
       reply.deep_merge("usage" => { "input_tokens" => -1 })
     ]
     malformed_responses.each do |response|
-      assessment = assert_rejected(response_http(response), :invalid_response)
-      assert_equal "failed", assessment.result.fetch("calls").sole.fetch("status")
+      assert_rejected(response_http(response), :invalid_response)
     end
 
     mismatch = reply.merge("model" => "jev-latest")
-    assessment = assert_rejected(response_http(mismatch), :invalid_response)
-    assert_equal mismatch, assessment.result.fetch("calls").sole.fetch("response")
+    assert_rejected(response_http(mismatch), :invalid_response)
   end
 
   test "oversized evidence is rejected before dispatch" do
@@ -56,6 +63,8 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     end
     assert_equal :too_large, error.reason
     assert_empty http.requests
+    assert_empty @film.film_quality_judgments
+    assert_empty @film.film_quality_assessments
   end
 
   test "concurrent and nested judge contexts keep credentials at their own transport boundaries" do
@@ -67,7 +76,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     left_http.define_singleton_method(:request) do |request, &reply|
       Fiber.new do
         TypeSafeTransportStub.with_http(nested_http) do
-          Registry::QualityManagement::FilmQualityJudge.judge("Nested evidence", context: nested,
+          Registry::QualityManagement::AssignInitialFilmQualities::FilmQualityJudge.judge("Nested evidence", context: nested,
             questions: JSON.parse(request.body).fetch("questions").transform_values { |question| question.merge("type" => :probability) })
         end
       end.resume
@@ -75,7 +84,12 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     end
 
     workers = [ [ left_http, left ], [ right_http, right ] ].map do |http, context|
-      Thread.new { with_assessment_http(http) { assess_fixture(context:) } }
+      Thread.new do
+        with_assessment_http(http) do
+          Registry::QualityManagement::AssignInitialFilmQualities::FilmQualityJudge.judge("Concurrent evidence", context:,
+            questions: JSON.parse(@legacy.fetch("serialized_request")).fetch("questions").transform_values { |q| q.merge("type" => :probability) })
+        end
+      end
     end
     workers.each(&:value)
     assert_equal [ "Bearer isolated-left", "Bearer isolated-right", "Bearer isolated-nested" ],
@@ -90,17 +104,18 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     end
     assert_equal :configuration, error.reason
     assert_empty http.requests
+    assert_empty @film.film_quality_judgments
+    assert_empty @film.film_quality_assessments
   end
 
   private
 
-  def assessment_for(source: @legacy.fetch("source"))
-    Registry::QualityManagement::AssessInitialFilmQualities.new(source:, definitions: @legacy.fetch("definitions"),
-      categories: @legacy.fetch("categories"))
-  end
-
   def assess_fixture(source: @legacy.fetch("source"), context: nil)
-    assessment_for(source:).call(context:)
+    capability = Registry::QualityManagement::AssignInitialFilmQualities
+    source = @film.quality_source.merge(source)
+    definitions = @legacy.fetch("definitions")
+    judgment = capability::ObtainFilmQualityJudgment.new(film: @film, source:, definitions:).call(context:)
+    capability::AssessInitialFilmQualities.new(judgment:, source:, definitions:, categories: @legacy.fetch("categories")).call
   end
 
   def response_http(response)
@@ -114,14 +129,12 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
   end
 
   def assert_rejected(http, reason)
-    assessment = assessment_for
-    error = assert_raises(Registry::Errors::AssignmentFailed) { with_assessment_http(http) { assessment.call } }
+    error = assert_raises(Registry::Errors::AssignmentFailed) { with_assessment_http(http) { assess_fixture } }
     assert_equal reason, error.reason
     assert_nil error.cause
     assert_equal 1, http.requests.size
-    assert_empty assessment.result.fetch("support")
-    assert_empty assessment.result.fetch("selected_quality_ids")
-    assert_equal false, assessment.result.fetch("usage_complete")
-    assessment
+    assert_empty @film.film_quality_judgments
+    assert_empty @film.film_quality_assessments
+    assert_empty @film.film_quality_sets
   end
 end

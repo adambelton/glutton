@@ -14,8 +14,8 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     qualities = 5.times.map { |index| quality_categories(:tone).qualities.create!(name: "Preview quality #{index + 1}") }
     first_match = Registry::Film.create!(title: "Full match")
     second_match = Registry::Film.create!(title: "Partial match")
-    qualities.each { |quality| Registry::FilmQuality.create!(film: first_match, quality:) }
-    qualities.first(3).each { |quality| Registry::FilmQuality.create!(film: second_match, quality:) }
+    qualities.each { |quality| observed_film_quality(film: first_match, quality:) }
+    qualities.first(3).each { |quality| observed_film_quality(film: second_match, quality:) }
 
     assess_rating(viewer, qualities, 1)
     get new_session_path
@@ -378,7 +378,7 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
 
   def assess_rating(viewer, qualities, index)
     film = Registry::Film.create!(title: "Assessment evidence #{index}")
-    qualities.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+    qualities.each { |quality| observed_film_quality(film:, quality:) }
     rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant")
     assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
       notes: {}, calls: [],

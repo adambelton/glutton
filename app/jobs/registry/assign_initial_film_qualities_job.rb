@@ -1,33 +1,19 @@
 module Registry
   class AssignInitialFilmQualitiesJob < ApplicationJob
-    def perform(film_ids:)
-      warnings = []
-      assigned = []
-      film_ids.each do |film_id|
-        begin
-          result = QualityManagement::AssignInitialFilmQualities.call(film_id:)
-          count = result.fetch(:film_qualities).size
-          if count.zero?
-            warnings << report_warning(film_id:, reason: :no_qualities)
-          else
-            assigned << film_id
-          end
-        rescue Errors::AssignmentFailed => error
-          warnings << report_warning(film_id:, reason: :assessment_failed, detail: error.message)
-        rescue StandardError
-          # A failed film must not discard the rest of the batch. Keep exception text private.
-          warnings << report_warning(film_id:, reason: :unexpected_failure)
-        end
+    def perform(film_id:)
+      result = QualityManagement::AssignInitialFilmQualities.call(film_id:)
+      if result.fetch(:film_quality_set).nil?
+        ActivityMonitoring.no_qualities
+        Rails.logger.warn({ film_id:, reason: :no_qualities,
+          message: I18n.t("registry.assignment.warnings.no_qualities", film_id:) }.to_json)
       end
-      { assigned_film_ids: assigned, warnings: }
-    end
-
-    private
-
-    def report_warning(film_id:, reason:, detail: nil)
-      warning = { film_id:, reason:, message: I18n.t("registry.assignment.warnings.#{reason}", film_id:, detail:) }
-      Rails.logger.warn(warning.to_json)
-      warning
+    rescue Errors::AssignmentFailed => error
+      case error.reason
+      when :stale_inputs then ActivityMonitoring.superseded
+      when :already_assigned then ActivityMonitoring.already_assigned
+      when :film_missing then ActivityMonitoring.removed
+      else raise
+      end
     end
   end
 end

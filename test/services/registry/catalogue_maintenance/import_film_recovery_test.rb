@@ -48,7 +48,7 @@ class Registry::ImportFilmRecoveryTest < ActiveSupport::TestCase
     film = Registry::Film.create!(tmdb_id: 349, title: "Other film", tmdb_metadata: { details: {} })
     category = Registry::QualityCategory.create!(name: "Import test", maximum_qualities: 2)
     quality = Registry::Quality.create!(name: "Existing quality", quality_category: category)
-    association = Registry::FilmQuality.create!(film:, quality:)
+    association = observed_film_quality(film:, quality:)
     timestamp = association.updated_at
     assert_no_difference [ "Registry::FilmQuality.count", "Library::LibraryFilm.count", "Ratings::Rating.count", "DomainEvents::DomainEvent.count" ] do
       assert run_import.has_source_context?

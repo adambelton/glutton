@@ -13,7 +13,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
     film = Registry::Film.create!(title: "Assessed film")
     @rating_film = Ratings::RatingFilm.create!(user: @user, film:)
     @quality = quality_categories(:tone).qualities.create!(name: "Dread")
-    Registry::FilmQuality.create!(film:, quality: @quality)
+    observed_film_quality(film:, quality: @quality)
   end
 
   teardown do
@@ -112,7 +112,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
     rating = submit(value: Ratings::Rating::Values::NOT_FOR_ME, expressions: [ "I wanted the dread to build longer." ])
     handled_film = Registry::Film.create!(title: "Current journal policy")
     plain_film = Registry::Film.create!(title: "Rating only")
-    [ handled_film, plain_film ].each { |film| Registry::FilmQuality.create!(film:, quality: @quality) }
+    [ handled_film, plain_film ].each { |film| observed_film_quality(film:, quality: @quality) }
 
     calls = 0
     stub_provider do |questions:, **|
@@ -151,7 +151,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
   test "policy reconciliation reads across database batches and enqueues individual ratings" do
     ratings = [ submit(expressions: [ "The dread worked." ]) ]
     other_film = Registry::Film.create!(title: "Second film")
-    Registry::FilmQuality.create!(film: other_film, quality: @quality)
+    observed_film_quality(film: other_film, quality: @quality)
     @rating_film = Ratings::RatingFilm.create!(user: @user, film: other_film)
     ratings << submit(expressions: [ "The dread worked here too." ])
     stub_provider do |questions:, **|

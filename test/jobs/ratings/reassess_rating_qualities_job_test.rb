@@ -120,7 +120,7 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
 
   def rating_film(title, quality: nil)
     film = Registry::Film.create!(title:)
-    Registry::FilmQuality.create!(film:, quality:) if quality.present?
+    observed_film_quality(film:, quality:) if quality.present?
     Ratings::RatingFilm.create!(user: @user, film:)
   end
 

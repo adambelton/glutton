@@ -1,7 +1,7 @@
 module Registry
   class Quality < ApplicationRecord
     belongs_to :quality_category
-    has_many :film_qualities, dependent: :restrict_with_exception
+    has_many :film_qualities, -> { current }, dependent: :restrict_with_exception
     has_many :films, through: :film_qualities
 
     normalizes :name, with: ->(name) { name.strip }

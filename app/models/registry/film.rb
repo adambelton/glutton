@@ -1,7 +1,10 @@
 module Registry
   class Film < ApplicationRecord
-    has_many :film_qualities, dependent: :restrict_with_exception
+    belongs_to :current_film_quality_set, class_name: "FilmQualitySet", optional: true
+    has_many :film_quality_sets, dependent: :restrict_with_exception
+    has_many :film_quality_judgments, dependent: :restrict_with_exception
     has_many :film_quality_assessments, dependent: :restrict_with_exception
+    has_many :film_qualities, through: :current_film_quality_set
     has_many :qualities, through: :film_qualities
 
     scope :without_qualities, -> { where.missing(:film_qualities) }
@@ -20,16 +23,44 @@ module Registry
       film_qualities.exists?
     end
 
-    def apply_initial_qualities!(assessment:)
+    def quality_source
+      attributes.slice("title", "tmdb_id", "tmdb_metadata", "wikidata_id", "wikipedia_context").deep_dup
+    end
+
+    def ensure_initial_qualities_eligible!
+      raise Errors::AssignmentFailed.new(reason: :unready_film) unless has_source_context?
+      raise Errors::AssignmentFailed.new(reason: :already_assigned) if current_film_quality_set_id.present?
+    end
+
+    def apply_initial_qualities!(assessment:, expected_head:, acceptance_version:)
+      ensure_initial_qualities_eligible!
+      raise Errors::AssignmentFailed.new(reason: :stale_inputs) if expected_head.present?
+
+      accept_quality_set!(assessment:, expected_head:, acceptance_version:, allow_empty: false)
+    end
+
+    # Storage invariant for a complete revision, including an intentionally empty one.
+    def accept_quality_set!(assessment:, expected_head:, acceptance_version:, allow_empty: true)
       with_lock(requires_new: true) do
-        raise Errors::AssignmentFailed.new(reason: :unready_film) unless has_source_context?
-        raise Errors::AssignmentFailed.new(reason: :already_assigned) if has_film_qualities?
+        raise Errors::AssignmentFailed.new(reason: :stale_inputs) unless current_film_quality_set_id == expected_head
+
+        assessment = film_quality_assessments.find_by(id: assessment.id)
+        unless assessment.present?
+          raise Errors::AssignmentFailed.new(reason: :invalid_response)
+        end
         selected_ids = assessment.selected_quality_ids_for(film: self)
+        next if selected_ids.empty? && !allow_empty
+
         qualities = Quality.where(id: selected_ids).index_by(&:id)
+        set = film_quality_sets.create!(film_quality_assessment: assessment, accepted_at: Time.current,
+          acceptance_policy_version: acceptance_version)
         selected_ids.each do |quality_id|
           quality = qualities.fetch(quality_id) { raise Errors::AssignmentFailed.new(reason: :stale_inputs) }
-          film_qualities.create!(quality:, film_quality_assessment: assessment)
+          set.film_qualities.create!(quality:)
         end
+        set.verify_membership!
+        update!(current_film_quality_set: set)
+        set
       end
     end
 

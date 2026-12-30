@@ -16,7 +16,7 @@ class TasteProfileTest < ApplicationSystemTestCase
     changed = category.qualities.create!(name: "Dream logic")
     travel_to 1.minute.ago do
       film = Registry::Film.create!(title: "Established preferences")
-      prominent.each { |quality| Registry::FilmQuality.create!(film:, quality:) }
+      prominent.each { |quality| observed_film_quality(film:, quality:) }
       rating = Ratings::RatingFilm.create!(user:, film:).submit_rating!(value: "brilliant")
       Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     end
@@ -24,11 +24,11 @@ class TasteProfileTest < ApplicationSystemTestCase
       release_date: Date.new(1982, 8, 6))
     film_title = "#{film.title} (1982)"
     [ changed, *%w[Atmosphere Unease Surrealism].map { |name| category.qualities.create!(name:) } ].each do |quality|
-      Registry::FilmQuality.create!(film:, quality:)
+      observed_film_quality(film:, quality:)
     end
     Ratings::RatingFilm.create!(user:, film:)
     next_film = Registry::Film.create!(title: "Another candidate")
-    Registry::FilmQuality.create!(film: next_film, quality: changed)
+    observed_film_quality(film: next_film, quality: changed)
     Ratings::RatingFilm.create!(user:, film: next_film)
 
     visit new_session_path
@@ -449,7 +449,7 @@ class TasteProfileTest < ApplicationSystemTestCase
     quality = quality_categories(:tone).qualities.create!(name: "Quiet dread", match_rule: "Silence builds a sense of dread.",
       not_sufficient: "A single quiet moment.")
     film = Registry::Film.create!(title: "Quiet Dread")
-    Registry::FilmQuality.create!(film:, quality:)
+    observed_film_quality(film:, quality:)
     rating = Ratings::RatingFilm.create!(user:, film:).submit_rating!(value: "brilliant")
     assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
       notes: {}, calls: [],

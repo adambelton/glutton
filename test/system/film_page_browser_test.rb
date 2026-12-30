@@ -72,7 +72,7 @@ class FilmPageBrowserTest < ApplicationSystemTestCase
     film = Registry::Film.create!(title: "The Quiet Estate", tmdb_id: 9781, wikipedia_context: { page_id: 123 })
     quality = quality_categories(:tone).qualities.create!(name: "Dread", match_rule: "An ongoing sense of impending harm.",
       not_sufficient: "A single surprise.")
-    Registry::FilmQuality.create!(film:, quality:)
+    observed_film_quality(film:, quality:)
     visit registry_film_path(film)
     click_button I18n.t("identity.entry.try_it_out")
     assert_current_path registry_film_path(film)
@@ -203,7 +203,7 @@ class FilmPageBrowserTest < ApplicationSystemTestCase
     category = quality_categories(:tone)
     quality = category.qualities.create!(name: "Dread", match_rule: "A recurring sense of impending harm.",
       not_sufficient: "A single surprise.")
-    Registry::FilmQuality.create!(film:, quality:)
+    observed_film_quality(film:, quality:)
 
     visit registry_film_path(film)
     click_button I18n.t("identity.entry.try_it_out")
