@@ -64,16 +64,16 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
     assert_equal 1, assigned.film_quality_judgments.count
     assert_equal 1, assigned.film_quality_assessments.count
     assert_equal 1, assigned.film_quality_sets.count
-    assert_equal [ successful.fetch(:film_quality_assessment).id ], assigned.film_qualities.pluck(:film_quality_assessment_id).uniq
+    assert_equal successful.fetch(:film_quality_assessment), assigned.current_film_quality_set.film_quality_assessment
     assert_equal [ @quality.id ], assigned.quality_ids
-    assert_equal [ @quality.id ], successful.fetch(:film_quality_assessment).output.fetch("selected_quality_ids")
+    assert_equal [ @quality.id ], successful.fetch(:film_quality_assessment).selected_quality_ids
   end
 
   test "vocabulary membership cannot change while a completed assessment is being applied" do
     ready, release = Queue.new, Queue.new
     film_id = @film.id
     @callback = lambda do |film_quality|
-      if film_quality.film_id == film_id
+      if film_quality.film_quality_set.film_id == film_id
         ready << true
         release.pop
       end
@@ -96,6 +96,6 @@ class Registry::QualityAssignmentConcurrencyTest < ActiveSupport::TestCase
     returned = Timeout.timeout(5) { worker.value }.fetch(:result)
     assert_equal @film.id, returned.fetch(:film).id
     @added_quality = assessment_quality(name: "Later vocabulary insert")
-    assert_not_includes returned.fetch(:film_quality_assessment).output.fetch("definitions").map { |definition| definition.fetch("id") }, @added_quality.id
+    assert_not_includes returned.fetch(:film_quality_assessment).film_quality_judgment.input.fetch("definitions").map { |definition| definition.fetch("id") }, @added_quality.id
   end
 end

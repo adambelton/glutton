@@ -16,10 +16,10 @@ en:
         film_quality_assessment: Film quality assessment
       registry/film_quality_assessment:
         output: Assessment output
-        application: Application outcome
+        film_quality_judgment: Film quality judgment
+        selection_policy_version: Selection policy version
       registry/film_quality:
         film_quality_set: Film quality set
-        film_quality_assessment: Film quality assessment
   registry:
     assignment:
       errors:

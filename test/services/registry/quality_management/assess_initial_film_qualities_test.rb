@@ -17,14 +17,13 @@ class Registry::AssessInitialFilmQualitiesTest < ActiveSupport::TestCase
     definitions = categories.flat_map { |category| 4.times.map { |index| definition(id: category.fetch("id") * 10 + index, category_id: category.fetch("id")) } }
     client = Client.new
     assessment = assess_fixture_for(film: imported_assignment_film, source:, definitions:, categories:, client:)
-    assert_equal 36, assessment.output.fetch("selected_quality_ids").size
-    assert_equal categories.flat_map { |category| 3.times.map { |index| category.fetch("id") * 10 + index } }, assessment.output.fetch("selected_quality_ids")
+    assert_equal 36, assessment.selected_quality_ids.size
+    assert_equal categories.flat_map { |category| 3.times.map { |index| category.fetch("id") * 10 + index } }, assessment.selected_quality_ids
     assert_equal 1, client.requests.size
     assert_equal 48, client.requests.sole.fetch(:questions).size
     assert client.requests.sole.fetch(:questions).values.all? { |question| question.fetch("type") == "noul" }
-    assert_empty assessment.output.fetch("evidence")
     assert_empty assessment.output.keys & %w[selection_policy evidence_policy]
-    assert_equal 48, assessment.support.size
+    assert_equal 48, assessment.film_quality_judgment.support.size
   end
 
   test "zero differing caps threshold equality and ties are deterministic without padding" do
@@ -33,21 +32,20 @@ class Registry::AssessInitialFilmQualitiesTest < ActiveSupport::TestCase
       definition(id: 22, category_id: 2), definition(id: 30, category_id: 3), definition(id: 31, category_id: 3) ].reverse
     client = Client.new(support: { "quality_20" => 0.6, "quality_21" => 0.6, "quality_22" => 0.6, "quality_30" => 0.59, "quality_31" => 0.8 })
     assessment = assess_fixture_for(film: imported_assignment_film, source:, definitions:, categories:, client:)
-    assert_equal [ 20, 21, 31 ], assessment.output.fetch("selected_quality_ids")
-    assert_empty assessment.output.fetch("evidence")
+    assert_equal [ 20, 21, 31 ], assessment.selected_quality_ids
     decisions = assessment.output.fetch("selection_decisions").index_by { |decision| decision.fetch("quality_id") }
     assert_equal "category_ceiling", decisions.fetch(1).fetch("reason")
     assert_equal "category_ceiling", decisions.fetch(22).fetch("reason")
     assert_equal "below_threshold", decisions.fetch(30).fetch("reason")
-    assert_equal assessment.output.fetch("selected_quality_ids").sort, decisions.values.select { |decision| decision.fetch("selected") }.map { |decision| decision.fetch("quality_id") }.sort
+    assert_equal assessment.selected_quality_ids.sort, decisions.values.select { |decision| decision.fetch("reason") == "selected" }.map { |decision| decision.fetch("quality_id") }.sort
   end
 
   test "completion timestamp and full call record stay stable after assessment" do
     assessment = assess_fixture_for(film: imported_assignment_film, source:, definitions: [ definition(id: 1, category_id: 1) ],
       categories: [ { "id" => 1, "maximum_qualities" => 1 } ])
-    completed_at = assessment.output.fetch("assessed_at")
+    completed_at = assessment.reload.created_at
     travel 5.minutes do
-      assert_equal completed_at, assessment.reload.output.fetch("assessed_at")
+      assert_equal completed_at, assessment.reload.created_at
       assert_equal 100, assessment.film_quality_judgment.provenance.fetch("input_tokens")
     end
   end

@@ -156,31 +156,11 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", admin_quality_path(@quality)
   end
 
-  test "accepted associations show their saved evidence rather than substituting current source" do
-    quality = Registry::Quality.create!(name: "Isolation", quality_category: @category)
-    candidate = Registry::Quality.create!(name: "Unaccepted candidate", quality_category: @category)
-    saved_context = wikipedia_context(text: "Original evidence <script>quote</script>")
-    saved_context["revision_id"] = 19
-    saved_context["revision_url"] = "https://en.wikipedia.org/w/index.php?oldid=19"
-    assessment = Registry::FilmQualityAssessment.create!(film: @film, output: {
-      "assessed_at" => Time.current.iso8601, "source" => { "wikipedia_context" => saved_context },
-      "definitions" => [], "categories" => [], "question_policy" => "fixture", "selection_policy" => "fixture",
-      "evidence_policy" => "fixture", "minimum_support" => 0.6, "model" => "fixture", "support" => { quality.id.to_s => 0.75 },
-      "evidence" => { quality.id.to_s => [ "P1" ] }, "selected_quality_ids" => [ quality.id, candidate.id ],
-      "input_tokens" => 0, "calculated_cost_usd" => 0, "calls" => [], "call_count" => 0,
-      "selection_decisions" => [], "status" => "completed", "usage_complete" => true
-    })
-    association = observed_film_quality(film: @film, quality:, film_quality_assessment: assessment)
+  test "observed membership identifies the baseline without claiming inference evidence" do
     get admin_film_path(@film)
     assert_response :success
-    assert_select ".evidence-content" do
-      assert_select "p", I18n.t("registry.support", value: 75)
-      assert_select "a[href=?]", saved_context.fetch("revision_url")
-      assert_select "a[href=?]", "#evidence-#{association.id}-P1"
-      assert_select "article#evidence-#{association.id}-P1 p", "Original evidence <script>quote</script>"
-      assert_select "script", count: 0
-    end
-    assert_select "a[href=?]", admin_quality_path(candidate), count: 0
+    assert_select "p", I18n.t("registry.no_evidence")
+    assert_select ".evidence-content", count: 0
     assert_select "article#source-P1 p", "Current source <script>text</script>"
   end
 
@@ -188,8 +168,7 @@ class RegistryBrowserTest < ActionDispatch::IntegrationTest
     film = Registry::Film.new(tmdb_id: 800003).import!(
       tmdb_data: { title: "Support-only film", release_date: nil, tmdb_metadata: { "details" => {} } },
       wikipedia_context: wikipedia_context(tmdb_id: 800003))
-    result = assign(film_id: film.id)
-    assert_empty result.fetch(:film_quality_assessment).output.fetch("evidence")
+    assign(film_id: film.id)
     get admin_film_path(film)
     assert_response :success
     assert_select ".evidence-content" do

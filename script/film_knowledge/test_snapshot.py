@@ -54,6 +54,22 @@ class SnapshotRefreshTest(unittest.TestCase):
             with sqlite3.connect(destination.as_uri() + "?mode=ro", uri=True) as db:
                 self.assertEqual(db.execute("SELECT title FROM films WHERE id=4").fetchone(), ("Refreshed",))
 
+            manifest["evaluations"] = 1
+            rows[2][1][-1] = [[5, 2, 6]]
+            evaluation = [6, 3, manifest["extracted_at"], "model", {"version": "v1"}, 0.6, {},
+                          {"2": 0.8, "7": 0.7}, [2], [{"id": 1}], [{"id": 2, "quality_category_id": 1}],
+                          None, None, "completed", "Classified", None]
+            rows.append(("evaluation", evaluation))
+            result = refresh(rows)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with sqlite3.connect(destination.as_uri() + "?mode=ro", uri=True) as db:
+                self.assertEqual(db.execute("SELECT evaluation_id,support FROM links").fetchone(), (6, 0.8))
+            generated = destination.read_bytes()
+            evaluation[8].append(7)
+            evaluation[10].append({"id": 7, "quality_category_id": 1})
+            self.assertIn("Selection and accepted membership differ", refresh(rows).stderr)
+            self.assertEqual(destination.read_bytes(), generated)
+
 
 if __name__ == "__main__":
     unittest.main()

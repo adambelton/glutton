@@ -28,8 +28,8 @@ class Registry::FilmQualityTest < ActiveSupport::TestCase
         observed_film_quality(film: @film, quality: @quality)
       end
     end
-    [ { film_id: -1, quality_id: @quality.id },
-      { film_id: @film.id, quality_id: -1 } ].each do |attributes|
+    [ { film_quality_set_id: -1, quality_id: @quality.id },
+      { film_quality_set_id: @film.current_film_quality_set_id, quality_id: -1 } ].each do |attributes|
       assert_raises(ActiveRecord::StatementInvalid) do
         Registry::FilmQuality.transaction(requires_new: true) { Registry::FilmQuality.insert_all!([ attributes ]) }
       end

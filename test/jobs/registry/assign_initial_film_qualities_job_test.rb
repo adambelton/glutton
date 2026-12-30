@@ -14,7 +14,7 @@ class Registry::AssignInitialFilmQualitiesJobTest < ActiveSupport::TestCase
       Registry::AssignInitialFilmQualitiesJob.perform_now(film_id: film.id)
     end
     assert_includes output.string, I18n.t("registry.assignment.warnings.no_qualities", film_id: film.id)
-    assert_equal "completed", film.film_quality_assessments.sole.output.fetch("status")
+    assert_predicate film.film_quality_assessments.sole, :persisted?
     assert_empty film.film_quality_sets
   ensure
     Rails.logger = original_logger
@@ -41,6 +41,6 @@ class Registry::AssignInitialFilmQualitiesJobTest < ActiveSupport::TestCase
     assign(film_id: zero.id, client: Client.new(default_support: 0.1))
     assign(film_id: assigned.id, client: Client.new)
     assert_equal [ unassessed.id, zero.id ].sort, Registry::Film.without_qualities.pluck(:id).sort
-    assert_equal 1, assigned.film_qualities.count
+    assert_equal 1, assigned.reload.film_qualities.count
   end
 end

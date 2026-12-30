@@ -10,11 +10,11 @@ module Registry
             # Stabilise both existing rows and vocabulary membership until the pointer commits.
             Film.connection.execute("LOCK TABLE quality_categories, qualities IN SHARE MODE")
             candidate = owner.film_quality_assessments.find_by(id: assessment.id)
-            unless candidate&.film_quality_judgment_id.present?
+            unless candidate.present?
               raise Errors::AssignmentFailed.new(reason: :invalid_response)
             end
-            unless current_policies?(candidate, acceptance_version) && candidate.output.fetch("source") == owner.quality_source &&
-                candidate.output.values_at("definitions", "categories") == CaptureQualityVocabulary.call
+            unless current_policies?(candidate, acceptance_version) && candidate.matches_source?(owner.quality_source) &&
+                candidate.matches_vocabulary?(*CaptureQualityVocabulary.call)
               raise Errors::AssignmentFailed.new(reason: :stale_inputs)
             end
 

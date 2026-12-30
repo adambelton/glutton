@@ -17,31 +17,26 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
       assert_equal film, result.fetch(:film)
     end
     assert_equal [ first.id, second.id ].sort, film.reload.quality_ids.sort
-    assert_empty result.fetch(:film_quality_assessment).reload.output.fetch("evidence")
-    assessment_result = result.fetch(:film_quality_assessment).output
-    assert_equal [ second.id, first.id ], assessment_result.fetch("selected_quality_ids")
-    assert_equal 0.59, result.fetch(:film_quality_assessment).support.fetch(below.id.to_s)
-    assert_equal film.wikipedia_context, assessment_result.dig("source", "wikipedia_context")
-    assert_equal "jev-1.14.0", result.fetch(:film_quality_assessment).film_quality_judgment.model
     assessment = result.fetch(:film_quality_assessment).reload
-    assert_equal assessment_result, assessment.output
-    assert_equal "1", assessment.film_quality_judgment.provenance.dig("question_policy", "version")
-    assert_equal client.requests.first.dig(:state, "evidence_policy"), assessment.film_quality_judgment.provenance.dig("question_policy", "evidence_policy")
+    assert_equal [ second.id, first.id ], assessment.selected_quality_ids
+    assert_equal film.wikipedia_context, assessment.wikipedia_context
     assert_equal film, assessment.film
-    assert_equal [ assessment.id ], film.film_qualities.distinct.pluck(:film_quality_assessment_id)
+    assert_equal assessment, film.current_film_quality_set.film_quality_assessment
     judgment = assessment.film_quality_judgment
     assert_equal client.requests.sole.fetch(:questions), judgment.input.fetch("questions")
     assert_equal client.requests.sole.fetch(:state), judgment.input.fetch("state")
-    refute judgment.provenance.fetch("question_policy").key?("minimum_support")
+    assert_equal "jev-1.14.0", judgment.model
+    assert_equal "1", judgment.inference_policy_version
+    assert_equal 0.59, judgment.support.fetch(below.id.to_s)
+    refute judgment.provenance.key?("question_policy")
     assert_equal 0.6, assessment.output.fetch("minimum_support")
-    assert_empty assessment.input
-    assert_empty assessment.output.keys & %w[calls support question_policy]
+    assert_empty assessment.output.keys & %w[calls support question_policy evidence source definitions selected_quality_ids status]
     assert_equal [ "selected", "selected", "below_threshold" ], assessment.output.fetch("selection_decisions").sort_by { |decision| decision.fetch("quality_id") }.map { |decision| decision.fetch("reason") }
     assert_equal 100, judgment.provenance.fetch("input_tokens")
     assert_equal [ "quality-support" ], client.requests.map { |request| request.fetch(:phase) }
     assert_equal film.title, client.requests.first.dig(:state, "film_title")
     assert_not client.requests.first.fetch(:state).key?("tmdb_overview")
-    assert_equal overview, assessment_result.dig("source", "tmdb_metadata", "details", "overview")
+    assert_equal overview, assessment.output.dig("tmdb_metadata", "details", "overview")
     assert_equal film.wikipedia_context.fetch("source_paragraphs"), client.requests.first.dig(:state, "source_paragraphs")
     assert_not client.requests.first.fetch(:state).key?("categories")
     assert_equal "Do the supplied film evidence support First in this film?", client.requests.first.dig(:questions, "quality_#{first.id}", "instructions")
@@ -60,7 +55,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     result = assign(film_id: film.id, client:)
     assert_not client.requests.first.fetch(:state).key?("tmdb_overview")
     assert_empty film.reload.film_qualities
-    assert_equal [], result.fetch(:film_quality_assessment).output.fetch("selected_quality_ids")
+    assert_equal [], result.fetch(:film_quality_assessment).selected_quality_ids
     assert_equal 1, client.requests.size
     second = assign(film_id: film.id, client:)
     assert_empty second.fetch(:film_qualities)
@@ -208,7 +203,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
         assert_raises(ActiveRecord::StatementInvalid) { assign(film_id: film.id, client: Client.new) }
       end
     end
-    assert_equal "completed", film.film_quality_assessments.sole.output.fetch("status")
+    assert_predicate film.film_quality_assessments.sole, :persisted?
   ensure
     Registry::FilmQuality.skip_callback(:create, :after, callback, raise: false)
   end

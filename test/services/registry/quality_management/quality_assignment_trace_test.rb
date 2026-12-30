@@ -33,7 +33,7 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     assert_in_delta 0.0000042, assessment.film_quality_judgment.provenance.fetch("calculated_cost_usd"), 0.000000001
     assert_equal [ @quality.id ], @film.reload.quality_ids
     assert_equal 1, @film.film_quality_judgments.count
-    assert_equal @quality.name, assessment.output.fetch("definitions").sole.fetch("name")
+    assert_equal @quality.name, assessment.film_quality_judgment.input.fetch("definitions").sole.fetch("name")
 
     spans = @exporter.finished_spans
     native = spans.select { |span| span.name.start_with?("judgment ") }.sole
@@ -77,7 +77,7 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
   test "an exporter failure cannot undo the assessment" do
     @exporter.define_singleton_method(:export) { |*, **| OpenTelemetry::SDK::Trace::Export::FAILURE }
     assessment = assign(film_id: @film.id).fetch(:film_quality_assessment)
-    assert_equal "completed", assessment.output.fetch("status")
+    assert_predicate assessment, :persisted?
     assert_equal [ @quality.id ], @film.reload.quality_ids
   end
 
@@ -86,7 +86,7 @@ class Registry::QualityAssignmentTraceTest < ActiveSupport::TestCase
     error = assert_raises(Registry::Errors::AssignmentFailed) { assign(film_id: @film.id, client:) }
     assert_equal :stale_inputs, error.reason
     assessment = @film.film_quality_assessments.sole
-    assert_equal "completed", assessment.output.fetch("status")
+    assert_predicate assessment, :persisted?
     assert_empty @film.reload.film_qualities
     operation = @exporter.finished_spans.select { |span| span.name == "Registry::QualityManagement::AssignInitialFilmQualities#call" }.sole
     assert_equal "superseded", operation.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)

@@ -2,19 +2,24 @@ require "test_helper"
 require Rails.root.join("db/migrate/20261020130000_create_films")
 require Rails.root.join("db/migrate/20261029130000_create_film_quality_catalogue")
 require Rails.root.join("db/migrate/20261228120000_version_registry_film_qualities")
+require Rails.root.join("db/migrate/20261230120000_retire_registry_processing_history")
 
 class VersionRegistryFilmQualitiesTest < ActiveSupport::TestCase
   test "automatic production preparation stops before changing authority" do
     previous = ENV.delete("GLUTTON_REGISTRY_CUTOVER")
+    retirement = ENV.delete("GLUTTON_REGISTRY_RETIREMENT")
     original = Rails.env
     Rails.env = "production"
     assert_raises(ActiveRecord::MigrationError) { VersionRegistryFilmQualities.new.up }
+    assert_raises(ActiveRecord::MigrationError) { RetireRegistryProcessingHistory.new.up }
   ensure
     Rails.env = original
     ENV["GLUTTON_REGISTRY_CUTOVER"] = previous
+    ENV["GLUTTON_REGISTRY_RETIREMENT"] = retirement
   end
 
   test "observing populated manual mixed and unapplied history preserves every original identity on repeat" do
+    previous = ENV.delete("GLUTTON_REGISTRY_RETIREMENT")
     @connection = ActiveRecord::Base.connection
     original = @connection.schema_search_path
     schema = "registry_cutover_#{Process.pid}"
@@ -48,7 +53,31 @@ class VersionRegistryFilmQualitiesTest < ActiveSupport::TestCase
     assert_same_rows "SELECT id FROM films EXCEPT SELECT film_id FROM original_members",
       "SELECT id FROM films EXCEPT SELECT film_id #{current}"
     assert_empty rows("SELECT id FROM film_qualities WHERE film_quality_set_id IS NULL")
+    retirement = RetireRegistryProcessingHistory.new
+    assert_raises(ActiveRecord::MigrationError) { retirement.migrate(:up) }
+    assert_equal 4, rows("SELECT id FROM film_quality_assessments").size
+    ENV["GLUTTON_REGISTRY_RETIREMENT"] = "20261230120000"
+    @connection.execute("UPDATE films SET current_film_quality_set_id = NULL WHERE id = 1")
+    assert_raises(ActiveRecord::MigrationError) { retirement.migrate(:up) }
+    assert_equal 4, rows("SELECT id FROM film_quality_assessments").size
+    migration = VersionRegistryFilmQualities.new
+    ActiveRecord::Migration.suppress_messages do
+      migration.observe_baseline
+      retirement.migrate(:up)
+    end
+
+    assert_empty rows("SELECT id FROM film_quality_assessments")
+    assert_empty rows("SELECT id FROM film_quality_judgments")
+    assert_equal %w[created_at film_quality_set_id id quality_id updated_at], @connection.columns(:film_qualities).map(&:name).sort
+    refute @connection.column_exists?(:film_quality_assessments, :input)
+    assert_same_rows "SELECT id, film_id, quality_id, created_at, updated_at FROM original_members", <<~SQL
+      SELECT q.id, s.film_id, q.quality_id, q.created_at, q.updated_at
+      FROM film_qualities q JOIN film_quality_sets s ON s.id = q.film_quality_set_id
+      JOIN films f ON f.id = s.film_id AND f.current_film_quality_set_id = s.id
+      WHERE s.baseline_observed_at IS NOT NULL AND s.film_quality_assessment_id IS NULL
+    SQL
   ensure
+    ENV["GLUTTON_REGISTRY_RETIREMENT"] = previous
     @connection.schema_search_path = original
     @connection.drop_schema(schema, if_exists: true)
     @connection.schema_cache.clear!

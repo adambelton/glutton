@@ -1,7 +1,9 @@
 -- A single SELECT gives every branch and control total the same MVCC snapshot.
 WITH current_members AS (
-  SELECT q.* FROM public.film_qualities q
-  JOIN public.films f ON f.id = q.film_id AND f.current_film_quality_set_id = q.film_quality_set_id
+  SELECT q.id, s.film_id, q.quality_id, s.film_quality_assessment_id
+  FROM public.films f
+  JOIN public.film_quality_sets s ON s.id = f.current_film_quality_set_id AND s.film_id = f.id
+  JOIN public.film_qualities q ON q.film_quality_set_id = s.id
 )
 SELECT 'manifest' AS kind, jsonb_build_object(
   'format', 1, 'extracted_at', statement_timestamp(), 'database', current_database(),
@@ -34,23 +36,29 @@ LEFT JOIN (
   FROM current_members GROUP BY film_id
 ) links ON links.film_id = f.id
 UNION ALL
-SELECT 'evaluation', jsonb_build_array(e.id, e.film_id, assessment.assessed_at, COALESCE(j.model, assessment.model),
-  COALESCE(j.provenance->'question_policy', assessment.question_policy), assessment.minimum_support, assessment.evidence, COALESCE(j.support, assessment.support),
-  assessment.selected_quality_ids, assessment.categories,
-  (SELECT jsonb_agg(d ORDER BY (d->>'id')::bigint)
-   FROM jsonb_array_elements(assessment.definitions) d
-   WHERE (assessment.selected_quality_ids) @> jsonb_build_array(d->'id')),
-  CASE WHEN assessment.source->'wikipedia_context' IS DISTINCT FROM f.wikipedia_context
-       THEN assessment.source->'wikipedia_context' END,
-  assessment.source #>> '{wikipedia_context,revision_id}', assessment.status,
-  assessment.source->>'title',
-  CASE WHEN (assessment.question_policy->'state_fields') ? 'tmdb_overview'
-       THEN assessment.source #>> '{tmdb_metadata,details,overview}' END
+SELECT 'evaluation', jsonb_build_array(a.id, s.film_id, a.created_at, j.model,
+  jsonb_build_object('version', j.inference_policy_version, 'questions', j.input->'questions',
+                     'evidence_policy', j.input #> '{state,evidence_policy}'),
+  a.output->'minimum_support', '{}'::jsonb, j.support, selection.ids, a.output->'categories',
+  selection.definitions,
+  CASE WHEN source.wikipedia IS DISTINCT FROM f.wikipedia_context THEN source.wikipedia END,
+  source.wikipedia->>'revision_id', 'completed', j.input #>> '{state,film_title}', NULL
 )::text
-FROM public.film_quality_assessments e
-LEFT JOIN public.film_quality_judgments j ON j.id = e.film_quality_judgment_id
-CROSS JOIN LATERAL jsonb_to_record(e.output) AS assessment(
-  assessed_at text, model text, question_policy jsonb, minimum_support numeric, evidence jsonb,
-  support jsonb, selected_quality_ids jsonb, categories jsonb, definitions jsonb, source jsonb, status text)
-JOIN public.films f ON f.id = e.film_id
-WHERE EXISTS (SELECT 1 FROM current_members fq WHERE fq.film_quality_assessment_id = e.id);
+FROM public.films f
+JOIN public.film_quality_sets s ON s.id = f.current_film_quality_set_id AND s.film_id = f.id
+JOIN public.film_quality_assessments a ON a.id = s.film_quality_assessment_id
+JOIN public.film_quality_judgments j ON j.id = a.film_quality_judgment_id
+CROSS JOIN LATERAL (
+  SELECT coalesce(a.output->'wikipedia_metadata', j.provenance->'wikipedia')
+    || (j.input #> '{source,wikipedia_context}')
+    || jsonb_build_object('source_paragraphs', j.input #> '{state,source_paragraphs}') AS wikipedia
+) source
+CROSS JOIN LATERAL (
+  SELECT jsonb_agg(d->'quality_id' ORDER BY position) AS ids,
+         jsonb_agg(definition || jsonb_build_object('quality_category_id', d->'quality_category_id')
+                   ORDER BY (definition->>'id')::bigint) AS definitions
+  FROM jsonb_array_elements(a.output->'selection_decisions') WITH ORDINALITY decisions(d, position)
+  JOIN jsonb_array_elements(j.input->'definitions') definition ON definition->'id' = d->'quality_id'
+  WHERE d->>'reason' = 'selected'
+) selection
+WHERE EXISTS (SELECT FROM current_members m WHERE m.film_quality_assessment_id = a.id);

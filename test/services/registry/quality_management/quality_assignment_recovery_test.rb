@@ -109,7 +109,7 @@ class Registry::QualityAssignmentRecoveryTest < ActiveSupport::TestCase
   test "zero matches finish successfully without publishing" do
     @client = Client.new(default_support: 0.1)
     assert_nil execute_job.unhandled_error
-    assert_empty @film.film_quality_assessments.sole.output.fetch("selected_quality_ids")
+    assert_empty @film.film_quality_assessments.sole.selected_quality_ids
     assert_empty @film.film_quality_sets
     assert_equal 1, @client.requests.size
   end
@@ -159,7 +159,7 @@ class Registry::QualityAssignmentRecoveryTest < ActiveSupport::TestCase
     assert_equal 1, @client.requests.size
     assert_nil @film.reload.current_film_quality_set
     assert_empty @film.film_quality_sets
-    assert_empty Registry::FilmQuality.where(film_id: @film.id)
+    assert_empty @film.film_qualities
   ensure
     model.skip_callback(:create, :after, failure)
   end

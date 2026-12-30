@@ -12,9 +12,9 @@ module Registry
     end
 
     def verify_membership!
-      expected = film_quality_assessment.output.fetch("selected_quality_ids").sort
-      actual = film_qualities.order(:quality_id).pluck(:quality_id, :film_quality_assessment_id)
-      unless actual == expected.map { |id| [ id, film_quality_assessment_id ] }
+      expected = film_quality_assessment.selected_quality_ids.sort
+      actual = film_qualities.order(:quality_id).pluck(:quality_id)
+      unless actual == expected
         raise Errors::AssignmentFailed.new(reason: :invalid_response)
       end
     end
@@ -22,8 +22,7 @@ module Registry
     private
 
     def generated_origin
-      unless film_quality_assessment.present? && film_quality_assessment.film_id == film_id &&
-          film_quality_assessment.output["status"] == "completed" && film_quality_assessment.film_quality_judgment_id.present?
+      unless film_quality_assessment.present? && film_quality_assessment.film_id == film_id
         errors.add(:film_quality_assessment, :invalid)
       end
     end

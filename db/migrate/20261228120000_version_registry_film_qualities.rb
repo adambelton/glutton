@@ -21,7 +21,7 @@ class VersionRegistryFilmQualities < ActiveRecord::Migration[8.1]
         inference_policy_version <> '' AND model <> '' AND
         jsonb_typeof(input) = 'object' AND input ?& ARRAY['source','definitions','questions','state'] AND
         jsonb_typeof(support) = 'object' AND support <> '{}' AND
-        jsonb_typeof(provenance) = 'object' AND provenance ?& ARRAY['question_policy','business_operation_id']
+        jsonb_typeof(provenance) = 'object' AND provenance ?& ARRAY['wikipedia','business_operation_id']
       SQL
     end
 
@@ -31,7 +31,6 @@ class VersionRegistryFilmQualities < ActiveRecord::Migration[8.1]
       column: [ :film_quality_judgment_id, :film_id ], primary_key: [ :id, :film_id ]
     add_index :film_quality_assessments, [ :film_quality_judgment_id, :selection_policy_version, :id ],
       name: :film_assessment_candidates
-    replace_output_constraint
 
     create_table :film_quality_sets do |t|
       t.references :film, null: false, foreign_key: true, index: false
@@ -81,23 +80,6 @@ class VersionRegistryFilmQualities < ActiveRecord::Migration[8.1]
 
       UPDATE films f SET current_film_quality_set_id = s.id FROM film_quality_sets s
       WHERE s.baseline_observed_at IS NOT NULL AND s.film_id = f.id AND f.current_film_quality_set_id IS NULL;
-    SQL
-  end
-
-  private
-
-  def replace_output_constraint
-    name = "film_quality_assessments_completed_output"
-    legacy = connection.check_constraints(:film_quality_assessments).find { |check| check.name == name }.expression
-    remove_check_constraint(:film_quality_assessments, name:)
-    add_check_constraint(:film_quality_assessments, <<~SQL, name:)
-      (film_quality_judgment_id IS NULL AND selection_policy_version IS NULL AND (#{legacy})) OR
-      (film_quality_judgment_id IS NOT NULL AND COALESCE(selection_policy_version, '') <> '' AND
-       input = '[]' AND jsonb_typeof(output) = 'object' AND
-       output ?& ARRAY['assessed_at','source','definitions','categories','minimum_support','evidence',
-                       'selected_quality_ids','selection_decisions','status'] AND
-       output @> '{"status":"completed"}' AND jsonb_typeof(output->'selected_quality_ids') = 'array' AND
-       jsonb_typeof(output->'selection_decisions') = 'array')
     SQL
   end
 end

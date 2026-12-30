@@ -68,7 +68,7 @@ When a task adds a workflow analogous to an existing one, compare the two entry 
 
 For AI workflows, request evidence through domain models or focused queries and pass it explicitly. Each producer validates and commits its own successful result. Check relevance and freshness at consumption and report contract breaches explicitly. Use individual jobs for independently retryable work. [Artefact conventions](ai_artefact_implementation_plan.md#d2--idempotent-ownership-and-compatible-reuse)
 
-Registry and Ratings judgments use native RubyLLM judges and Foundation accounting. Owning domains retain the assessment inputs and policy provenance in their records. Production traces carry metadata while excluding source text, private notes and provider payloads. [AI maintenance](ai_maintainer_reference.md)
+Registry and Ratings judgments use native RubyLLM judges and native usage accounting. Owning domains retain the inputs and policy provenance for newly produced artefacts in their records. Production traces carry metadata while excluding source text, private notes and provider payloads. [AI maintenance](ai_maintainer_reference.md)
 
 Use an orchestration service whenever a workflow composes data from multiple services, within one domain or across domains. Place it alongside the services in the domain that owns the outcome and name it for that outcome. When several workflows share a capability, group them by that capability. Controllers and components call the orchestrator. Each collaborating service owns its queries, rules and transactions.
 

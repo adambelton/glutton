@@ -1,10 +1,10 @@
 module Registry
   class Film < ApplicationRecord
-    has_many :film_qualities, -> { current }, dependent: :restrict_with_exception
     belongs_to :current_film_quality_set, class_name: "FilmQualitySet", optional: true
     has_many :film_quality_sets, dependent: :restrict_with_exception
     has_many :film_quality_judgments, dependent: :restrict_with_exception
     has_many :film_quality_assessments, dependent: :restrict_with_exception
+    has_many :film_qualities, through: :current_film_quality_set
     has_many :qualities, through: :film_qualities
 
     scope :without_qualities, -> { where.missing(:film_qualities) }
@@ -45,7 +45,7 @@ module Registry
         raise Errors::AssignmentFailed.new(reason: :stale_inputs) unless current_film_quality_set_id == expected_head
 
         assessment = film_quality_assessments.find_by(id: assessment.id)
-        unless assessment&.film_quality_judgment_id.present?
+        unless assessment.present?
           raise Errors::AssignmentFailed.new(reason: :invalid_response)
         end
         selected_ids = assessment.selected_quality_ids_for(film: self)
@@ -56,7 +56,7 @@ module Registry
           acceptance_policy_version: acceptance_version)
         selected_ids.each do |quality_id|
           quality = qualities.fetch(quality_id) { raise Errors::AssignmentFailed.new(reason: :stale_inputs) }
-          set.film_qualities.create!(film: self, quality:, film_quality_assessment: assessment)
+          set.film_qualities.create!(quality:)
         end
         set.verify_membership!
         update!(current_film_quality_set: set)

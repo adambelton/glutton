@@ -10,7 +10,7 @@ module Registry
     rescue Errors::AssignmentFailed => error
       case error.reason
       when :stale_inputs then ActivityMonitoring.superseded
-      when :already_assigned then ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::ALREADY_ASSIGNED)
+      when :already_assigned then ActivityMonitoring.already_assigned
       when :film_missing then ActivityMonitoring.removed
       else raise
       end

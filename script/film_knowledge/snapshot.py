@@ -107,27 +107,27 @@ def validate(db, database):
     """).fetchone():
         raise ValueError("Accepted link lacks matching evaluation selection or support")
     if db.execute("""
+        SELECT 1 FROM evaluations e
+        WHERE json_array_length(e.selected_ids) !=
+              (SELECT count(*) FROM links l WHERE l.evaluation_id=e.id)
+        LIMIT 1
+    """).fetchone():
+        raise ValueError("Selection and accepted membership differ")
+    if db.execute("""
         SELECT 1 FROM evaluations e JOIN films f ON f.id=e.film_id
         WHERE e.revision_id IS NOT
               CAST(json_extract(coalesce(e.historical_wikipedia,f.wikipedia),'$.revision_id') AS TEXT)
         LIMIT 1
     """).fetchone():
         raise ValueError("Assessment source revision mismatch")
-    for eid, selected, definitions, categories, evidence, wikipedia in db.execute("""
-        SELECT e.id,e.selected_ids,e.selected_definitions,e.historical_categories,e.evidence,
-               coalesce(e.historical_wikipedia,f.wikipedia)
-        FROM evaluations e JOIN films f ON f.id=e.film_id
+    for eid, selected, definitions, categories in db.execute("""
+        SELECT id,selected_ids,selected_definitions,historical_categories FROM evaluations
     """):
         definitions = json.loads(definitions)
         category_ids = {c["id"] for c in json.loads(categories)}
         if ({d["id"] for d in definitions} != set(json.loads(selected))
                 or any(d["quality_category_id"] not in category_ids for d in definitions)):
             raise ValueError(f"Incomplete historical vocabulary for evaluation {eid}")
-        references = json.loads(evidence)
-        if references:
-            paragraphs = {p["id"] for p in json.loads(wikipedia)["source_paragraphs"]}
-            if any(not set(ids) <= paragraphs for ids in references.values()):
-                raise ValueError(f"Unknown evidence paragraph for evaluation {eid}")
     if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
         raise ValueError("SQLite integrity check failed")
     return manifest

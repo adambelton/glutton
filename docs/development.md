@@ -231,15 +231,15 @@ result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: f
 result.fetch(:film_qualities)
 result.fetch(:film_quality_set) # nil when no quality was selected
 assessment = result.fetch(:film_quality_assessment)
-assessment.support # also reads legacy embedded support
-assessment.film_quality_judgment # new inference input, model, support and provenance
+assessment.film_quality_judgment.support
+assessment.selected_quality_ids # derived from selection decisions
 ```
 
-The service pins `jev-1.14.0` and uses the retained contextual-support questions. Code selects support >=0.60 within each category's maximum, descending support then Quality ID for ties. Category weights do not affect membership; ceilings are maxima. Initial assignment makes one bundled support request on a judgment miss and collects no paragraph references. The request includes the film title, Wikipedia paragraphs and the evidence policy. The stored TMDB overview is retained in the source snapshot. New assessments retain empty paragraph evidence with a not-collected policy; historical paragraph evidence remains readable. Explicit manual-review evidence collection is deferred and should use one bundled request unless measured cost or provider limits justify splitting. Model judgments still need inspection; support is not an enjoyment score or proof of correctness.
+The service pins `jev-1.14.0` and uses the retained contextual-support questions. Code selects support >=0.60 within each category's maximum, descending support then Quality ID for ties. Category weights do not affect membership; ceilings are maxima. Initial assignment makes one bundled support request on a judgment miss and collects no paragraph references. The request includes the film title, Wikipedia paragraphs and the evidence policy. The stored TMDB overview is retained in the source snapshot. Only the linked judgment stores the support map. Observed baselines have no inference evidence. Explicit manual-review evidence collection is deferred and should use one bundled request unless measured cost or provider limits justify splitting. Model judgments still need inspection; support is not an enjoyment score or proof of correctness.
 
 The [Registry assessment and execution link](ai_maintainer_reference.md#storage-and-compatibility) identifies the IDs to inspect during diagnosis. Keep requests, responses and source payloads out of operational logs.
 
-Registry refuses assignment when a current set exists, including an empty one. Provider work precedes short write locks. Changed sources or vocabulary and intervening assignments can prevent application. A failed association write rolls back the new links and retains the completed domain assessment. For provider failures, inspect the individual GoodJob error and the metadata-only trace. Inference failure produces no new judgment or assessment. Historical payloads remain on the original assessments. Historical Foundation records remain available for older work.
+Registry refuses assignment when a current set exists, including an empty one. Provider work precedes short write locks. Changed sources or vocabulary and intervening assignments can prevent application. A failed association write rolls back the new links and retains the completed domain assessment. For provider failures, inspect the individual GoodJob error and the metadata-only trace. Inference failure produces no new judgment or assessment. The verified retirement removes old Registry payloads. Historical Foundation records remain available for older work.
 
 The configured native request retains the workload size and transport bounds and zero automatic retries. Review GoodJob, the domain assessment and metadata-only native traces before admitting a retry. [Recovery guidance](ai_maintainer_reference.md#persistence-and-recovery)
 

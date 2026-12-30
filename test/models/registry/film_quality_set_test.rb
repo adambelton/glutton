@@ -57,7 +57,7 @@ class Registry::FilmQualitySetTest < ActiveSupport::TestCase
     assert_equal current.film_quality_assessment_id, evaluation.first
     assert_equal "jev-1.14.0", evaluation[3]
     assert_equal "1", evaluation[4].fetch("version")
-    assert_equal @both.support, evaluation[7]
+    assert_equal @both.film_quality_judgment.support, evaluation[7]
     assert_equal [ @one.id ], evaluation[8]
     assert_equal [ [ current.film_qualities.sole.id, @one.id, current.film_quality_assessment_id ] ], JSON.parse(rows.assoc("film").last).last
   end
@@ -80,16 +80,15 @@ class Registry::FilmQualitySetTest < ActiveSupport::TestCase
     Registry::Film.skip_callback(:update, :after, failure, raise: false) if failure
   end
 
-  test "generated members require the exact assessment and observed membership is closed" do
-    initial = accept(@both)
-    other = capped(1)
-    mismatched = initial.film_qualities.build(film: @film, quality: @one, film_quality_assessment: other)
+  test "generated and observed sets both reject additional members" do
+    initial = accept(capped(1))
+    mismatched = initial.film_qualities.build(quality: @two)
     refute mismatched.valid?
     assert mismatched.errors.of_kind?(:film_quality_set, :invalid)
     manual = imported_assignment_film(tmdb_id: 800003)
     observed_film_quality(film: manual, quality: @one)
     assert_raises(ActiveRecord::RecordInvalid) do
-      manual.current_film_quality_set.film_qualities.create!(film: manual, quality: @two)
+      manual.current_film_quality_set.film_qualities.create!(quality: @two)
     end
   end
 
@@ -104,9 +103,8 @@ class Registry::FilmQualitySetTest < ActiveSupport::TestCase
       Registry::FilmQualitySet.insert_all!([ { film_id: other.id, film_quality_assessment_id: @both.id,
         accepted_at: Time.current, acceptance_policy_version: "1" } ])
     end
-    third = assessment_quality(name: "Third")
     assert_foreign_key do
-      Registry::FilmQuality.insert_all!([ { film_id: other.id, film_quality_set_id: set.id, quality_id: third.id } ])
+      Registry::FilmQuality.insert_all!([ { film_quality_set_id: -1, quality_id: @one.id } ])
     end
     assert_foreign_key { Registry::Film.where(id: other.id).update_all(current_film_quality_set_id: set.id) }
     assert_nil other.reload.current_film_quality_set

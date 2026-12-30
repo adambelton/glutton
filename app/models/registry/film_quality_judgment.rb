@@ -19,11 +19,18 @@ module Registry
       super || persisted?
     end
 
+    def self.wikipedia_metadata(source)
+      source.fetch("wikipedia_context").except("source_paragraphs", "language", "page_id", "revision_id")
+    end
+
     def covers?(source:, definitions:)
+      covers_source?(source) && input.fetch("definitions") == self.class.inference_definitions(definitions)
+    end
+
+    def covers_source?(source)
       input["source"] == self.class.source_identity(source) &&
         input.dig("state", "film_title") == source["title"] &&
-        input.dig("state", "source_paragraphs") == source.dig("wikipedia_context", "source_paragraphs") &&
-        input["definitions"] == self.class.inference_definitions(definitions)
+        input.dig("state", "source_paragraphs") == source.dig("wikipedia_context", "source_paragraphs")
     end
 
     private
@@ -32,15 +39,14 @@ module Registry
       unless input.is_a?(Hash) && input["definitions"].is_a?(Array) && input["questions"].is_a?(Hash) &&
           input["state"].is_a?(Hash) && input["source"].is_a?(Hash) &&
           input["definitions"].all? { |definition| definition.is_a?(Hash) && definition["id"].is_a?(Integer) } &&
-          support.is_a?(Hash) && provenance.is_a?(Hash) && provenance["question_policy"].is_a?(Hash)
+          support.is_a?(Hash) && provenance.is_a?(Hash) && provenance["wikipedia"].is_a?(Hash)
         errors.add(:input, :invalid)
         return
       end
       ids = input.fetch("definitions").map { |definition| definition.fetch("id").to_s }
       unless ids.present? && ids.sort == support.keys.sort &&
           ids.map { |id| "quality_#{id}" }.sort == input.fetch("questions").keys.sort &&
-          support.values.all? { |value| value.is_a?(Numeric) && value.finite? && value.between?(0, 1) } &&
-          provenance.dig("question_policy", "version") == inference_policy_version
+          support.values.all? { |value| value.is_a?(Numeric) && value.finite? && value.between?(0, 1) }
         errors.add(:support, :invalid)
       end
     end

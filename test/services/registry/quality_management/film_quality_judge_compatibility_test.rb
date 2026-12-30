@@ -20,8 +20,13 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     assert_equal JSON.parse(@legacy.fetch("serialized_request")), JSON.parse(request.body)
     judgment = assessment.film_quality_judgment
     assert_equal JSON.parse(request.body), judgment.input.slice("questions", "state").merge("model" => judgment.model)
-    outcome = judgment.provenance.merge(assessment.output).merge("support" => judgment.support, "call_count" => http.requests.size)
-    assert_equal @legacy.fetch("outcome").except("usage_complete"), outcome.slice(*@legacy.fetch("outcome").keys)
+    expected = @legacy.fetch("outcome")
+    assert_equal expected.fetch("support"), judgment.support
+    assert_equal expected.fetch("selected_quality_ids"), assessment.selected_quality_ids
+    decisions = expected.fetch("selection_decisions").map { |d| d.slice("quality_id", "quality_category_id", "rank", "reason") }
+    assert_equal decisions, assessment.output.fetch("selection_decisions")
+    assert_equal expected.fetch("input_tokens"), judgment.provenance.fetch("input_tokens")
+    assert_equal expected.fetch("calculated_cost_usd"), judgment.provenance.fetch("calculated_cost_usd")
     assert_equal 0, http.max_retries
   end
 
@@ -107,6 +112,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
 
   def assess_fixture(source: @legacy.fetch("source"), context: nil)
     capability = Registry::QualityManagement::AssignInitialFilmQualities
+    source = @film.quality_source.merge(source)
     definitions = @legacy.fetch("definitions")
     judgment = capability::ObtainFilmQualityJudgment.new(film: @film, source:, definitions:).call(context:)
     capability::AssessInitialFilmQualities.new(judgment:, source:, definitions:, categories: @legacy.fetch("categories")).call

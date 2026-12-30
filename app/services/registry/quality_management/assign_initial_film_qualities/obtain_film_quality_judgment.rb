@@ -91,10 +91,10 @@ module Registry
         end
 
         def provenance
-          { "question_policy" => @policy, "maximum_evidence_bytes" => MAXIMUM_EVIDENCE_BYTES,
+          { "maximum_evidence_bytes" => MAXIMUM_EVIDENCE_BYTES,
             "business_operation_id" => @operation_id, "trace_id" => ActivityMonitoring.operation_correlation_id,
             "started_at" => @started_at, "finished_at" => Time.current.utc.iso8601,
-            "wikipedia" => @source.fetch("wikipedia_context").except("source_paragraphs") }
+            "wikipedia" => FilmQualityJudgment.wikipedia_metadata(@source) }
         end
       end
     end

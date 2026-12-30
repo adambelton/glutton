@@ -248,6 +248,10 @@ module ActivityMonitoring
       record_outcome(SIGN_IN_REQUIRED)
     end
 
+    def already_assigned
+      record_outcome(BusinessOutcomes::ALREADY_ASSIGNED)
+    end
+
     def already_assessed
       record_outcome(BusinessOutcomes::ALREADY_ASSESSED)
     end

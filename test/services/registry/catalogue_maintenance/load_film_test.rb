@@ -36,7 +36,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     film, assessment = result.values_at(:film, :film_quality_assessment)
     assert film.has_source_context?
     assert_equal [ @quality ], film.qualities.to_a
-    assert_equal [ assessment.id ], result.fetch(:film_qualities).map(&:film_quality_assessment_id)
+    assert_equal [ assessment ], result.fetch(:film_qualities).map(&:film_quality_assessment)
     assert_equal film.id, assessment.film_id
     assert_equal 1, film.film_quality_judgments.count
     assert_empty result.fetch(:warnings)
@@ -76,7 +76,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     assert film.has_source_context?
     assert_not film.has_film_qualities?
     assessment = film.film_quality_assessments.sole
-    assert_equal "completed", assessment.output.fetch("status")
+    assert_predicate assessment, :persisted?
   end
 
   test "zero supported qualities are warned rather than reported as complete coverage" do
@@ -85,7 +85,7 @@ class Registry::LoadFilmTest < ActiveSupport::TestCase
     warning = result.fetch(:warnings).sole
     assert_equal :no_qualities, warning.fetch(:reason)
     assert_equal result.fetch(:film).id, warning.fetch(:film_id)
-    assert_equal "completed", result.fetch(:film_quality_assessment).output.fetch("status")
+    assert_predicate result.fetch(:film_quality_assessment), :persisted?
     assert_equal 1, result.fetch(:film).film_quality_judgments.count
     assert_includes Registry::Film.without_qualities, result.fetch(:film)
   end

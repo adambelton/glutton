@@ -52,20 +52,20 @@ module ActiveSupport
     end
 
     # Construct pre-cutover catalogue fixtures, including manual and mixed origins.
-    def observed_film_quality(film:, quality:, film_quality_assessment: nil)
+    def observed_film_quality(film:, quality:)
       unless film.current_film_quality_set.present?
         film.create_current_film_quality_set!(film:, baseline_observed_at: Time.current)
         film.save!
       end
-      row = ObservedMember.create!(film_id: film.id, film_quality_set_id: film.current_film_quality_set_id,
-        quality_id: quality.id, film_quality_assessment_id: film_quality_assessment&.id)
+      row = ObservedMember.create!(film_quality_set_id: film.current_film_quality_set_id,
+        quality_id: quality.id)
       Registry::FilmQuality.find(row.id)
     end
 
     # Non-transactional test teardown only. Break the pointer cycle before disposing of fixtures.
     def discard_quality_fixtures(film_ids)
       Registry::Film.where(id: film_ids).update_all(current_film_quality_set_id: nil)
-      Registry::FilmQuality.where(film_id: film_ids).delete_all
+      Registry::FilmQuality.where(film_quality_set_id: Registry::FilmQualitySet.where(film_id: film_ids)).delete_all
       Registry::FilmQualitySet.where(film_id: film_ids).delete_all
       Registry::FilmQualityAssessment.where(film_id: film_ids).delete_all
       Registry::FilmQualityJudgment.where(film_id: film_ids).delete_all

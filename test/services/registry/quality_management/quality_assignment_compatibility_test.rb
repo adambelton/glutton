@@ -15,12 +15,12 @@ class Registry::QualityAssignmentCompatibilityTest < ActiveSupport::TestCase
     first = assess_fixture_for(film: @film, client: @client, categories: quality_category_snapshots.map do |category|
       category.merge("maximum_qualities" => 0)
     end)
-    assert_empty first.output.fetch("selected_quality_ids")
+    assert_empty first.selected_quality_ids
     result = assign(film_id: @film.id, client: @client)
     accepted = result.fetch(:film_quality_set).film_quality_assessment
     assert_not_equal first, accepted
     assert_equal first.film_quality_judgment_id, accepted.film_quality_judgment_id
-    assert_equal [ @quality.id ], accepted.output.fetch("selected_quality_ids")
+    assert_equal [ @quality.id ], accepted.selected_quality_ids
     assert_equal 1, @client.requests.size
   end
 
@@ -56,12 +56,14 @@ class Registry::QualityAssignmentCompatibilityTest < ActiveSupport::TestCase
     assert_equal 1, @client.requests.size
   end
 
-  test "earlier inference provenance with a threshold remains reusable without controlling selection" do
-    legacy = obtain_with_policy("minimum_support" => 0.9)
-    selection = assign(film_id: @film.id, client: @client).fetch(:film_quality_assessment)
-    assert_equal legacy, selection.film_quality_judgment
-    assert_equal [ @quality.id ], selection.output.fetch("selected_quality_ids")
-    assert_equal 0.9, legacy.reload.provenance.dig("question_policy", "minimum_support")
+  test "changed retrieval metadata keeps the original judgment and distinct selection freshness" do
+    first = assess_fixture_for(film: @film, client: @client)
+    source = @film.quality_source.deep_merge("wikipedia_context" => { "retrieved_at" => "2026-12-25T15:00:00Z" })
+    second = assess_fixture_for(film: @film, source:, client: @client)
+    refute_equal first, second
+    assert_equal first.film_quality_judgment, second.film_quality_judgment
+    assert_equal source.fetch("wikipedia_context"), second.reload.wikipedia_context
+    assert_equal @film.wikipedia_context, first.reload.wikipedia_context
     assert_equal 1, @client.requests.size
   end
 

@@ -50,7 +50,7 @@ class Registry::LoadFilmsTest < ActiveSupport::TestCase
       assert_not film.has_film_qualities?
       assert_empty film.film_quality_assessments unless tmdb_id == zero
     end
-    assert_equal "completed", Registry::Film.find_by!(tmdb_id: zero).film_quality_assessments.sole.output.fetch("status")
+    assert_predicate Registry::Film.find_by!(tmdb_id: zero).film_quality_assessments.sole, :persisted?
     assert_equal 7, result.fetch(:limits).fetch(:maximum_requests)
     refute_includes output.string, "private-loading-test-key"
     refute_includes output.string, "private-provider-body"
