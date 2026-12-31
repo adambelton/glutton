@@ -380,12 +380,7 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     film = Registry::Film.create!(title: "Assessment evidence #{index}")
     qualities.each { |quality| observed_film_quality(film:, quality:) }
     rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant")
-    assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
-      notes: {}, calls: [],
-      qualities: qualities.to_h { |quality| [ quality.id.to_s, { name: quality.name, match_rule: nil, not_sufficient: nil } ] },
-      decisions: qualities.map { |quality| { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } }
-    })
-    rating.apply_quality_assessment!(assessment:)
+    Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     Recommendations::RecommendationFilm.new(user: viewer, film:).suppress!
   end
 

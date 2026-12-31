@@ -1,8 +1,10 @@
 require "test_helper"
+require_relative "../../../support/rating_profile_fixture"
 require_relative "../../../support/quality_assessment_sources"
 
 class AccountDeletionLogTest < ActiveSupport::TestCase
   include QualityAssessmentSources
+  include RatingProfileFixture
 
   setup do
     @account = Identity::UserRegistered.create!(email_address: "delete-log@example.test",
@@ -88,7 +90,54 @@ class AccountDeletionLogTest < ActiveSupport::TestCase
     assert_equal pending.film_quality_judgment, film.film_quality_judgments.sole
   end
 
+  test "account closure removes accepted, superseded and unaccepted scoring work" do
+    verify_private_scoring_deletion { @settings.close_account(deletion_log: @log) }
+  end
+
+  test "deletion replay removes the same private scoring history after restoration" do
+    key = "account-deletions/v1/recovery/#{@account.deletion_replay_id}.json"
+    @client.stub_responses(:list_objects_v2, contents: [ { key: } ])
+    @client.stub_responses(:get_object, body: JSON.generate(account_id: @account.deletion_replay_id, recorded_at: Time.current.iso8601))
+    verify_private_scoring_deletion do
+      replay = Identity::AccountAdministration::ReplayAccountDeletions.new(deletion_log: @log)
+      assert_equal 1, replay.call
+      assert_equal 0, replay.call
+    end
+  end
+
   private
+
+  def verify_private_scoring_deletion
+    film = Registry::Film.create!(title: "Shared film")
+    observed_film_quality(film:, quality: assessment_quality)
+    other = Ratings::RatingFilm.create!(user: Identity::UserGuest.create!, film:).submit_rating!(value: "garbage")
+    score = Ratings::QualityScoring::ScoreRatingQualities
+    retained = score.call(rating_id: other.id)
+    rating = Ratings::RatingFilm.create!(user: @account, film:).submit_rating!(value: "brilliant", notes: "A journal.")
+    assess_with { score.call(rating_id: rating.id) }
+    revision = publish_rating_profile(rating, "A Profile.")
+    assess_with { score.call(rating_id: rating.id) }
+    stub_const(score::AssessRatingQualities, :VERSION, "2") do
+      pending = score::AssessRatingQualities.new(rating:, film_quality_set: film.current_film_quality_set,
+        definitions: rating.rating_film.accepted_quality_definitions, revision:,
+        journal_check: score::CheckJournalEvidence.new(rating:),
+        profile_check: score::CheckProfileEvidence.new(rating:, revision:)).call(context: nil, operation_id: SecureRandom.uuid)
+      assert_empty pending.rating_quality_sets
+    end
+    assert_equal 2, rating.rating_quality_sets.count
+    assert_equal 3, rating.rating_quality_assessments.count
+    assert_equal 2, rating.rating_evidence_judgments.count
+    member_ids = rating.rating_quality_sets.flat_map { |set| set.rating_qualities.ids }
+    assert_equal 2, member_ids.size
+    yield
+    refute Ratings::TasteProfileRevision.exists?(revision.id)
+    refute Ratings::RatingQuality.exists?(id: member_ids)
+    refute Ratings::RatingQualitySet.exists?(rating_id: rating.id)
+    refute Ratings::RatingEvidenceJudgment.exists?(rating_id: rating.id)
+    refute Ratings::RatingQualityAssessment.exists?(rating_id: rating.id)
+    assert_equal retained, other.reload.current_rating_quality_set
+    assert_equal [ -2 ], retained.rating_qualities.pluck(:score)
+  end
 
   def assert_username_released
     password = "a long test password"

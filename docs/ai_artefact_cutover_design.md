@@ -3,7 +3,7 @@
 **Status** Approved cutover baseline for Slices 4B–4E. Slice 4A is complete. Review the implementation slices in sequence.  
 **Baseline** Merged main `c6e6c07e` (#225), with the same tree as exploratory baseline `5e9e4fea`. Production retirement was recorded at `99ca8021`. This review used source, migrations and tests. Production row counts, live constraints and job populations were outside the review.
 
-The [implementation specification](ai_artefact_implementation_plan.md) governs D1–D5. The exploratory report correctly identified Registry’s durable candidate, Ratings’ existing answer reuse and Profile’s immutable publication history. Its recommendations to defer independent judgment storage and keep Ratings and Profile proposals inside the application transaction are superseded by D1 and D4. Ratings reuse currently starts from the latest *applied assessment*, which limits which earlier successes are visible. The plan’s reference to a prior source “evaluation” describes a legacy JSON key. New dependencies refer to the originating validated result. The earlier product and Registry guidance that omitted accepted-set history conflicts with D3. The revised guidance preserves historical scoring ownership and records retained Registry sets as agreed future behavior. [Product brief](product_brief.md#53-sources-accepted-changes-and-historical-scores) · [Registry requirements](film_quality_requirements.md#historical-score-records)
+The [implementation specification](ai_artefact_implementation_plan.md) governs D1–D5. The exploratory report correctly identified Registry’s durable candidate, Ratings’ existing answer reuse and Profile’s immutable publication history. Its recommendations to defer independent judgment storage and keep Ratings and Profile proposals inside the application transaction are superseded by D1 and D4. Before 4C, Ratings reuse started from the latest *applied assessment*, which limits which earlier successes are visible. The plan’s reference to a prior source “evaluation” describes a legacy JSON key. New dependencies refer to the originating validated result. The earlier product and Registry guidance that omitted accepted-set history conflicts with D3. The revised guidance preserves historical scoring ownership and records retained Registry sets as agreed future behavior. [Product brief](product_brief.md#53-sources-accepted-changes-and-historical-scores) · [Registry requirements](film_quality_requirements.md#historical-score-records)
 
 ## Current implementation inventory
 
@@ -12,7 +12,7 @@ This inventory records the 4A starting point. For the 4B implementation and the 
 | Workload | Entry points and producers | Persisted shape, acceptance and recovery |
 | --- | --- | --- |
 | Registry | Catalogue loading and `AssignInitialFilmQualitiesJob` reach `AssignInitialFilmQualities#call`. It admits sourced, unassigned films and captures the ordered vocabulary. `AssessInitialFilmQualities#call` renders the film title, Wikipedia paragraphs, evidence policy and quality questions, calls `FilmQualityJudge`, validates the complete native response and selects by category. | `FilmQualityAssessment` stores requests, provider call bodies, support, selection decisions, captured source/definitions/categories and completed/failed status. It commits under a film lock before application. A second transaction locks the film and the vocabulary tables in SHARE mode to protect membership, rechecks the vocabulary and calls `Film#apply_initial_qualities!` for source and initial admission. `FilmQuality` rows are authoritative and may carry a same-film assessment link or a manual/unlinked origin. A rollback leaves the proposal. Zero matches leave the film unassigned and eligible for a repeat. |
-| Ratings scoring | `AssessRatingQualitiesJob` and `ReassessRatingQualitiesJob` reach `ScoreRatingQualities.call`. An advisory session lock serializes the same rating without a write transaction over inference. `AssessRatingQualities` coordinates `CheckJournalEvidence`, then `CheckProfileEvidence` for unresolved definitions. `EvidenceJudgmentSession` collects new requests/responses and defers ownership of reuse to the scoring path. | `RatingQualityAssessment` stores decisions, notes, definitions, both checks’ calls/policies/responses and source assessment IDs. The record and the score rows commit together. `Rating#apply_quality_assessment!` locks the rating film and rechecks latest rating, chronological coverage, active policy and inherited journal evidence. Policy reconciliation also checks the current profile and live definitions. Ordinary profile reassessment can preserve the earlier accepted definition snapshot. The retry for `:explicit_evidence_changed` carries prior content in memory. A profile call or write failure can lose a successful journal judgment. Latest assessment *with rows* is applied. |
+| Ratings scoring | At 4A, submission and Profile jobs shared a per-rating session lock and journal-first checks. | Evidence was embedded in an assessment committed with scores. The highest assessment ID with rows supplied authority. [4C replacement](#ratings-quality-scoring) |
 | Glutton Profile | Pending journal dispatch, authorized profile reconciliation and superuser self-refresh use `RefreshTasteProfileJob` and `RefreshTasteProfile`. Under the active owner lock, capture current ratings joined to films and the current revision. `GenerateTasteProfile` compares notes per film with `NoteComparison`, builds the prior claims and changed/uncited note context, invokes `TasteProfileSpecialist` and validates citations. | `TasteProfileSynthesis` stores the rendered request, parsed result and processed narrative, evidence, summary, annotations, provenance and prior basis. `TasteProfileRevision` copies the published text, annotations and note projection. Its unique same-profile synthesis link and descending revision ID already establish publication and history. Under the owner lock, `record_and_apply` checks head and projected evidence, writes synthesis/revision and marks/enqueues reassessment in one transaction. Failure leaves the previous revision current but loses the generation. |
 
 [Registry assignment](../app/services/registry/quality_management/assign_initial_film_qualities.rb) · [Film](../app/models/registry/film.rb) · [Ratings orchestration](../app/services/ratings/quality_scoring/score_rating_qualities.rb) · [Rating acceptance](../app/models/ratings/rating.rb) · [Assessment validation](../app/models/ratings/rating_quality_assessment.rb) · [Profile refresh](../app/services/ratings/taste_profiling/refresh_taste_profile.rb) · [Generation](../app/services/ratings/taste_profiling/generate_taste_profile.rb) · [Profile publication](../app/models/ratings/taste_profile.rb)
@@ -24,10 +24,10 @@ This inventory records the 4A starting point. For the 4B implementation and the 
 | Registry catalogue eligibility and imports | Scope `Film#film_qualities`, `#qualities`, `#has_film_qualities?`, `.without_qualities`, and callers in `LoadFilm`, `LoadFilms`, initial assignment job and service. Keep actual membership predicates distinct from initial admission if an empty current head exists. |
 | Registry catalogue and recommendation match | Route `FilmQualityMembership` and `BrowseCatalogue` filtering and preload/order through current rows. Verify `ViewFilmPage`, admin films and quality category displays, and `CalculateRecommendationMatch` candidate membership, including films with no rows. Change the inverse `Registry::Quality#film_qualities` where used to mean current membership. |
 | Registry snapshot extraction | Scope every membership count, row aggregate and linked assessment selection in `script/film_knowledge/extract.sql` to current membership in its one-statement snapshot. Use the set’s owner and optional assessment. Preserve SQLite format 1 with null evidence for baselines and verify any extra read permissions before cutover. [Extractor](../script/film_knowledge/extract.sql) · [Snapshot workflow](../script/film_knowledge/README.md) |
-| Ratings definition capture | `RatingFilm#accepted_quality_definitions` reads Registry’s current membership, ordered by quality ID. Keep this read contract usable by old Ratings code at the 4B boundary. Capture the precise Registry head when reading live definitions in 4C. An ordinary reassessment using a frozen historical snapshot continues to reference that original basis. |
+| Ratings definition capture | Read the current Registry head and ordered definitions at every admitted invocation. Recheck both at acceptance. Historical snapshots describe only their originating work. |
 | Registry admin evidence | Follow the member’s set to the generated assessment and its judgment. Show source attribution and support when available. An observed membership has no inference evidence, even if a legacy link once existed. |
-| Ratings current consumers | `RatingQuality.current_rating_qualities_for_user` drives `CountPreferenceEvidence`, `ViewTasteProfile` quality totals, `RecommendationUnlock` and `CalculateRecommendationMatch`. Route it through both current rating and current score set. Preserve any row-based unlock requirement. Reconciliation in `EnqueueRatingQualityReassessments` and `Rating#assessment_policies_outdated?` should use accepted-set presence and applicability. |
-| Ratings historical and activity consumers | Replace grouping by assessment ID in `RatingQualityChanges` lateral SQL and `FlowQualityActivity` with grouping by set. Preserve the comparison of a rating’s initial results against earlier rating results available at submission, and before/after-flow comparisons. For legacy groups use the existing assessment `created_at` as the historical comparison clock, retaining its meaning. For new groups use acceptance time. Preserve old observer references by resolving an assessment-only ID to its legacy set or first application during the compatibility window; emit set IDs for new activity. Review `AssessmentJobs`, `ActivityMonitoring`, rating/profile activity presenters and recommendation integration tests. |
+| Ratings current consumers | Scope members to the pointers of current ratings. Profile totals, evidence counts, Registry film pages, match calculation and unlock all use that relation. Unlock still requires actual members. |
+| Ratings historical and activity consumers | RatingQualityChanges selects initial and previous sets by set ID and comparison clock. FlowQualityActivity uses the same clock for the exclusive prior and inclusive recent boundary. Links carry `score_set_id` with viewer and time checks. Ignore old assessment parameters. |
 | Profile readers | `TasteProfileRevision#summary`, `#incremental_synthesis_basis`, `#synthesis_policy_outdated?`, `ViewTasteProfile`, Home summary, profile inspection, `ReconcileProfilePolicies` and reassessment depend on published state. Expose typed read methods for summary, captured evidence, basis and policy. Verify equivalent published data before retiring embedded formats. The Home and Profile routes and the Ratings evidence judge continue to read published revision text. |
 
 [Catalogue predicate](../app/services/registry/catalogue_queries/film_quality_membership.rb) · [Admin evidence](../app/components/admin/films/association_evidence.rb) · [Rating film](../app/models/ratings/rating_film.rb) · [Current scores](../app/models/ratings/rating_quality.rb) · [Historical score SQL](../app/services/ratings/quality_scoring/rating_quality_changes.rb) · [Activity](../app/services/ratings/quality_scoring/flow_quality_activity.rb) · [Profile revision](../app/models/ratings/taste_profile_revision.rb)
@@ -39,16 +39,16 @@ Keep the existing assessment and member models. Add `Registry::FilmQualitySet` a
 | Relationship | Proposed storage and constraints |
 | --- | --- |
 | Aggregate to sets | `film_quality_sets.film_id` and `rating_quality_sets.rating_id` required. Unique `(id, owner_id)` targets for composite FKs. Index each `(owner_id, id)` for history. Registry keeps restrictive catalogue access, Ratings follows rating deletion. |
-| Set to assessment | Registry requires a same-film assessment for generated sets and prohibits one for all observed sets. Ratings should capture the scoring origin once per set, subject to the evidence review below. |
-| Set to members | Use required set and quality FKs and unique `(set_id, quality_id)`. Registry removes both direct owner and provenance keys after verification. Ratings should derive both through the set wherever the source constraint permits. Verify complete immutable membership before the head changes. |
+| Set to assessment | Registry requires a same-film assessment for generated sets and prohibits one for all observed sets. Ratings requires a same-rating assessment and scoring version only on generated sets. |
+| Set to members | Use required set and quality FKs and unique `(set_id, quality_id)`. Registry removes both direct owner and provenance keys after verification. Ratings likewise derives both through the set. Verify complete immutable membership before the head changes. |
 | Aggregate to current set | Nullable `films.current_film_quality_set_id` and `ratings.current_rating_quality_set_id` with composite same-owner FKs. A single pointer is the current authority. A NULL head with saved assessments is unapplied. A head with no members is accepted empty. Earlier accepted sets remain readable through history. Current Ratings reads also require the latest rating revision. For private cascades use non-restricting, transaction-safe head referential semantics and test a complete owner delete/restore replay including the FK cycle. |
-| Set lineage | Generated sets carry acceptance time and business policy version. Registry observations carry only `baseline_observed_at`. Preserve Ratings group order and comparison clock independently of any decision to retain original assessments. Never invent dates, versions or provenance. |
+| Set lineage | Generated sets carry acceptance time and business policy version. Registry observations carry only `baseline_observed_at`. Ratings uses comparison_at for historical comparison and generated acceptance. Only observed sets have baseline_observed_at. Never invent dates, versions or provenance. |
 
 Only create sets in the acceptance transaction, except for observed legacy groups during cutover. Capture expected head on entry, resolve dependencies out of transaction, then recheck the owner, expected head, applicable versions, freshness and completeness under the owning lock. Return an existing equivalent head for safe workflow re-entry with the same dependencies and business version. For quality sets, reject an incompatible intervening head against the captured acceptance context. Profile uses the evidence and policy coverage rules below. Keep the Registry operator action’s explicit already-assigned outcome. A return to an earlier result after a distinct accepted head requires an eligible new acceptance and a fresh set identity. Avoid permanent uniqueness by assessment and policy that would prohibit that history. Rating and Registry empty results continue to follow current admission. The model storage can represent an empty accepted head, while Registry initial zero matches remain unapplied and Ratings keeps the no-qualities no-op.
 
 **Illustrative rows.** Legacy film 40 has quality 2 from assessment 81 and a manual quality 7. Baseline set 19 has both original member rows, no retained assessment at either level and an observation time. Its head is 19. A future domain-level replacement of 19 with set 20 atomically retains both histories. Under this increment only tests exercise replacement. Rating 90 has scores from assessment 51 at scoring v1 in set 200. Scoring v2 can accept set 201 referencing the same 51 with different scores. Current readers see 201 and historical activity can still read 200. A persisted assessment 52 after a failed application has no set or authority.
 
-[Registry constraints](../db/migrate/20261029130000_create_film_quality_catalogue.rb) · [Ratings member constraints](../db/migrate/20261107110000_create_rating_qualities.rb) · [Ratings assessment FK](../db/migrate/20261107120000_create_rating_quality_evals.rb) · [Score-source trigger and constraint](../db/migrate/20261204123000_add_score_source_to_rating_qualities.rb) · [Assessment renames and trigger update](../db/migrate/20261216170000_rename_ai_assessment_storage.rb)
+[Registry constraints](../db/migrate/20261029130000_create_film_quality_catalogue.rb) · [Ratings observation and integrity](../db/migrate/20261231120000_observe_rating_quality_sets.rb) · [Processing retirement and final constraints](../db/migrate/20261231130000_retire_rating_processing_history.rb)
 
 ## Explicit orchestration
 
@@ -219,35 +219,175 @@ The optional pointer is the sole current authority. A set may be empty. Only obs
 
 ### Ratings quality scoring
 
+Slice 4C implements the following contract. The [scoring design](ratings_scoring_design.md) owns scoring examples and the [coordinated runbook](operations/ratings_scoring_cutover.md) owns release gates. The old Ratings row in the starting inventory describes the system being replaced.
+
+#### Ownership and authority
+
 ```mermaid
-sequenceDiagram
-    participant Job as Initial or reassessment job
-    participant Score as ScoreRatingQualities
-    participant Assess as AssessRatingQualities
-    participant Journal as CheckJournalEvidence
-    participant Profile as CheckProfileEvidence
-    participant Accept as AcceptRatingQualityScores
-    Job->>Score: rating ID
-    Note over Score: Admit current rating and capture definition basis and current published Profile
-    Score->>Assess: rating, definition basis, published Profile and composition policy
-    opt Journal present and applicable questions
-        Assess->>Journal: rating notes, reaction and journal question scope
-        Journal-->>Assess: compatible or newly committed journal batch
-    end
-    Note over Assess: Interpret journal evidence and establish unresolved eligible qualities
-    opt Published Profile and eligible unresolved qualities
-        Assess->>Profile: lineage, published revision, reaction and eligible definition groups
-        Profile-->>Assess: compatible or newly committed judgment coverage with batch origins
-    end
-    Assess-->>Score: committed RatingQualityAssessment with determinations and origins
-    Score->>Accept: assessment, captured acceptance inputs and scoring policy
-    Note over Accept: Verify current rating, head, policy, chronology and definition basis
-    Note over Accept: Rating writes score set, members and current pointer atomically
-    Accept-->>Score: RatingQualitySet
-    Score-->>Job: Accepted set or existing domain outcome
+erDiagram
+    User ||--o{ RatingFilm : owns
+    RatingFilm ||--o{ Rating : revisions
+    Rating ||--o{ RatingEvidenceJudgment : originates
+    RatingFilm ||--o{ RatingEvidenceJudgment : "same lineage FK"
+    TasteProfileRevision o|--o{ RatingEvidenceJudgment : "Profile only"
+    Rating ||--o{ RatingQualityAssessment : owns
+    FilmQualitySet ||--o{ RatingQualityAssessment : "Registry basis"
+    RatingEvidenceJudgment o|--o{ RatingQualityAssessment : "same rating journal"
+    RatingEvidenceJudgment }o..o{ RatingQualityAssessment : "Profile question origins"
+    TasteProfileRevision o|--o{ RatingQualityAssessment : "when relevant"
+    Rating ||--o{ RatingQualitySet : history
+    Rating o|--o| RatingQualitySet : "same rating current pointer"
+    RatingQualityAssessment o|--o{ RatingQualitySet : "generated only"
+    RatingQualitySet ||--o{ RatingQuality : contains
+    Quality ||--o{ RatingQuality : identifies
 ```
 
-The Profile reassessment job uses its existing revision argument to locate and acknowledge the durable request. Scoring captures the current published revision for the individual rating, then supplies that captured revision to assessment. An already running ordinary assessment can still accept an earlier captured revision under the existing chronology rules. Each evidence check calls its existing native Judge if it lacks compatible coverage. No applicable definition coverage ends the workflow before assessment or acceptance. Assessment owns the conditional branch and can reuse a persisted combined result once it has resolved its actual dependencies.
+A set has a comparison clock. On generated sets it records acceptance and accompanies a required same-rating assessment and scoring version. Observations have a separate observation timestamp and retain the earlier comparison clock without asserting an exact acceptance date. On both shapes a member has only the set, quality, score, source, identity and timestamps. The set and assessment repeat the rating key to enforce same-owner foreign keys. A judgment repeats the rating film key to enforce the original lineage and index cross-revision Profile candidates. Published revisions have foreign keys and viewer validation. The bounded map links each Profile question ID to a batch, validated as complete groups on the same lineage, revision, reaction and definitions. No individual answer rows or separate coverage record. Private deletion removes these records through the same account root.
+
+#### Capability and producers
+
+Solid arrows are calls. Dotted arrows identify persisted outputs. The two checks share local question rendering, size limits, technical response validation and provenance formatting in `EvidenceQuestions`. Each native Judge owns its versioned question scope. Each check renders the requested IDs from that policy and requires the complete native response. The judgment validates equal nonempty groups across requested definitions and exact probability coverage. Reuse compares the recorded group in full, including extra questions. Neither model enumerates the Judge's questions. Only the native call translates and sanitises unexpected provider failures. Preparation, validation and accounting faults retain their own exceptions.
+
+As in Registry, full model validation belongs at creation. Lookups match stored inputs and dependencies without replaying model validations. Ratings additionally checks that a selected batch still has one valid probability per recorded ID. This detects damaged JSON even on a scoring-only replay that reads no individual probabilities. The assumption that private evidence is immutable does not let an incomplete batch become a fresh inference request.
+
+```mermaid
+flowchart TD
+  O[ScoreRatingQualities] -->|read live evidence| E[RatingFilm and TasteProfile]
+  O -->|rating, set, definitions, revision, checks| A[AssessRatingQualities]
+  A -->|all applicable definitions| J[CheckJournalEvidence]
+  A -->|unresolved groups only| P[CheckProfileEvidence]
+  J -->|configured scope and native call on miss| JJ[JournalEvidenceJudge]
+  P -->|configured scope and native call for missing groups| PJ[ProfileEvidenceJudge]
+  J -.-> B[(RatingEvidenceJudgment)]
+  P -.-> B
+  A -->|probabilities by question| I[InterpretQualityEvidence]
+  A -.-> D[(RatingQualityAssessment)]
+  O -->|resolved assessment, head, scoring version| C[AcceptRatingQualityScores]
+  C -->|locked mutation| R[Rating]
+  R -->|resolved_evidence_for each quality| D
+  R -->|rating value, resolved source and determination| S[RatingQualityScores]
+  S -->|signed score| R
+  R -.-> H[(RatingQualitySet and members)]
+```
+
+#### Conditional dependency resolution
+
+```mermaid
+sequenceDiagram
+  participant O as ScoreRatingQualities
+  participant A as AssessRatingQualities
+  participant J as CheckJournalEvidence
+  participant I as InterpretQualityEvidence
+  participant P as CheckProfileEvidence
+  participant C as AcceptRatingQualityScores
+  O->>A: Current rating, film set, definitions, revision, checks and context
+  opt Rating has a journal
+    A->>J: Rating and complete definition scope
+    Note over J: Match full Judge scope or validate all requested answers and commit
+    J-->>A: Journal batch
+  end
+  alt Same journal basis and composition version
+    Note over A: Read prior journal decisions to determine unresolved IDs
+  else New basis with notes
+    A->>I: Recorded journal answers per quality
+    I-->>A: Journal determinations including undecided
+  end
+  opt Unresolved qualities and nonempty published Profile
+    A->>P: Origin lineage, reaction, revision and unresolved definitions
+    Note over P: Match entire configured groups and check complete coverage on misses
+    P-->>A: Original batch for each required group
+  end
+  alt Exact dependencies and composition already stored
+    Note over A: Use compatible assessment
+  else New composition
+    opt Profile groups resolved
+      A->>I: Recorded Profile answers per eligible quality
+      I-->>A: Profile determinations including undecided
+    end
+    Note over A: Validate and commit or take compatible winner
+  end
+  A-->>O: RatingQualityAssessment
+  O->>C: Rating, assessment, expected head and scoring version
+  opt New acceptance under the expected head
+    C->>Rating: Apply the resolved assessment
+    Rating->>RatingQualityAssessment: resolved_evidence_for each quality
+    RatingQualityAssessment-->>Rating: Source and determination or rating baseline
+    Rating->>RatingQualityScores: Rating value, source and determination
+    RatingQualityScores-->>Rating: Signed score
+    Note over Rating: Publish members, set and head together
+  end
+  C-->>O: Current set, replacement or supersession
+```
+
+A missing journal leaves all definitions unresolved. Fully resolved journal work ignores Profile publication entirely. Otherwise an absent or empty Profile requires no inference. A published clearing revision can replace prior Profile-dependent scores. The assessment records a relevant published revision even when empty. A negative inferred result has actual origins and an explicit undecided entry. No consumer reconstructs answers from decisions.
+
+#### Ordinary workflow and compatibility
+
+```mermaid
+flowchart TD
+  T[Submission, pending Profile request or authorised candidates] --> L[Serialise the rating in GoodJob and with advisory lock]
+  L --> G{Active owner and current rating?}
+  G -->|No| X[Removed or superseded]
+  G -->|Yes| Q{Current accepted qualities?}
+  Q -->|No| N[No work and no empty set]
+  Q -->|Yes| J[Resolve applicable journal and Profile groups]
+  J --> A{Exact batch IDs, scope and composition version?}
+  A -->|Yes| D[Use saved assessment]
+  A -->|No| W[Commit new interpretation]
+  D --> F{Fresh under acceptance locks?}
+  W --> F
+  F -->|No| S[Retain current authority and report stale work]
+  F -->|Yes| B{Current set has same assessment and scoring version?}
+  B -->|Yes| V[Verify current membership and return unchanged without writes]
+  B -->|No| H{Expected head unchanged?}
+  H -->|No| X
+  H -->|Yes| R[Commit set, members and pointer together]
+```
+
+`Rating#rating_quality_sets` owns all history. `Rating#rating_qualities` follows `current_rating_quality_set`, mirroring Film. A generated set has its own ID even when it reuses the assessment. Keep the named `assess-rating-qualities` operation for correlation with both job paths. Record the assessment and returned set IDs independently. Returning the captured head reports `already_assessed`, a new head reports `assessed`, and losing freshness reports `superseded`. Expected ineligibility and errors remain distinct. Only the assessment resolves journal precedence and the source of a contribution. Scoring receives the rating value, source and applicable determination.
+
+A scoring change alone follows the saved assessment branch. A composition change can reuse all applicable judgments. Changing a relevant input or inference contract affects only the checks that consume it. If Profile batch 43 now supplies questions previously answered by 32 alongside journal 31, only a composition referring to 31 and 43 can satisfy the request. A previously interrupted matching composition wins over another write. Changes in Registry content or deployed policy never schedule these operations.
+
+#### Retry and recovery
+
+```mermaid
+flowchart TD
+  J[Journal if required] --> P[Profile if required]
+  P --> A[Interpretation]
+  A --> B[Transactional acceptance]
+  J -->|Failure| F[Fail job without a failed artefact]
+  P -->|Failure| K[Retain journal batch]
+  A -->|Failure| M[Retain both applicable batches]
+  B -->|Failure| R[Roll back publication and retain assessment and previous head]
+  K --> F
+  M --> F
+  R --> F
+  F --> U[Preserve pending request and revision for recovery]
+  U -.->|Authorised retry| O[Ordinary job resolves current inputs again]
+  O --> J
+  B -->|Complete or compatible| C[Continue remaining ratings]
+  C --> E[Acknowledge only matching pending revision after completion]
+```
+
+The viewer job keeps its serial request boundary. It stops on supersession, and a failure leaves the obligation outstanding. Individual scoring jobs remain independently schedulable. A retry can repeat an uncommitted external call. There is no automatic provider retry or exactly-once charge guarantee.
+
+#### Observation and retirement
+
+```mermaid
+flowchart TD
+  I[Isolate all writers and verify recovery] --> C[Snapshot history, requests, generations and private job digests]
+  C --> A[Audit all sources against original decisions]
+  A -->|Unknown or unapplied| X[Keep holds and investigate]
+  A -->|Resolved| O[Observe groups and correct sources without recalculation]
+  O --> V{Business controls, requests and job relationships match?}
+  V -->|No| X
+  V -->|Yes| G{Separate retirement approval and recovery ready?}
+  G -->|No| X
+  G -->|Yes| D[Retire old processing, member links, classification and trigger]
+  D --> R{Repeat work and history controls, schema and reader checks}
+  R -->|Mismatch| X
+  R -->|Pass| H[Controlled startup, worker health and reopening]
+```
 
 ### Glutton Profile refresh
 
@@ -305,6 +445,7 @@ app/services/
     score_rating_qualities.rb
     score_rating_qualities/
       assess_rating_qualities.rb
+      evidence_questions.rb
       check_journal_evidence.rb
       journal_evidence_judge.rb
       check_profile_evidence.rb
@@ -322,7 +463,7 @@ app/services/
       publish_taste_profile.rb
 ```
 
-Version the effective policy independently of its representation. Keep small policies in Ruby and colocate longer prompt or schema files when they improve readability. Judges and Agents own native configuration, specialists own instructions and schemas, interpretation operations own deterministic rules, and models own mutable vocabulary. Registry v1 moved to the Judge without changing the wire contract. Only selection owns the threshold. Preserve older recorded policies verbatim. Keep `Ratings::RatingQualityScores` in its existing model role for the rating’s calculation. Published readers, activity readers, job admission and reconciliation stay in their current capability areas. `GenerateTasteProfile` is split because its model request and deterministic processing now have independent persistence. Use `TasteProfileInference` for the complete, technically valid specialist result, `TasteProfileSynthesis` for its deterministically validated and processed interpretation, and `TasteProfileRevision` for authoritative publication.
+Version the effective policy independently of its representation. Keep small policies in Ruby and colocate longer prompt or schema files when they improve readability. Judges and Agents own native configuration, specialists own instructions and schemas, interpretation operations own deterministic rules, and models own mutable vocabulary. Registry v1 moved to the Judge without changing the wire contract. Only selection owns the threshold. Retain exact versions on new artefacts. Verified observations have no processing policy. Keep `Ratings::RatingQualityScores` in its existing model role for the rating’s calculation. Published readers, activity readers, job admission and reconciliation stay in their current capability areas. Slice 4D will split `GenerateTasteProfile` to persist its model result and deterministic processing independently. Use `TasteProfileInference` for the complete, technically valid specialist result, `TasteProfileSynthesis` for its deterministically validated and processed interpretation, and `TasteProfileRevision` for authoritative publication.
 
 No current peer capabilities justify a shared directory in these layouts. If future Registry reattribution uses initial attribution’s Judge or selection, a `QualityManagement::Shared` directory is appropriate only if attribution and reattribution are peer capabilities. If one naturally specialises the other, keep the shared operations with the encompassing capability. Leave any reattribution decisions to its own work. Foundation continues to own configuration and telemetry.
 
@@ -336,13 +477,13 @@ A released version is immutable within its owning policy. Maintain existing infe
 | Registry assessment, `AssessInitialFilmQualities` | Exact judgment ID, category membership and captured relevant definitions/categories, selection version and source freshness snapshot. Derive selected IDs from ranked decisions and retain distinct freshness inputs. Cap-only change resolves the same judgment first and recomputes selection. | Selection v1, inclusive 0.60, support descending with ID tie-break, category cap. Weights remain outside membership. Registry owns the separate initial application eligibility. |
 | Ratings journal judgment, `CheckJournalEvidence` | Same rating revision, exact note/evidence state, rendered reaction and question IDs, required definitions and complete coverage under the active model/policy. Journal wire IDs include rating ID. Keep exact IDs and run the journal check when a resubmission has changed notes, including when profile evidence remains compatible. | `JournalEvidenceJudge` inference v2, Jev 1.14.0, state/templates, definition and reaction rendering, 560-pair cap and complete native result contract. |
 | Ratings profile evidence judgment, `CheckProfileEvidence` | Same rating film lineage and owner, exact published profile revision ID, expected reaction and model, exact question ID and definition/rendered content. For each eligible quality require its complete applicable question group. A different published revision is a different dependency even with identical text. Reuse across rating revisions is safe with this key and retained origins. | `ProfileEvidenceJudge` inference v1, Jev 1.14.0, state/templates and native result contract. |
-| Ratings combined assessment, `AssessRatingQualities` | Exact rating revision, definition basis and captured values, profile revision or absence, full per-question batch references and composition version. Record journal precedence, eligibility and determinations, including distinct states for skipped, no applicable evidence and validated negative results. Profile chronological coverage of an accepted score set is an admission rule, not a substitute for exact profile evidence identity. | Composition v1, journal/profile 0.80 support and 0.60 competition, preference ordering, journal execution fallback and profile eligibility under `InterpretQualityEvidence` and the evidence checks. Keep existing reaction mapping separate from score magnitudes. |
-| Ratings accepted score set, `Rating#apply_quality_assessment!` and `RatingQualityScores` | Exact compatible assessment and scoring version under expected head/latest rating and freshness checks. A scoring-only change needs no new judgment or assessment when those dependencies remain compatible. | Scoring v1, baselines 2/1/−1/−2, explicit ±5 with exception and ruled-out rules, praised execution 3, criticised execution 0, profile reinforcement ±3 or 0. Keep existing score-source and classification semantics. |
+| Ratings combined assessment, `AssessRatingQualities` | Exact rating revision, definition basis and captured values, profile revision or absence, full per-question batch references and composition version. Record journal precedence, eligibility and determinations, including distinct states for skipped, no applicable evidence and validated negative results. A fully resolved journal has no Profile dependency. | Composition v1, journal/profile 0.80 support and 0.60 competition, preference ordering, journal execution fallback and Profile eligibility under `AssessRatingQualities` with deterministic interpretation by `InterpretQualityEvidence`. Keep existing reaction mapping separate from score magnitudes. |
+| Ratings accepted score set, `Rating#apply_quality_assessment!` and `RatingQualityScores` | Exact compatible assessment and scoring version under expected head/latest rating and freshness checks. A scoring-only change needs no new judgment or assessment when those dependencies remain compatible. | Scoring v1, baselines 2/1/−1/−2, explicit ±5 with exception and ruled-out rules, praised execution 3, criticised execution 0, profile reinforcement ±3 or 0. The contributing evidence alone defines score_source. |
 | Profile inference, `SynthesizeTasteProfile` with `TasteProfileSpecialist` | Same owner, inference version, current relevant journal evidence and required model/effective inference contract. Compare evidence by film, note content and relevant film context. Rating IDs and prior published revision IDs describe exact production provenance. | Specialist inference v2, `gpt-6.1-terra`, Responses, low effort, 3,200 output tokens, 4,000,000-byte limit, existing prompt/schema, deferred binding, disabled truncation and `store: false`. A changed inference policy rebuilds without prior conclusions. |
 | Validated Profile synthesis, `ValidateTasteProfileSynthesis` | Exact inference where present, processing version and equivalent relevant citation evidence. Identical journal content under a superseding rating ID preserves compatible citation output and its original provenance. A deterministic clearing synthesis uses its captured evidence and clearing case. | Processing v1, two-film minimum, narrative/summary limits (6,000/500), ordered unique anchors, allowed note IDs, unique quotes and character offsets, film diversity and retained quote mapping. |
 | Published Profile revision, `PublishTasteProfile` and `TasteProfile#publish_revision!` | Validated synthesis, applicable active policy versions and live evidence, sufficient accepted coverage and no duplicate or regression. | Existing publication semantics and same-owner request/job effect. Split a business policy version when an independently changing acceptance rule affects accepted outcomes. |
 
-[Registry policy](../app/services/registry/quality_management/assign_initial_film_qualities/film_quality_judge.rb) · [Journal policy](../app/services/ratings/quality_scoring/check_journal_evidence_v2.json) · [Profile evidence policy](../app/services/ratings/quality_scoring/check_profile_evidence_v1.json) · [Interpretation](../app/services/ratings/quality_scoring/interpret_quality_evidence.rb) · [Scoring](../app/models/ratings/rating_quality_scores.rb) · [Profile specialist](../app/services/ratings/taste_profiling/taste_profile_specialist.rb)
+[Registry policy](../app/services/registry/quality_management/assign_initial_film_qualities/film_quality_judge.rb) · [Journal policy](../app/services/ratings/quality_scoring/score_rating_qualities/check_journal_evidence_v2.json) · [Profile evidence policy](../app/services/ratings/quality_scoring/score_rating_qualities/check_profile_evidence_v1.json) · [Interpretation](../app/services/ratings/quality_scoring/score_rating_qualities/interpret_quality_evidence.rb) · [Scoring](../app/models/ratings/rating_quality_scores.rb) · [Profile specialist](../app/services/ratings/taste_profiling/taste_profile_specialist.rb)
 
 ### Service and artefact contracts
 
@@ -357,11 +498,11 @@ Inputs below describe the proposed operation boundaries. Scope and policy are do
 | `ObtainFilmQualityJudgment` from assignment | Film, scoped source evidence, inference definitions and operation context. Owns compatibility with the Judge’s configured inference contract. | Exact relevant source and title, rendered question IDs/content, model, policy, film and complete coverage. Technical validation precedes an independent insert of `FilmQualityJudgment`. Existing `FilmQualityJudge` produces the typed probabilities. |
 | `AssessInitialFilmQualities` from assignment | Resolved judgment and category/definition snapshot. Owns deterministic selection. | Match judgment identity, selection version and relevant selection and freshness inputs. Derive IDs, ranks and reasons once from the trusted probabilities. Persist and return `FilmQualityAssessment` independently. |
 | `AcceptInitialFilmQualities` from assignment | Film, assessment, expected head and acceptance version. Owns acceptance eligibility and transaction coordination. | Re-read source, vocabulary, applicable versions and current membership under lock. The film model enforces initial-only mutation. Write `FilmQualitySet`, members and head together when selection is nonempty. Zero matches leave the assessment unapplied. Duplicate operator assignment has the existing explicit failure. |
-| Ratings `ScoreRatingQualities.call` from initial and reassessment jobs | Rating ID and execution context. Owns admission, live versus frozen definition selection and per-rating coordination. Resolve active policy applicability from accepted coverage using the existing job arguments. | Reads current rating, current set, Registry definitions or frozen basis and applicable published revision. Returns the accepted set or domain outcome without a separate orchestration record. |
+| Ratings `ScoreRatingQualities.call` from submission, reassessment or reconciliation | Current rating ID and optional native context. Serialise by rating and check active ownership. | Capture the current Registry set, definitions, published Profile and expected head. Supply checks to assessment, pass the result to acceptance and return the accepted set or domain outcome. |
 | `CheckJournalEvidence` from assessment | Rating revision, notes, reaction and applicable rendered question scope. Owns journal judgment compatibility. | Same rating and exact rendered evidence/model/questions and inference version. Require complete contract coverage. Native `JournalEvidenceJudge` fills missing judgment work. Independently returns a persisted journal `RatingEvidenceJudgment`. |
 | `CheckProfileEvidence` from assessment | Rating film lineage, published Profile revision, reaction and eligible definition groups. Owns profile judgment compatibility. | Same owner and lineage, exact published revision, rendered inputs/model/questions and inference version. Return complete per-quality groups with batch origins. Native `ProfileEvidenceJudge` answers missing groups and each new batch commits independently as a profile `RatingEvidenceJudgment`. |
-| `AssessRatingQualities` from scoring | Rating, captured definition basis, optional published revision and composition policy. Owns journal precedence, profile eligibility and composition. | Resolve journal first where applicable, interpret it, then pass unresolved eligible groups to the profile check. Match exact dependencies including relevant skipped/absent evidence, frozen or live definition basis and composition version. Validate coverage and lineage, then persist and return `RatingQualityAssessment` independently. |
-| `AcceptRatingQualityScores` from scoring | Assessment, captured head/chronology/definition basis and scoring policy. Owns score-set acceptance. | Recheck active owner, latest rating, current head, chronological coverage, applicable versions and live or frozen basis. The rating model enforces mutation and uses `RatingQualityScores` for member calculation. Write `RatingQualitySet`, scores and head together. Compatible re-entry can return the current set. |
+| `AssessRatingQualities` from scoring | Rating, captured definition basis, optional published revision and composition policy. Owns journal precedence, profile eligibility and composition. | Resolve journal first where applicable, interpret it, then pass unresolved eligible groups to the profile check. Match exact dependencies including relevant skipped/absent evidence, current Registry set and definitions and composition version. Validate coverage and lineage, then persist and return `RatingQualityAssessment` independently. |
+| `AcceptRatingQualityScores` from scoring | Assessment, captured head and Registry basis and scoring policy. Owns score-set acceptance. | Recheck active owner, latest rating, current head, relevant current Profile, applicable versions and live Registry basis. The rating model enforces mutation and uses `RatingQualityScores` for member calculation. Write `RatingQualitySet`, scores and head together. Compatible re-entry can return the current set. |
 | Profile `RefreshTasteProfile.call` from refresh job | Authorised user ID and execution context. Owns workflow admission and coordinates evidence, inference, processing and publication. The job retains its manual authorisation and evidence-request handling. Check applicable policies without requiring a new job payload. | Reads published revision and pending evidence state. Acknowledgement remains at the existing job/request boundary after successful publication or a valid no-op. Return `TasteProfileRevision` when present. |
 | `JournalEvidence` from refresh and publication | Active owner, and prior captured notes when a comparison is needed. Owns journal selection, evidence equivalence and freshness projections. | Query current noted ratings plus film context. Return exact evidence, substantive comparison and retained-note mapping using `NoteComparison`. Join evidence under the existing owner/transaction rules. Persist evidence provenance on consuming results, with no separate evidence table. |
 | `SynthesizeTasteProfile` from refresh | Owner and journal evidence. Previous published revision is contextual for production on a miss, along with inference context. | Resolve a compatible `TasteProfileInference` by evidence, owner and inference policy. The existing native Agent supplies the complete model result on a miss. Validate the response contract, independently persist the inference with exact production evidence and incremental basis, and return it. |
@@ -373,7 +514,7 @@ Inputs below describe the proposed operation boundaries. Scope and policy are do
 - **Registry judgment.** Search by film, inference version and model, then compare exact inputs in ID order. The oldest compatible batch wins. A short film lock serialises the second lookup and insert after inference. Save model, version and support once. Store source identity, exact state and questions, and the ordered inference definitions. Definition text overlaps rendered criteria so compatibility, vocabulary checks and export can read structured fields without parsing prompts. State holds the paragraphs once. Provenance adds the other Wikipedia attribution and licence fields, call correlation, timing, size limit and usage. GoodJob owns technical failures.
 - **Registry assessment.** Require the immutable judgment. Retain `film_id` for composite foreign keys from assessment to judgment and set to assessment. This enforces one film across the chain without a trigger. Index candidates by judgment, selection version and ID. Persist one threshold, category snapshot and ranked decisions with quality, category and reason. Require integer quality and category IDs, positive integer ranks and one of `selected`, `category_ceiling` or `below_threshold` before persistence. Derive selected IDs from reasons and read support through the judgment. TMDB metadata freezes the remaining freshness input. Only changed Wikipedia metadata needs an override when selection reuses a judgment. No request placeholder, complete-status flag, copied probabilities, policy object or response archive. Acceptance time and policy belong to each generated set. Its members materialise the authoritative catalogue for indexed reads, including observed membership without upstream work.
 - **Ratings.** Use one immutable `RatingEvidenceJudgment` table with a checked journal/profile discriminator because both are validated probability batches with the same storage responsibility. Reference the origin rating and its rating film with a same-lineage composite FK, and the published Profile revision for profile kind. Index journal lookups by origin rating/kind/version and profile lookups by rating film/revision/kind/version. Store exact question IDs, rendered scope and normalized result map, native model and original correlation. The origin rating is an immutable source for journal text. The revision is the source for profile text. Protect any necessary mutable definition snapshot with the originating questions. Check kind-specific fields, total coverage, finite probabilities, lineage and owner. Persist batches after each successful call under short owner/lineage checks. No separate answer table is needed for the bounded batches. For each compatible quality group, take all required answers from the oldest compatible batch containing that complete group. Resolve only missing groups. Store a stable question-to-batch mapping with the original result IDs in the combined assessment. Validate every reference against same-lineage batches, and use scalar FKs for journal batch and profile revision. Profile dependencies can use a normalized join if measured access or deletion requires one. Start with an immutable JSON map validated at write time with no independent batch deletion; all maps and batches share the same deletion root. Add `(rating_id, composition_policy_version, id)` for assessment candidates and compare exact dependency map and definition basis under the short write lock.
-- **Historical admission.** Preserve accepted coverage against the frozen cutover rules where provable. Keep unknowns explicit. Missing batches or versions alone never enqueue work. Do not manufacture provenance or convert embedded answers. A later eligible operation can pay the cost of fresh inference. Registry retires its old evidence after verification. Ratings and Profile need their own decisions below.
+- **Historical admission.** The existence of an observed set, unknown versions or missing batches creates no work. Ordinary eligible operations resolve current inputs and may incur fresh inference once. Observation performs no inference.
 
 Example: journal batch 11 commits, then profile fails. Retry reuses 11. Profile batch 12 covers quality A, and a later journal revision leaves A and B unresolved. The new journal gets its own batch with the new rating ID. If the same published profile and reaction apply, reuse A from 12 and request B alone. The new assessment records A’s origin 12 and B’s distinct batch. A composition failure can repeat from both committed dependencies. No assessment-based response extraction is needed for new shapes. When a new Profile revision arrives, reuse compatible journal data and resolve profile coverage for the new revision only.
 
@@ -401,7 +542,7 @@ For example, inference 31 uses revision 10 as context after a journal changes. V
 
 There is no write transaction around model I/O. Provider success before a failed result insert can require another call. For parallel production, preserve the existing GoodJob and Ratings advisory controls, and use short owner-locked compare/insert at the artefact boundary so equivalent finishers converge on one stored winner. No exactly-once provider guarantee. Reject incompatible or stale publications under the owning lock without losing prior accepted history. A genuine duplicate publication observes the already-accepted synthesis and does not enqueue again. Caller-visible supersession still uses the existing owning failure where applicable.
 
-Ratings acceptance retains latest rating and chronological Profile coverage checks, including preventing a late earlier profile result from overwriting a set that already covers a later revision. Keep ordinary coverage admission distinct from existing policy reconciliation, which requires the current Profile head and live definitions. A business-only change can reuse the assessment when those resolved dependencies are still compatible. If live definitions or Profile coverage also changed, resolve just the newly required work. On new definition capture, verify exact Registry head and mutable definitions before accepting. For a routine carry-forward of frozen definitions, verify the accepted predecessor and declared frozen basis rather than substituting today’s catalogue. Re-read the owner, rating film and assessment under publication locks. Follow production submission lock order and prove with separate sessions. Recheck live-catalogue facts in a short consistent lock window, using Registry’s film/vocabulary lock ordering if those mutable inputs are required. No cross-domain writes. See [application transaction guidance](architecture_brief.md#transactions-locks-and-freshness).
+Ratings serialises per rating outside the write transaction. Acceptance locks the active owner, rating film and rating in submission order, then holds a shared film lock and protects the vocabulary from changes. It reloads the candidate through the rating and compares the current Registry head, live definition values and applicable versions. If qualities remain unresolved, the published revision, including absence, must still match. A newer publication leaves its own pending request. A journal-only candidate is independent of that revision. Compatible head re-entry verifies membership. An intervening incompatible head prevents publication. [Transaction conventions](architecture_brief.md#transactions-locks-and-freshness)
 
 Private batches, unaccepted assessments, sets, inferences and syntheses must cascade through rating film/rating or taste profile to the active identity. Both ordinary deletion and `ReplayAccountDeletions` call the owning destruction path. Prove head FKs, same-owner dependency links and unpublished artefacts do not block deletion. Owner removal while inference runs must prevent insert; lock/re-read and enforce FKs rather than trusting a loaded record. Test account deletion and replay after migrations against a restored representative snapshot, with another account’s data intact. Registry retains its catalogue restrictions and Wikipedia provenance/licensing. Never expose private payloads in errors, traces, GoodJob arguments or new public/admin paths. Use existing authorized readers and intent-oriented `ActivityMonitoring`. Count native inference on actual dispatch only. [Replay](../app/services/identity/account_administration/replay_account_deletions.rb) · [Identity destruction](../app/models/identity/user.rb) · [Reassessment delivery](../app/jobs/ratings/reassess_rating_qualities_job.rb)
 
@@ -425,11 +566,7 @@ Persisting upstream work or finding a missing downstream artefact does not dispa
 
 ## Retirement decisions for Ratings and Profile
 
-These are design gates for the owning slices. Neither retirement is authorised by the Registry decision.
-
-**4C Ratings.** Preserve every rating revision and applied score, including classification, source, quality meaning and evidence required to explain the score. Group by rating and applied assessment once. Preserve the maximum applied assessment ID choice for each revision and its original comparison time (`created_at`). Check `RatingQuality.current_rating_qualities_for_user`, `RatingQualityChanges` and `FlowQualityActivity` against all prior groups, including equal scores, superseded ratings and activity windows. Derive rating and assessment through the set. Inspect the score-source trigger before dropping keys. A same-owner key is justified where it enforces lineage. Avoid copying journal text, Profile summaries or probabilities into each composition when immutable same-owner references suffice.
-
-Trace inherited journal and implicit Profile answers across previous assessments, frozen definitions, reaction, policy coverage, latest Profile chronology and pending reassessments. **Maintainer decision** required on the minimum frozen explanation and admission evidence, which linked assessments remain necessary and how the trigger will enforce source consistency. Prove equivalent comparisons, historical explanations and deletion replay before removing any raw or failed processing history. A seemingly unapplied row can supply another result.
+**4C Ratings decision.** Keep every submitted rating, journal, accepted group, ordered comparison boundary and member identity. Audit both historical formats using the precedence of actual decisions. Correct only unambiguous sources. Stop on unresolved provenance or external dependencies. Reuse applied assessment IDs as observed set identities, advance the sequence and preserve the highest applied ID per rating. Remove old processing and membership owner links after independent checks and explicit release approval. Preserve published Profiles, account deletion, GoodJob and Foundation history. [Runbook and independent controls](operations/ratings_scoring_cutover.md)
 
 **4D Glutton Profile.** Published revisions currently read summary from synthesis output. The incremental basis uses evidence and annotations, and policy admission depends on the captured prompt and schema. Preserve revision identity, order, publication time, preview linkage, summary, eligible notes, citation targets, offsets and remapping context. Check Home, Profile, Ratings, pending refresh generations and transactional reassessment. Prove equivalent empty, clearing and generated no-pattern cases. Derive owner through the profile and exact synthesis or inference where safe, retaining composite owner keys for private isolation. Store native output once and process citations separately.
 
@@ -444,16 +581,16 @@ Rails replays migrations and schema dumps are disabled. Check actual PostgreSQL 
 | Slice | Changes and preservation checks | Release and rollback |
 | --- | --- | --- |
 | **4B Registry** | Observe only actual links, including manual and mixed origins. Check exact identities, timestamps, heads, absences and original processing rows before retirement. Compare again after removing member origins and old assessments. Check admin, Ratings, recommendations and export. | Drain `film_ids:` before `film_id:`. Follow the [two gates](operations/registry_attribution_cutover.md#execution-and-verification). No old build on the final schema. Hold for forward repair or tested recovery. |
-| **4C Ratings** | Add batch storage and assessed shape, set and score links, head and FK/index changes. Build one historical set per `(rating_id, rating_quality_assessment_id)` with members. Head matches old MAX applied assessment, including historical ratings. Retain exact score/classification/source and trigger behavior. Baseline retries key on the legacy group, with no second baseline created. Diff current tuples by user/rating/quality and compare historical group counts, initial vs previous comparisons and session activity clocks. Verify all empty/unaccepted cases. Keep `AssessRatingQualitiesJob(rating_id)` and `ReassessRatingQualitiesJob(user_id, profile_revision_id)` and existing durable request acknowledgment. | Drain old score writers. A downgrade to the old uniqueness and MAX-assessment read cannot represent multiple sets from one assessment, or an empty head. Use a cutover-aware fallback preserving all committed history. Otherwise keep services gated and roll forward. Restore a pre-cutover snapshot only under the operations recovery decision, including replay of deletions and explicit disposition of intervening data. |
+| **4C Ratings** | Rehearse the [two gates](operations/ratings_scoring_cutover.md) on an isolated local restore. Compare all groups, scores, corrected sources, timestamps, current heads, activity and recommendation readers twice. Preserve existing job arguments and conditional acknowledgement. | Isolate incompatible clients before merge. Hold through both gates. Use forward repair or a verified restore, matching old clients and deletion replay. |
 | **4D Profile** | Add the inference table and conditional validated synthesis branches, keys and indexes. Resolve business dependencies above. Verify exact profile revision IDs, synthesis links, evidence, summaries, citation slices, latest heads and pending request states before/after. Keep `RefreshTasteProfileJob(user_id, manual:)`, dispatcher and existing reassessment job contract. No-clearing/no-inference and valid generated no-pattern remain distinguishable. Test owner deletion with only an unpublished inference or synthesis, and retry with a pending publication. | Drain readers and writers. Require a verified recovery copy and a fallback capable of reading all retained history or hold and roll forward. |
-| **4E Closeout** | Verify combined workload regressions, concurrency, queued old payloads, restore replay and privacy. Confirm no historical or downstream accounting regressions. Search for obsolete readers and remove only superseded active plumbing. Account for every remaining processing dependency and duplicate key. Verify all four diagrams per workload. No automatic data sweep or destructive migration in closeout. | Rehearse cross-slice rollback and confirm production verification requirements before any release. Stubs are the required proof. If a future approved release needs live verification, agree budget/fixtures and use a bounded ordinary operation after matching live SHAs are verified. |
+| **4E Closeout** | Verify combined workload regressions, concurrency, queued old payloads, restore replay and privacy. Confirm no historical or downstream accounting regressions. Search for obsolete readers and remove only superseded active plumbing. Account for every remaining processing dependency and duplicate key. Verify the required diagrams per workload. No automatic data sweep or destructive migration in closeout. | Rehearse cross-slice rollback and confirm production verification requirements before any release. Stubs are the required proof. If a future approved release needs live verification, agree budget/fixtures and use a bounded ordinary operation after matching live SHAs are verified. |
 
 Each slice checks schema flags, representative row equality, mismatched composite FKs, orphan and duplicate detection, chosen current heads, and retrying the baseline migration on a copy. Verify business equivalence and recovery before any approved retirement. Retain valid new work. Do not down-migrate by deleting accepted or unaccepted content introduced after cutover. Render health and one completed worker job are separate checks. Include release baselines for size, locking time and old payload inventory as review evidence in each owning PR.
 
 ## Complexity and removal
 
 - Keep native RubyLLM Judge/Agent configuration and the existing technical response compatibility boundary. `ObtainFilmQualityJudgment` owns one independently useful output. Ratings adds persistence at the existing evidence checks. No generic interface or session framework is needed. Keep `AssignInitialFilmQualities`, `ScoreRatingQualities` and `RefreshTasteProfile` as their owning orchestrators. Extract the acceptance coordination from each orchestrator and retain aggregate mutation methods. The new acceptance services earn their place through locking, eligibility and transaction coordination.
-- Remove duplicate new response/body copies and assessment-to-assessment evidence reconstruction once normalized lookups and owning validation take over. Replace Ratings’ `EvidenceJudgmentSession` response collection and in-memory “previous assessment” retry path with direct native calls and committed dependencies. Preserve direct origin, explicit coverage, stable UUIDs and necessary historical evidence. Rework validators around persisted dependency scope and exact coverage instead of revalidating copied response collections.
+- Ratings 4C removes session collection, response copies and cross-assessment answer extraction. Checks use native calls and committed judgments. Interpretation validates coverage and exact origins. Scoring remains a separate deterministic policy.
 - Registry and Ratings can share conventions while their models stay independent. Registry preserves manual memberships and initial-only admission. Ratings has a private rating lineage, profile chronology and a separate scoring policy. Profile uses revisions with known publication order and needs no quality-set model. Use the existing `TasteProfileSynthesis` for validated processing and keep one technically valid native result in the inference and reference it from processing.
 - Film Analysis can later accept a validated film/cut-scoped submission from a human, Codex-assisted specialist, RubyLLM or a deterministic operation. Read exact approved dependency IDs, hold review findings and approvals against exact submissions or plans, and distinguish accepted knowledge from published brief. A render-only fix can reuse the reviewed knowledge revision. Define scheduling, retention and licensing in Increment 7. Private journals stay outside that pipeline.
 
@@ -475,22 +612,22 @@ Every production scenario starts via an eligible job, operator or ordinary appli
 
 | Scenario | Registry attribution | Ratings scoring | Glutton Profile |
 | --- | --- | --- | --- |
-| Unchanged inputs and policies | Initial assignment is ineligible once assigned. An eligible retry of an unapplied assessment reuses its batch and selection. Zero selected qualities remain unapplied. | Covered ordinary work is a no-op. An admitted replay resolves compatible judgments and assessment and returns equivalent scores. | Both ordinary and explicitly admitted refreshes keep the compatible inference, synthesis and revision after an identical journal resubmission. Zero dispatches, writes of new artefacts or reassessment enqueues. |
+| Unchanged inputs and policies | Initial assignment is ineligible once assigned. An eligible retry of an unapplied assessment reuses its batch and selection. Zero selected qualities remain unapplied. | Every admitted replay resolves compatible judgments and assessment and returns equivalent scores. | Both ordinary and explicitly admitted refreshes keep the compatible inference, synthesis and revision after an identical journal resubmission. Zero dispatches, writes of new artefacts or reassessment enqueues. |
 | Relevant evidence changes | For an unassigned film a changed source or relevant question definition can require a fresh judgment. A category-cap-only snapshot change requires selection only. | Changed notes on a new rating revision require its applicable journal judgment. A new published Profile affects eligible unresolved questions. Reuse unaffected coverage within the same lineage. | Changed journal evidence can require incremental inference, with retained citation mapping. Insufficient evidence clears deterministically when needed. |
 | Inference policy changes | For otherwise eligible films, obtain new judgments under the new version and assess before acceptance. | Refresh only the affected, applicable journal or Profile batches. Recompose and accept under active policies. | Rebuild with the active inference policy when applicable and sufficient evidence exists. Validate and publish if eligible. |
 | Interpretation policy changes | Reuse a compatible batch and rerun deterministic selection on an unassigned film. | Reuse covered judgments and recompose. If changed precedence opens additional eligible questions, resolve their coverage. | Reuse the compatible inference, including the inference behind the current revision. Reprocess citations and annotations and publish a replacement if eligible. |
 | Business policy changes | Initial-only eligibility still gates acceptance. There is no independent changed business policy rollout in 4B. A future separately authorised policy could accept from a compatible assessment where eligible. | Scoring-only reconciliation reuses the assessment and accepts a new set under the new formula. Retain the old set. | Publication follows existing rules in 4D. A future independently changing acceptance policy would validate eligibility from the compatible synthesis. |
 | Failure after a commit | Selection failure retains judgment. Acceptance failure retains both. No partial members or head. | Later profile call or composition failure leaves earlier batches. Write failure leaves the assessment and old scores. | Invalid citations or failed processing leave the inference and any captured request outstanding. Publication/enqueue failure leaves the validated synthesis and old head. |
-| Duplicate or concurrent execution | One accepted initial set. Competing manual assignment preserves its existing explicit outcome. Artefact insert checks converge on one compatible stored result. | Existing same-rating serialization plus acceptance checks prevent duplicate or regressive sets. A stale rating or impermissible coverage loses. | Equivalent replay reuses current publication; conflicting already-covered work is superseded. A changed head can still permit an eligible advance. Only publication enqueues reassessment. |
-| Legacy accepted state without independent inference | Observed membership remains without processing evidence. Accepted films keep initial-only admission. An eligible new attempt may incur one fresh call. | Preserve applied history and required explanations. No admission merely for missing batches. An otherwise eligible operation obtains new evidence as applicable. | Historical revisions and citations remain. A refresh of an otherwise eligible legacy profile may need fresh inference, even when a processing policy is the reason for admission. |
+| Duplicate or concurrent execution | One accepted initial set. Competing manual assignment preserves its existing explicit outcome. Artefact insert checks converge on one compatible stored result. | Existing same-rating serialization plus acceptance checks prevent duplicate or regressive sets. Stale ratings and stale relevant Profile revisions lose. | Equivalent replay reuses current publication; conflicting already-covered work is superseded. A changed head can still permit an eligible advance. Only publication enqueues reassessment. |
+| Legacy accepted state without independent inference | Observed membership remains without processing evidence. Accepted films keep initial-only admission. An eligible new attempt may incur one fresh call. | Preserve applied contributions and corrected sources. No admission merely for missing batches. An otherwise eligible operation obtains new evidence as applicable. | Historical revisions and citations remain. A refresh of an otherwise eligible legacy profile may need fresh inference, even when a processing policy is the reason for admission. |
 
 ### Review dispositions and remaining checks
 
 | Original finding | Revised disposition |
 | --- | --- |
 | Published revision incorrectly participates in inference reuse | Match the inference on owner, relevant journal evidence and inference policy. Keep exact prior revision and rating IDs in provenance. Use the publication checks above to prevent stale, duplicate or regressive acceptance. |
-| Historical embedded judgments become unavailable for inference reuse at cutover | Accepted trade-off. Preserve existing accepted records, required business evidence and admission against the frozen baseline. Create new separately persisted judgments only during otherwise eligible work. |
-| Outer policy checks can suppress eligible downstream work | Separate admission, stage compatibility and acceptance. Reconciliation can scope by accepted coverage and applicability for inference, interpretation and scoring changes. Jobs resolve the actual dependencies after admission. |
+| Historical embedded judgments become unavailable for inference reuse at cutover | Accepted trade-off. Preserve accepted business history. Resolve current evidence on independently authorised work. Create new separately persisted judgments only during otherwise eligible work. |
+| Outer policy checks can suppress eligible downstream work | Separate admission, stage compatibility and acceptance. Reconciliation can select candidate populations by applicability for inference, interpretation and scoring changes. Jobs resolve the actual dependencies after admission. |
 | Broken Film Analysis anchor | Link Film Analysis to the maintained artefact model and the increment’s own workflow design. |
 
 The maintainer approved equivalent journal compatibility through acceptance, the inference artefact name, the stable Profile parent and the work-management boundaries. Each owning slice must confirm exact constraints, lock ordering and a feasible approved release window from representative data. If a bounded cutover is infeasible, seek approval for an independently reviewed staged cutover.

@@ -50,7 +50,7 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
     assert_empty Request.all
     [ @target, @other_target ].each do |rating|
       assessment = rating.rating_quality_assessments.sole
-      assert_equal newest.id, assessment.profile_revision_id
+      assert_equal newest.id, assessment.taste_profile_revision_id
       assert_equal [ 3 ], assessment.rating_qualities.pluck(:score)
     end
   end
@@ -74,7 +74,7 @@ class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
     assert_nil perform_revision(newest).unhandled_error
     assert_empty Request.all
     [ @target, @other_target ].each do |rating|
-      assert_equal newest.id, rating.rating_quality_assessments.order(:id).last.profile_revision_id
+      assert_equal newest.id, rating.rating_quality_assessments.order(:id).last.taste_profile_revision_id
     end
   end
 

@@ -15,6 +15,8 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
   PROFILE_TASK = "ratings:reconcile_glutton_profile_policies"
 
   setup do
+    @scope = ENV["RATINGS_SCOPE"]
+    ENV["RATINGS_SCOPE"] = "journal"
     @adapter = RATING_JOB.queue_adapter
     @profile_adapter = PROFILE_JOB.queue_adapter
     RATING_JOB.queue_adapter = :good_job
@@ -32,6 +34,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
   end
 
   teardown do
+    ENV["RATINGS_SCOPE"] = @scope
     @threads.each { |thread| thread.kill.join if thread.alive? }
     GoodJob::Job.where.not(id: @existing_jobs).delete_all
     @user.destroy_with_activity!
@@ -69,7 +72,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     rating = rating_under_previous_policy("Concurrent film")
     publish_profile_under_previous_policy
 
-    ratings = concurrently { Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue! }
+    ratings = concurrently { Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!(scope: "journal") }
     assert_equal [ 1, 1 ], ratings.pluck(:eligible)
     assert_equal [ 0, 1 ], ratings.pluck(:enqueued).sort
     assert_equal [ rating.id ], rating_jobs.sole.serialized_params.fetch("arguments")
@@ -218,8 +221,8 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     release_provider << true
 
     accepted, duplicate = Timeout.timeout(5) { @threads.map(&:value) }
-    assert_equal accepted, rating.rating_quality_assessments.order(:id).last
-    assert_nil duplicate
+    assert_equal accepted, rating.reload.current_rating_quality_set
+    assert_equal accepted, duplicate
     assert_equal 2, rating.rating_quality_assessments.count
     assert_equal 1, requests.size
   end
@@ -251,7 +254,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
           "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
       end
       recovered = Timeout.timeout(5, Timeout::Error) { score.call }
-      assert_equal recovered, rating.rating_quality_assessments.order(:id).last
+      assert_equal recovered, rating.reload.current_rating_quality_set
       assert_equal 2, rating.rating_quality_assessments.count
     end
   end
@@ -268,7 +271,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     RATING_JOB.queue_adapter = adapter
 
     assert_no_difference -> { rating_jobs.count } do
-      assert_raises(ActiveJob::EnqueueError) { Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue! }
+      assert_raises(ActiveJob::EnqueueError) { Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!(scope: "journal") }
     end
     assert_equal previous, rating.rating_quality_assessments.sole
 
@@ -383,7 +386,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
       { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
         "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
     end
-    stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
+    stub_const(Ratings::QualityScoring::ScoreRatingQualities::JournalEvidenceJudge, :VERSION, "1") do
       score_with(rating, http)
     end
     rating

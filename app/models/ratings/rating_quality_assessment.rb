@@ -1,195 +1,99 @@
 module Ratings
   class RatingQualityAssessment < ApplicationRecord
+    module Determinations
+      REINFORCES = "reinforces".freeze
+      RULED_OUT = "ruled_out".freeze
+      EXCEPTION = "exception".freeze
+      PRAISES_EXECUTION = "praises_execution".freeze
+      CRITICISES_EXECUTION = "criticises_execution".freeze
+
+      PREFERENCE = [ REINFORCES, RULED_OUT, EXCEPTION ].freeze
+      JOURNAL = (PREFERENCE + [ PRAISES_EXECUTION, CRITICISES_EXECUTION ]).freeze
+    end
+
     belongs_to :rating
-    has_many :rating_qualities
-    attr_readonly :rating_id, :input, :output
+    belongs_to :film_quality_set, class_name: "Registry::FilmQualitySet"
+    belongs_to :journal_judgment, class_name: "RatingEvidenceJudgment", optional: true
+    belongs_to :taste_profile_revision, optional: true
+    has_many :rating_quality_sets
+    has_many :rating_qualities, through: :rating_quality_sets
 
-    validate :assessment_output
-
-    def self.record!(rating:, assessment:)
-      create!(rating:, input: assessment.input, output: assessment.result)
-    end
-
-    def quality_evidence
-      decisions = output.fetch("decisions")
-      quality_ids = output.fetch("qualities").keys.map(&:to_i)
-      direct = decisions.to_h { |decision| decision.values_at("quality_id", "determination") }
-      unless direct.size == decisions.size && direct.keys.sort == quality_ids.sort
-        raise Errors::QualityApplicationUnavailable
-      end
-
-      inferred = output.dig("implicit_assessment", "determinations") || {}
-      { quality_ids:, direct:, inferred: inferred.transform_keys(&:to_i) }
-    end
-
-    def profile_revision_id
-      output.dig("implicit_assessment", "profile_revision_id")
-    end
-
-    def covers_profile_revision?(revision_id)
-      applied_revision_id = profile_revision_id
-      revision_id.nil? || (applied_revision_id.present? && applied_revision_id >= revision_id)
-    end
-
-    def inherited_journal_assessment_id
-      output["explicit_source_evaluation_id"]
-    end
-
-    def uses_journal_policy?(policy)
-      output["question_policy"]&.except("version") == policy.except("version")
-    end
-
-    def profile_question_policy_outdated?(policy)
-      implicit = output["implicit_assessment"]
-      return false if implicit&.fetch("calls", []).blank?
-
-      implicit["question_policy"]&.except("version") != policy.except("version")
-    end
-
-    def journal_evidence_for_reassessment
-      return unless output.dig("question_policy", "questions").present?
-
-      output.slice("notes", "qualities", "calls", "decisions", "question_policy", "minimum_support",
-        "configuration", "model", "usage").merge("explicit_source_evaluation_id" => inherited_journal_assessment_id || id)
-    end
-
-    def profile_evidence_for_reassessment
-      implicit = output["implicit_assessment"]
-      return if implicit&.fetch("calls", []).blank?
-
-      implicit.merge("qualities" => output.fetch("qualities"), "evaluation_id" => id)
-    end
+    validates :composition_policy_version, presence: true
+    validate :complete_interpretation
 
     def readonly?
       super || persisted?
     end
 
+    def profile_judgments
+      RatingEvidenceJudgment.where(id: profile_origins.values.uniq)
+    end
+
+    def unresolved_ids
+      decisions.fetch(RatingEvidenceJudgment::Kinds::JOURNAL).select { |_, decision| decision.nil? }.keys
+    end
+
+    def resolved_evidence_for(quality_id)
+      journal = decisions.fetch(RatingEvidenceJudgment::Kinds::JOURNAL).fetch(quality_id)
+      return [ RatingQuality::ScoreSources::RATING_JOURNAL, journal ] unless journal.nil?
+
+      if profile_origins.present?
+        profile = decisions.fetch(RatingEvidenceJudgment::Kinds::PROFILE).fetch(quality_id)
+        return [ RatingQuality::ScoreSources::GLUTTON_PROFILE, profile ] unless profile.nil?
+      end
+
+      [ RatingQuality::ScoreSources::RATING, nil ]
+    end
+
     private
 
-    def assessment_output
-      errors.add(:output, :invalid) unless valid_output?
-    end
+    def complete_interpretation
+      return unless rating.present? && film_quality_set.present?
 
-    def valid_output?
-      return false unless output.is_a?(Hash) && rating.present?
-
-      notes, qualities, calls, decisions = output.values_at("notes", "qualities", "calls", "decisions")
-      return false unless valid_notes?(notes) && valid_qualities?(qualities)
-      return false unless decisions.is_a?(Array) && decisions.present?
-
-      direct = QualityScoring::InterpretQualityEvidence::PREFERENCE_QUESTIONS + QualityScoring::InterpretQualityEvidence::EXECUTION_QUESTIONS
-      probabilities = probabilities_by_id(calls)
-      return false unless probabilities
-
-      policy = output["question_policy"]
-      expected_ids = notes.present? ? qualities.keys.flat_map { |id| direct.map { |judgment| "notes_#{rating.id}_quality_#{id}_#{judgment}" } } : []
-      return false unless probabilities.keys.sort == expected_ids.sort
-      return false if notes.present? && !valid_policy?(policy, direct)
-
-      decisions.all? { |decision| valid_decision?(decision, notes, qualities, probabilities, direct, policy) } &&
-        valid_implicit_assessment?(qualities, decisions)
-    end
-
-    def valid_implicit_assessment?(qualities, decisions)
-      return true unless output.key?("implicit_assessment")
-
-      implicit = output["implicit_assessment"]
-      return false unless implicit.is_a?(Hash)
-
-      revision_id, profile, calls, determinations, policy = implicit.values_at(
-        "profile_revision_id", "profile", "calls", "determinations", "question_policy")
-      return false unless revision_id.is_a?(Integer) && profile.is_a?(String) && determinations.is_a?(Hash)
-      return false unless TasteProfileRevision.joins(:taste_profile)
-        .exists?(id: revision_id, profile:, taste_profiles: { user_id: rating.rating_film.user_id })
-
-      direct_ids = decisions.filter_map { |decision| decision.fetch("quality_id").to_s if decision["determination"].present? }
-      eligible_ids = profile.present? ? qualities.keys - direct_ids : []
-      judgments = QualityScoring::InterpretQualityEvidence::PREFERENCE_QUESTIONS
-      return calls == [] && determinations.empty? && implicit.fetch("source_evaluation_ids", {}) == {} if eligible_ids.empty?
-
-      probabilities = probabilities_by_id(calls)
-      expected_ids = eligible_ids.flat_map { |id| judgments.map { |judgment| "quality_#{id}_#{judgment}" } }
-      return false unless probabilities && probabilities.keys.sort == expected_ids.sort && valid_policy?(policy, judgments)
-      return false unless valid_profile_sources?(implicit, qualities, eligible_ids)
-
-      determinations == eligible_ids.filter_map do |id|
-        answers = judgments.index_with { |judgment| probabilities.fetch("quality_#{id}_#{judgment}") }
-        determination = QualityScoring::InterpretQualityEvidence.call(probabilities: answers, policy:, positive: false)
-        [ id, determination ] if determination.present?
-      end.to_h
-    end
-
-    def valid_profile_sources?(implicit, qualities, eligible_ids)
-      sources = implicit.fetch("source_evaluation_ids", {})
-      return false unless sources.is_a?(Hash) && (sources.keys - eligible_ids).empty? && sources.values.all?(Integer)
-      return true if sources.empty?
-
-      originals = self.class.where(rating_id:, id: sources.values.uniq).index_by(&:id)
-      sources.all? do |quality_id, source_id|
-        original = originals[source_id]
-        evidence = original&.profile_evidence_for_reassessment
-        evidence.present? && !original.profile_question_policy_outdated?(implicit.fetch("question_policy")) &&
-          evidence.fetch("profile_revision_id") == implicit.fetch("profile_revision_id") &&
-          evidence.fetch("qualities")[quality_id] == qualities.fetch(quality_id) &&
-          evidence.fetch("model") == implicit.fetch("model") &&
-          !evidence.fetch("source_evaluation_ids", {}).key?(quality_id) &&
-          profile_exchanges(evidence, quality_id) == profile_exchanges(implicit, quality_id)
+      unless film_quality_set.film_id == rating.rating_film.film_id &&
+          definitions.is_a?(Hash) && definitions.keys.sort == film_quality_set.film_qualities.pluck(:quality_id).map(&:to_s).sort &&
+          decisions.is_a?(Hash) && RatingEvidenceJudgment::Kinds::ALL.all? { |kind| decisions[kind].is_a?(Hash) } &&
+          profile_origins.is_a?(Hash)
+        errors.add(:definitions, :invalid)
+        return
       end
+      errors.add(:journal_judgment, :invalid) unless valid_journal?
+      errors.add(:profile_origins, :invalid) unless valid_profile?
     end
 
-    def profile_exchanges(evidence, quality_id)
-      evidence.fetch("calls").flatten(1).select { |exchange| exchange.fetch("id").start_with?("quality_#{quality_id}_") }
+    def valid_journal?
+      journal = decisions.fetch(RatingEvidenceJudgment::Kinds::JOURNAL)
+      return false unless journal.keys.sort == definitions.keys.sort
+      return journal.values.all?(&:nil?) && journal_judgment.nil? if rating.notes.blank?
+
+      journal_judgment&.kind == RatingEvidenceJudgment::Kinds::JOURNAL && journal_judgment.rating_id == rating_id &&
+        journal_judgment.input.fetch("qualities") == definitions &&
+        (journal.values.compact - Determinations::JOURNAL).empty?
     end
 
-    def probabilities_by_id(calls)
-      return unless calls.is_a?(Array) && calls.all? { |call| call.is_a?(Array) && call.present? }
-
-      exchanges = calls.flatten(1)
-      return unless exchanges.all? do |exchange|
-        next false unless exchange.is_a?(Hash) && exchange["id"].is_a?(String) && exchange["question"].present?
-
-        result = exchange["result"]
-        result.is_a?(Hash) && result["noul"].is_a?(Numeric) && result["noul"].between?(0, 1)
+    def valid_profile?
+      profile = decisions.fetch(RatingEvidenceJudgment::Kinds::PROFILE)
+      if taste_profile_revision.present?
+        return false if unresolved_ids.empty? || taste_profile_revision.taste_profile.user_id != rating.rating_film.user_id
       end
+      return profile.empty? && profile_origins.empty? if taste_profile_revision&.profile.blank?
+      return false unless profile.keys.sort == unresolved_ids.sort &&
+        (profile.values.compact - Determinations::PREFERENCE).empty?
 
-      probabilities = exchanges.to_h { |exchange| [ exchange.fetch("id"), exchange.fetch("result").fetch("noul") ] }
-      probabilities if probabilities.size == exchanges.size
-    end
+      batches = profile_judgments.to_a
+      expected = {}
+      profile.each_key do |id|
+        batch = batches.find do |candidate|
+          ids = candidate.question_ids(id).values
+          ids.present? && ids.all? { |key| profile_origins[key] == candidate.id }
+        end
+        return false unless batch&.kind == RatingEvidenceJudgment::Kinds::PROFILE && batch.rating_film_id == rating.rating_film_id &&
+          batch.taste_profile_revision_id == taste_profile_revision_id && batch.input.fetch("reaction") == rating.reaction &&
+          batch.input.fetch("qualities")[id] == definitions.fetch(id)
 
-    def valid_policy?(policy, judgments)
-      return false unless policy.is_a?(Hash) && policy["questions"].is_a?(Hash) && policy["questions"].keys.sort == judgments.sort
-
-      high, competing = policy.values_at("minimum_support", "competing_support")
-      high.is_a?(Numeric) && competing.is_a?(Numeric) && competing.between?(0, high) && high <= 1
-    end
-
-    def valid_notes?(notes)
-      expected = rating.notes.present? ? { rating.id.to_s => rating.notes } : {}
-      notes == expected
-    end
-
-    def valid_qualities?(qualities)
-      qualities.is_a?(Hash) && qualities.present? && qualities.all? do |id, definition|
-        id.match?(/\A[1-9]\d*\z/) && definition.is_a?(Hash) && definition["name"].is_a?(String) &&
-          definition["name"].present? && definition.key?("match_rule") && definition.key?("not_sufficient")
+        expected.merge!(batch.question_ids(id).values.index_with(batch.id))
       end
-    end
-
-    def valid_decision?(decision, notes, qualities, probabilities, judgments, policy)
-      return false unless decision.is_a?(Hash) && decision.key?("determination")
-
-      quality_id, determination, supporting_ids, result_ids = decision.values_at(
-        "quality_id", "determination", "supporting_rating_ids", "result_ids")
-      return false unless quality_id.is_a?(Integer) && qualities.key?(quality_id.to_s)
-      return determination.nil? && supporting_ids == [] && result_ids == [] if notes.empty?
-
-      ids = judgments.index_with { |judgment| "notes_#{rating.id}_quality_#{quality_id}_#{judgment}" }
-      return false unless result_ids.is_a?(Array) && result_ids.sort == ids.values.sort
-
-      answers = ids.transform_values { |id| probabilities.fetch(id) }
-      expected = QualityScoring::InterpretQualityEvidence.call(probabilities: answers, policy:,
-        positive: RatingQualityScores::UNEXPRESSED.fetch(rating.value).positive?)
-      determination == expected && supporting_ids == (expected.present? ? [ rating.id ] : [])
+      expected == profile_origins
     end
   end
 end

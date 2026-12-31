@@ -1,0 +1,37 @@
+-- Every difference count must be zero. Drop the views before any DDL.
+\set ON_ERROR_STOP on
+CREATE TEMP VIEW observed AS SELECT rating_id,id,comparison_at FROM rating_quality_sets
+  WHERE baseline_observed_at IS NOT NULL AND rating_quality_assessment_id IS NULL AND scoring_policy_version IS NULL;
+CREATE TEMP VIEW expected_members AS SELECT q.id,q.rating_id,q.rating_quality_assessment_id,q.quality_id,
+  q.score,e.source,q.created_at,q.updated_at FROM before_members q JOIN expected_sources e USING(id);
+CREATE TEMP VIEW actual_members AS SELECT q.id,s.rating_id,s.id AS set_id,q.quality_id,
+  q.score,q.score_source,q.created_at,q.updated_at FROM rating_qualities q JOIN observed s ON s.id=q.rating_quality_set_id;
+SELECT count(*) AS wrong_heads FROM ratings r LEFT JOIN
+  (SELECT rating_id,max(id) head FROM before_groups GROUP BY 1) h ON r.id=h.rating_id
+WHERE current_rating_quality_set_id IS DISTINCT FROM head;
+SELECT count(*) AS group_differences FROM ((TABLE observed EXCEPT ALL TABLE before_groups)
+  UNION ALL (TABLE before_groups EXCEPT ALL TABLE observed)) d;
+SELECT count(*) AS membership_differences FROM ((TABLE expected_members EXCEPT ALL TABLE actual_members)
+  UNION ALL (TABLE actual_members EXCEPT ALL TABLE expected_members)) d;
+SELECT count(*) AS rating_differences FROM (
+  (TABLE before_ratings EXCEPT ALL SELECT id,rating_film_id,value,notes,created_at,updated_at FROM ratings)
+  UNION ALL (SELECT id,rating_film_id,value,notes,created_at,updated_at FROM ratings EXCEPT ALL TABLE before_ratings)) d;
+SELECT count(*) AS profile_differences FROM ((TABLE before_profiles EXCEPT ALL TABLE taste_profile_revisions)
+  UNION ALL (TABLE taste_profile_revisions EXCEPT ALL TABLE before_profiles)) d;
+SELECT count(*) AS request_differences FROM ((TABLE before_requests EXCEPT ALL TABLE rating_quality_reassessment_requests)
+  UNION ALL (TABLE rating_quality_reassessment_requests EXCEPT ALL TABLE before_requests)) d;
+SELECT count(*) AS refresh_differences FROM ((TABLE before_refreshes EXCEPT ALL TABLE taste_profile_refresh_requests)
+  UNION ALL (TABLE taste_profile_refresh_requests EXCEPT ALL TABLE before_refreshes)) d;
+SELECT count(*) AS job_differences FROM ((TABLE before_jobs EXCEPT ALL TABLE job_state)
+  UNION ALL (TABLE job_state EXCEPT ALL TABLE before_jobs)) d;
+SELECT count(*) AS execution_differences FROM ((TABLE before_executions EXCEPT ALL TABLE execution_state)
+  UNION ALL (TABLE execution_state EXCEPT ALL TABLE before_executions)) d;
+SELECT count(*) AS pending_work_differences FROM ((TABLE before_pending EXCEPT ALL TABLE pending_work)
+  UNION ALL (TABLE pending_work EXCEPT ALL TABLE before_pending)) d;
+SELECT (SELECT count(*) FROM rating_evidence_judgments) judgments,
+ (SELECT count(*) FROM rating_quality_sets WHERE baseline_observed_at IS NULL) generated,
+ (SELECT count(*) FROM rating_qualities) - (SELECT count(*) FROM before_members) score_difference,
+ (SELECT count(*) FROM pg_constraint WHERE NOT convalidated) invalid_constraints,
+ (SELECT count(*) FROM pg_index WHERE NOT indisvalid OR NOT indisready) invalid_indexes;
+SELECT last_value,is_called,(SELECT max(id) FROM rating_quality_sets) AS maximum FROM rating_quality_sets_id_seq;
+DROP VIEW actual_members, expected_members, observed;

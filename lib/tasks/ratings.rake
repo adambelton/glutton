@@ -1,7 +1,7 @@
 namespace :ratings do
-  desc "Queue eligible ratings with outdated assessment policies"
+  desc "Queue current ratings in RATINGS_SCOPE (journal, profile, composition or scoring)"
   task reconcile_quality_assessment_policies: [ :environment, :confirm_policy_reconciliation ] do
-    counts = Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
+    counts = Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!(scope: ENV.fetch("RATINGS_SCOPE"))
     puts "eligible=#{counts.fetch(:eligible)} enqueued=#{counts.fetch(:enqueued)}"
   rescue StandardError => error
     abort "Rating quality reconciliation failed (#{error.class.name}). Earlier records may have committed. Safe to rerun."

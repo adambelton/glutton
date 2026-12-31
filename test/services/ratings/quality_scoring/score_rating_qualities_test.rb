@@ -8,6 +8,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
   include TasteProfileTransportStub
   include RatingsEvidenceStub
 
+  Score = Ratings::QualityScoring::ScoreRatingQualities
+
   setup do
     @film = Registry::Film.create!(title: "Assessed film")
     @user = Identity::UserGuest.create!
@@ -31,16 +33,16 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end
 
-    assessment = assess(rating, http)
+    set = assess(rating, http)
 
-    assert_equal 0.80, assessment.reload.output.fetch("minimum_support")
+    assert_equal 10, set.rating_quality_assessment.journal_judgment.probabilities.size
     assert_equal 10, requests.sole.fetch(:questions).size
     assert_equal [ :notes, :qualities ], requests.sole.fetch(:state).keys.sort
     assert_includes requests.sole.fetch(:questions).fetch("notes_#{rating.id}_quality_#{@quality.id}_reinforces").fetch("instructions"),
       "contribute to why the viewer liked the film"
-    assert_equal [ rating.id ], assessment.output.fetch("decisions").first.fetch("supporting_rating_ids")
-    assert_equal({ @quality.id => 5, @other_quality.id => 2 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
-    assert_nil assess(rating, no_call_http)
+    assert_equal rating, set.rating_quality_assessment.journal_judgment.rating
+    assert_equal({ @quality.id => 5, @other_quality.id => 2 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
   end
 
   test "a film with 28 qualities and three expressions fits the Ratings request guard" do
@@ -54,10 +56,10 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     rating = submit([ "Dread builds slowly.", "The sound stood out.", "I liked the atmosphere." ])
     http = Http.new { |payload| response(payload.fetch("questions")) }
 
-    assessment = assess(rating, http)
+    set = assess(rating, http)
 
     assert_equal 140, JSON.parse(http.requests.sole.body).fetch("questions").size
-    assert_equal 28, assessment.rating_qualities.count
+    assert_equal 28, set.rating_qualities.count
   end
 
   test "maximum-length multiline notes fit in one request" do
@@ -73,16 +75,16 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       response(payload.fetch("questions")).merge("usage" => { "input_tokens" => JSON.generate(payload).bytesize / 2, "output_tokens" => 2 })
     end
 
-    assessment = assess(rating, http)
+    set = assess(rating, http)
 
     assert_equal 1, http.requests.size
     sent = http.requests.map { |request| JSON.parse(request.body) }
     assert_equal 140, sent.sum { |payload| payload.fetch("questions").size }
-    assert_equal sent, assessment.input.pluck("request")
-    assert_equal 28, assessment.rating_qualities.count
+    assert_equal sent.sole.fetch("questions"), set.rating_quality_assessment.journal_judgment.input.fetch("questions")
+    assert_equal 28, set.rating_qualities.count
   end
 
-  test "assesses only qualities without direct evidence against the captured profile" do
+  test "assesses only qualities without journal evidence against the captured profile" do
     rating = submit([ "Dread builds slowly." ])
     add_profile_evidence(@user)
     revision = publish_profile
@@ -103,111 +105,113 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       end
     end
 
-    assessment = assess(rating, http)
+    set = assess(rating, http)
 
     assert_equal 2, phases.size
-    assert_equal revision.id, assessment.output.dig("implicit_assessment", "profile_revision_id")
+    assert_equal revision.id, set.rating_quality_assessment.taste_profile_revision_id
     assert_equal({ @quality.id => [ "rating_journal", 5 ], @other_quality.id => [ "glutton_profile", 3 ] },
-      assessment.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
-    assert_nil assess(rating, no_call_http)
+      set.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
+    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
   end
 
-  test "a changed profile question policy reuses the journal for the same profile revision" do
+  test "a Profile policy change reuses journal evidence and invalidates only Profile groups" do
     rating = submit([ "Dread builds slowly." ])
-    add_profile_evidence(@user)
-    revision = publish_profile
-    policy = Ratings::QualityScoring::ProfileEvidenceJudge
-    original_policy = policy.method(:question_policy)
-    older_policy = original_policy.call.merge("minimum_support" => 0.85)
-    policy.define_singleton_method(:question_policy) { older_policy }
-    original = assess(rating, ratings_http { |questions:, **| response(questions) })
-    policy.define_singleton_method(:question_policy, original_policy)
-
-    assert_enqueued_with(job: Ratings::AssessRatingQualitiesJob, args: [ rating.id ]) do
-      Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
-    end
-    http = ratings_http do |questions:, phase:, **|
-      assert_equal "assess-implicit-quality-evidence", phase
-      response(questions, questions.keys.grep(/_reinforces\z/).index_with(0.80))
-    end
-    updated = assess(rating, http)
-
-    assert_equal revision.id, updated.profile_revision_id
-    assert_equal [ "assess-implicit-quality-evidence" ], updated.input.pluck("phase")
-    assert_equal original.id, updated.inherited_journal_assessment_id
-    assert_nil updated.output.dig("implicit_assessment", "source_evaluation_ids")
-    assert_equal [ 2, 2 ], original.rating_qualities.pluck(:score)
-    assert_equal [ 3, 3 ], updated.rating_qualities.pluck(:score)
-    assert_nil assess(rating, no_call_http)
-    assert_no_enqueued_jobs(only: Ratings::AssessRatingQualitiesJob) do
-      Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
-    end
-  ensure
-    policy.define_singleton_method(:question_policy, original_policy) if original_policy
-  end
-
-  test "changing both policies reruns the journal and all unresolved profile questions" do
-    rating = submit([ "The tension stayed with me." ])
     add_profile_evidence(@user)
     publish_profile
-    policy = Ratings::QualityScoring::ProfileEvidenceJudge
-    current_policy = policy.method(:question_policy)
-    older_policy = current_policy.call.merge("minimum_support" => 0.85)
-    policy.define_singleton_method(:question_policy) { older_policy }
-    http = ratings_http do |questions:, phase:, **|
-      supported = phase == "assess-explicit-quality-evidence" ? { "notes_#{rating.id}_quality_#{@quality.id}_reinforces" => 0.90 } : {}
-      response(questions, supported)
+    original = assess(rating, ratings_http { |questions:, **| response(questions) })
+    policy = Score::ProfileEvidenceJudge
+    active = policy.method(:question_policy)
+    candidate = active.call.merge("version" => "2")
+    candidate.fetch("questions")["additional_context"] = { "type" => "noul", "instructions" => "Is the context clear?" }
+    stub_const(policy, :VERSION, "2") do
+      policy.define_singleton_method(:question_policy) { candidate }
+      http = ratings_http do |questions:, state:, **|
+        assert state.key?(:taste_profile)
+        response(questions, questions.keys.grep(/_reinforces$/).index_with(0.80))
+      end
+      replacement = assess(rating, http)
+      assert_equal 1, http.requests.size
+      assert_equal original.rating_quality_assessment.journal_judgment_id, replacement.rating_quality_assessment.journal_judgment_id
+      assert_equal [ 2, 2 ], original.rating_qualities.pluck(:score)
+      assert_equal [ 3, 3 ], replacement.rating_qualities.pluck(:score)
+      batch = replacement.rating_quality_assessment.profile_judgments.sole
+      requested = JSON.parse(http.requests.sole.body).fetch("questions")
+      assert_equal requested, batch.input.fetch("questions")
+      assert_equal requested.keys.sort, batch.probabilities.keys.sort
+      assert_equal requested.keys.index_with(batch.id), replacement.rating_quality_assessment.profile_origins
+      assert_includes batch.answers_for(@quality.id), "additional_context"
+      missing = "quality_#{@quality.id}_additional_context"
+      assert_raises(ActiveRecord::RecordInvalid) do
+        rating.rating_evidence_judgments.create!(kind: "profile", rating_film: @rating_film,
+          taste_profile_revision: batch.taste_profile_revision, model: batch.model, inference_policy_version: "2",
+          input: batch.input.merge("questions" => requested.except(missing)), provenance: batch.provenance,
+          probabilities: batch.probabilities.except(missing))
+      end
+      assert_equal replacement, assess(rating, no_call_http)
     end
-    stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
-      assess(rating, http)
-    end
-    policy.define_singleton_method(:question_policy, current_policy)
-
-    updated = assess(rating, http)
-
-    assert_equal [ "assess-explicit-quality-evidence", "assess-implicit-quality-evidence" ], updated.input.pluck("phase")
-    assert_nil updated.inherited_journal_assessment_id
-    assert_nil updated.output.dig("implicit_assessment", "source_evaluation_ids")
-    assert_equal [ @other_quality.id.to_s ], updated.input.last.dig("request", "state", "qualities").keys
   ensure
-    policy.define_singleton_method(:question_policy, current_policy) if current_policy
+    policy.define_singleton_method(:question_policy, active) if active
   end
 
-  test "profile reassessment preserves explicit judgments when the initial assessment publishes during JEV work" do
+  test "a scoring change reuses interpretation and composition changes reuse both judgments" do
     rating = submit([ "Dread builds slowly." ])
     add_profile_evidence(@user)
-    revision = publish_profile
-    rating_id = rating.id
-    initial = nil
-    phases = []
-    http = ratings_http do |state:, questions:, phase:|
-      phases << phase
-      if phase == "assess-explicit-quality-evidence"
-        initial_http = ratings_http(&lambda do |questions:, **|
-          response(questions, { "notes_#{rating_id}_quality_#{@quality.id}_reinforces" => 0.99 })
-        end)
-        # Record an initial assessment that started before the profile was published.
-        initial_assessment = with_typesafe_http(initial_http) do
-          judgment_session = Ratings::QualityScoring::EvidenceJudgmentSession.new
-          Ratings::QualityScoring::AssessRatingQualities.new(notes: state.fetch(:notes),
-            qualities: state.fetch(:qualities), rating_value: rating.value, profile_revision_id: nil, profile: nil, trace_id: nil).call(judgment_session:)
-        end
-        initial = Ratings::RatingQualityAssessment.record!(rating:, assessment: initial_assessment)
-        rating.apply_quality_assessment!(assessment: initial)
-        response(questions, { "notes_#{rating_id}_quality_#{@other_quality.id}_reinforces" => 0.99 })
-      else
-        response(questions, questions.keys.grep(/_reinforces\z/).index_with(0.99))
+    publish_profile
+    first = assess(rating, ratings_http { |questions:, **| response(questions) })
+    assert_equal 2, rating.rating_evidence_judgments.count
+    stub_const(Ratings::RatingQualityScores, :VERSION, "2") do
+      rescored = assess(rating, no_call_http)
+      assert_equal first.rating_quality_assessment, rescored.rating_quality_assessment
+      refute_equal first, rescored
+      assert_equal "2", rescored.scoring_policy_version
+      stub_const(Score::AssessRatingQualities, :VERSION, "2") do
+        recomposed = assess(rating, no_call_http)
+        refute_equal first.rating_quality_assessment, recomposed.rating_quality_assessment
+        assert_equal first.rating_quality_assessment.profile_origins, recomposed.rating_quality_assessment.profile_origins
+        assert_equal recomposed, assess(rating, no_call_http)
+        assert_equal recomposed, rating.reload.current_rating_quality_set
       end
     end
+    assert_equal 2, rating.rating_evidence_judgments.count
+    assert_equal 2, rating.rating_quality_assessments.count
+    assert_equal 3, rating.rating_quality_sets.count
+    assert_equal 6, rating.rating_quality_sets.sum { |set| set.rating_qualities.count }
+    assert_equal rating.current_rating_quality_set.rating_qualities.ids.sort, rating.rating_qualities.ids.sort
+    assert_equal 2, rating.rating_qualities.count
+  end
 
-    result = assess(rating, http)
+  test "fully resolved journal ignores a later profile publication" do
+    rating = submit([ "Dread and isolation were great." ])
+    first = assess(rating, ratings_http { |questions:, **| response(questions, questions.keys.grep(/_reinforces$/).index_with(0.9)) })
+    add_profile_evidence(@user)
+    publish_profile
+    assert_equal first, assess(rating, no_call_http)
+    assert_nil first.rating_quality_assessment.taste_profile_revision_id
+    assert_equal 1, rating.rating_evidence_judgments.count
+    assert_equal 1, rating.rating_quality_assessments.count
+    assert_equal 1, rating.rating_quality_sets.count
+  end
 
-    assert_equal [ "assess-explicit-quality-evidence", "assess-implicit-quality-evidence", "assess-implicit-quality-evidence" ], phases
-    assert_equal revision.id, result.profile_revision_id
-    assert_equal initial.id, result.output.fetch("explicit_source_evaluation_id")
-    assert_nil result.output.fetch("usage")
-    assert_equal({ @quality.id => 5, @other_quality.id => 3 }, result.rating_qualities.pluck(:quality_id, :score).to_h)
-    assert_equal({ @quality.id => 5, @other_quality.id => 2 }, initial.rating_qualities.pluck(:quality_id, :score).to_h)
+  test "same-lineage revisions extend Profile groups while a changed reaction invalidates them" do
+    rating = submit([ "Dread worked." ])
+    add_profile_evidence(@user)
+    publish_profile
+    http = ratings_http do |questions:, **|
+      response(questions, { "notes_#{rating.id}_quality_#{@quality.id}_reinforces" => 0.91 })
+    end
+    original = assess(rating, http).rating_quality_assessment
+    revised = @rating_film.revise_rating!(previous_rating_id: rating.id, value: "pretty_good", notes: "Uncertain.")
+    replacement = assess(revised, http).rating_quality_assessment
+    assert_equal [ @quality.id.to_s ], JSON.parse(http.requests.last.body).dig("state", "qualities").keys
+    assert_equal 4, http.requests.count
+    assert_equal 6, replacement.profile_origins.size
+    assert_equal original.profile_origins, replacement.profile_origins.slice(*original.profile_origins.keys)
+    assert_equal [ rating.id, revised.id ].sort, replacement.profile_judgments.pluck(:rating_id).sort
+    changed = @rating_film.revise_rating!(previous_rating_id: revised.id, value: "garbage")
+    result = assess(changed, http)
+    assert_equal 5, http.requests.count
+    assert_equal 2, JSON.parse(http.requests.last.body).dig("state", "qualities").size
+    assert_equal changed, result.rating_quality_assessment.profile_judgments.sole.rating
   end
 
   test "a newer cleared revision replaces an older applied profile and preserves score history" do
@@ -215,30 +219,28 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     revision = publish_profile
     rating = @rating_film.revise_rating!(previous_rating_id: previous.id, value: Ratings::Rating::Values::NOT_FOR_ME)
-    http = ratings_http do |state:, questions:, phase:|
-      assert_equal "assess-implicit-quality-evidence", phase
+    http = ratings_http do |state:, questions:|
+      assert state.key?(:taste_profile)
       assert_equal revision.profile, state.fetch(:taste_profile)
-      cleared = publish_profile
-      assert_empty cleared.profile
       response(questions, { "quality_#{@quality.id}_reinforces" => 0.80, "quality_#{@other_quality.id}_reinforces" => 0.79 })
     end
 
-    assessment = assess(rating, http)
+    set = assess(rating, http)
 
-    assert_equal revision.id, assessment.output.dig("implicit_assessment", "profile_revision_id")
-    assert_equal({ @quality.id => -3, @other_quality.id => -1 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal revision.id, set.rating_quality_assessment.taste_profile_revision_id
+    assert_equal({ @quality.id => -3, @other_quality.id => -1 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
 
-    next_evaluation = assess(rating, no_call_http)
-    assert_empty next_evaluation.output.dig("implicit_assessment", "calls")
-    assert_equal [ -1, -1 ], next_evaluation.rating_qualities.pluck(:score)
-    assert_equal [ -3, -1 ], assessment.rating_qualities.order(:quality_id).pluck(:score)
-    assert_nil assess(rating, no_call_http)
+    cleared = publish_profile
+    assert_empty cleared.profile
+    cleared_set = assess(rating, no_call_http)
+    assert_empty cleared_set.rating_quality_assessment.profile_origins
+    assert_equal [ -1, -1 ], cleared_set.rating_qualities.pluck(:score)
+    assert_equal [ -3, -1 ], set.rating_qualities.order(:quality_id).pluck(:score)
+    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
 
-    older_assessment = Struct.new(:result, :input).new(assessment.output, [])
-    older_assessment = Ratings::RatingQualityAssessment.record!(rating:, assessment: older_assessment)
-    assert_no_difference "Ratings::RatingQuality.count" do
-      assert_nil rating.apply_quality_assessment!(assessment: older_assessment)
-    end
+    assert_nil Score::AcceptRatingQualityScores.call(rating:, assessment: set.rating_quality_assessment,
+      expected_head: cleared_set.id, scoring_version: Ratings::RatingQualityScores::VERSION)
+    assert_equal cleared_set, rating.reload.current_rating_quality_set
   end
 
   test "an older assessment finishing last cannot publish over a newer profile revision" do
@@ -246,22 +248,23 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     publish_profile
     rating = @rating_film.revise_rating!(previous_rating_id: previous.id, value: Ratings::Rating::Values::BRILLIANT)
-    newer_assessment = nil
+    newer_set = nil
     http = ratings_http do |questions:, **|
       cleared = publish_profile
-      newer_assessment = assess(rating, no_call_http)
-      assert_equal cleared.id, newer_assessment.output.dig("implicit_assessment", "profile_revision_id")
+      newer_set = assess(rating, no_call_http)
+      assert_equal cleared.id, newer_set.rating_quality_assessment.taste_profile_revision_id
       response(questions, questions.keys.grep(/_reinforces\z/).index_with(0.99))
     end
 
     result = assess(rating, http)
 
     assert_nil result
-    assert_equal newer_assessment, rating.rating_quality_assessments.sole
-    assert_equal [ 2, 2 ], newer_assessment.rating_qualities.pluck(:score)
+    assert_equal newer_set, rating.rating_quality_sets.sole
+    assert_equal 2, rating.rating_quality_assessments.count
+    assert_equal [ 2, 2 ], newer_set.rating_qualities.pluck(:score)
   end
 
-  test "a direct exception outweighs execution criticism and conflicting direct judgments fall back to profile" do
+  test "a journal exception outweighs execution criticism and conflicting journal judgments fall back to profile" do
     rating = @rating_film.submit_rating!(value: "garbage",
       notes: "I love practical effects, but the movement looked rubbery.")
     add_profile_evidence(@user)
@@ -283,14 +286,14 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       end
     end
 
-    assessment = assess(rating, http)
+    set = assess(rating, http)
 
-    assert_equal({ @quality.id => 5, @other_quality.id => 0 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal({ @quality.id => 5, @other_quality.id => 0 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ "rating_journal" => 1, "glutton_profile" => 1, "rating" => 0 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
   end
 
-  test "execution praise provides an inferred uplift and a direct exclusion overrides profile evidence" do
+  test "journal execution praise earns three points and journal exclusion overrides Profile evidence" do
     rating = @rating_film.submit_rating!(value: "pretty_good",
       notes: "The effects looked great. Isolation did not affect my rating.")
     add_profile_evidence(@user)
@@ -303,41 +306,12 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end
 
-    assessment = assess(rating, http)
+    set = assess(rating, http)
 
     assert_equal({ @quality.id => [ "rating_journal", 3 ], @other_quality.id => [ "rating_journal", 0 ] },
-      assessment.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
+      set.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
     assert_equal({ "rating_journal" => 2, "glutton_profile" => 0, "rating" => 0 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
-  end
-
-  test "the database supplies score sources on inserts from a worker writing only classifications" do
-    baseline_quality = quality_categories(:tone).qualities.create!(name: "Bleakness")
-    observed_film_quality(film: @film, quality: baseline_quality)
-    rating = submit([ "The practical effects were great." ])
-    add_profile_evidence(@user)
-    publish_profile
-    http = ratings_http do |questions:, phase:, **|
-      supported = if phase == "assess-explicit-quality-evidence"
-        "notes_#{rating.id}_quality_#{@quality.id}_praises_execution"
-      else
-        "quality_#{@other_quality.id}_reinforces"
-      end
-      response(questions, { supported => 0.95 })
-    end
-    applied = assess(rating, http)
-    assessment = Struct.new(:input, :result).new(applied.input, applied.output)
-    legacy_evaluation = Ratings::RatingQualityAssessment.record!(rating:, assessment:)
-    legacy_evaluation.rating_qualities.insert_all!(applied.rating_qualities.map do |quality_score|
-      { rating_id: rating.id, quality_id: quality_score.quality_id,
-        classification: quality_score.classification, score: quality_score.score }
-    end)
-
-    sources = { @quality.id => "rating_journal", @other_quality.id => "glutton_profile", baseline_quality.id => "rating" }
-    assert_equal sources, legacy_evaluation.rating_qualities.pluck(:quality_id, :score_source).to_h
-
-    legacy_evaluation.rating_qualities.update_all(score_source: nil)
-    assert_equal sources, legacy_evaluation.rating_qualities.pluck(:quality_id, :score_source).to_h
   end
 
   test "disliking a quality in a positive film records negative points and execution criticism records zero" do
@@ -350,9 +324,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end
 
-    assessment = assess(rating, http)
+    set = assess(rating, http)
 
-    assert_equal({ @quality.id => -5, @other_quality.id => 0 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal({ @quality.id => -5, @other_quality.id => 0 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
   end
 
   test "valuing a quality earns three points in a negatively rated film even when execution is also criticised" do
@@ -369,9 +343,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end
 
-    assessment = assess(rating, http)
+    set = assess(rating, http)
 
-    assert_equal({ @quality.id => 3, @other_quality.id => 0 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_equal({ @quality.id => 3, @other_quality.id => 0 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ "rating_journal" => 2, "glutton_profile" => 0, "rating" => 0 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
   end
@@ -381,35 +355,33 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     profile = publish_profile
     rating = @rating_film.revise_rating!(previous_rating_id: previous.id, value: "not_for_me", notes: previous.notes)
-    http = ratings_http do |questions:, phase:, **|
-      probabilities = if phase == "assess-explicit-quality-evidence"
+    http = ratings_http do |questions:, state:, **|
+      probabilities = if state.key?(:notes)
         { "notes_#{rating.id}_quality_#{@quality.id}_praises_execution" => 0.90 }
       else
         {}
       end
       response(questions, probabilities)
     end
-    older = stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
+    older = stub_const(Ratings::QualityScoring::ScoreRatingQualities::JournalEvidenceJudge, :VERSION, "1") do
       assess(rating, http)
     end
-    assert_equal profile.id, older.profile_revision_id
-    assert_equal [ -1, -1 ], older.rating_qualities.pluck(:score)
+    assert_equal profile.id, older.rating_quality_assessment.taste_profile_revision_id
+    assert_equal [ -1, 3 ], older.rating_qualities.pluck(:score).sort
 
     failed = ratings_http { raise Net::ReadTimeout }
     assert_raises Ratings::Errors::QualityAssessmentFailed do
       assess(rating, failed)
     end
-    assert_equal older, rating.rating_quality_assessments.sole
+    assert_equal older, rating.rating_quality_sets.sole
 
     replacement = assess(rating, http)
-    assert_equal profile.id, replacement.profile_revision_id
-    assert_equal [ "assess-explicit-quality-evidence" ], replacement.input.pluck("phase")
-    assert_nil replacement.inherited_journal_assessment_id
-    assert_equal({ @other_quality.id.to_s => older.id }, replacement.output.dig("implicit_assessment", "source_evaluation_ids"))
-    assert_nil replacement.output.dig("implicit_assessment", "usage")
+    assert_equal profile.id, replacement.rating_quality_assessment.taste_profile_revision_id
+    assert_equal 3, http.requests.count
+    assert_equal older.rating_quality_assessment.profile_origins, replacement.rating_quality_assessment.profile_origins
     assert_equal({ @quality.id => 3, @other_quality.id => -1 }, replacement.rating_qualities.pluck(:quality_id, :score).to_h)
-    assert_equal [ -1, -1 ], older.rating_qualities.pluck(:score)
-    assert_nil assess(rating, no_call_http)
+    assert_equal [ -1, 3 ], older.rating_qualities.pluck(:score).sort
+    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
   end
 
   test "a changed journal policy queries the profile only for newly unresolved qualities" do
@@ -418,19 +390,19 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     rating = submit([ "The atmosphere and isolation stood out." ])
     add_profile_evidence(@user)
     publish_profile
-    old_http = ratings_http do |questions:, phase:, **|
-      supported = if phase == "assess-explicit-quality-evidence"
+    old_http = ratings_http do |questions:, state:, **|
+      supported = if state.key?(:notes)
         "notes_#{rating.id}_quality_#{@quality.id}_reinforces"
       else
         "quality_#{retained_quality.id}_reinforces"
       end
       response(questions, { supported => 0.90 })
     end
-    older = stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
+    older = stub_const(Ratings::QualityScoring::ScoreRatingQualities::JournalEvidenceJudge, :VERSION, "1") do
       assess(rating, old_http)
     end
-    http = ratings_http do |questions:, phase:, state:|
-      if phase == "assess-explicit-quality-evidence"
+    http = ratings_http do |questions:, state:|
+      if state.key?(:notes)
         response(questions, { "notes_#{rating.id}_quality_#{@other_quality.id}_reinforces" => 0.90 })
       else
         assert_equal [ @quality.id.to_s ], state.fetch(:qualities).keys
@@ -441,24 +413,25 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
     replacement = assess(rating, http)
 
-    assert_equal [ "assess-explicit-quality-evidence", "assess-implicit-quality-evidence" ], replacement.input.pluck("phase")
-    assert_equal({ retained_quality.id.to_s => older.id }, replacement.output.dig("implicit_assessment", "source_evaluation_ids"))
+    assert_equal 2, http.requests.count
+    key = "quality_#{retained_quality.id}_reinforces"
+    assert_equal older.rating_quality_assessment.profile_origins.fetch(key), replacement.rating_quality_assessment.profile_origins.fetch(key)
     assert_equal({ @quality.id => 3, @other_quality.id => 5, retained_quality.id => 3 }, replacement.rating_qualities.pluck(:quality_id, :score).to_h)
-    assert_nil assess(rating, no_call_http)
+    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
   end
 
   test "no expressions produce baseline rows and an empty call history" do
-    assessment = assess(submit([]), no_call_http)
+    set = assess(submit([]), no_call_http)
 
-    assert_empty assessment.input
-    assert_empty assessment.output.fetch("calls")
-    assert_equal({ @quality.id => 2, @other_quality.id => 2 }, assessment.rating_qualities.pluck(:quality_id, :score).to_h)
+    assert_nil set.rating_quality_assessment.journal_judgment
+    assert_empty set.rating_quality_assessment.profile_origins
+    assert_equal({ @quality.id => 2, @other_quality.id => 2 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ "rating_journal" => 0, "glutton_profile" => 0, "rating" => 2 },
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
     other_user = Identity::UserGuest.create!
     assert_equal 0, Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: other_user.id).values.sum
 
-    @rating_film.revise_rating!(previous_rating_id: assessment.rating_id, value: "garbage")
+    @rating_film.revise_rating!(previous_rating_id: set.rating_id, value: "garbage")
     assert_equal 0, Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id).values.sum
   end
 
@@ -488,6 +461,42 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     end
   end
 
+  test "monitoring distinguishes compatible re-entry from a replacement on the same assessment" do
+    rating = submit([])
+    first = replacement = nil
+    spans = capture_scoring_spans do
+      first = assess(rating, no_call_http)
+      assert_equal first, assess(rating, no_call_http)
+      stub_const(Ratings::RatingQualityScores, :VERSION, "2") { replacement = assess(rating, no_call_http) }
+    end
+    operations = spans.select { |span| span.name == "assess-rating-qualities" }.map(&:attributes)
+    assert_equal %w[assessed already_assessed assessed], operations.pluck("outcome")
+    assert_equal [ first.id, first.id, replacement.id ], operations.pluck("rating_quality_set.id")
+    assert_equal [ first.rating_quality_assessment_id ], operations.pluck("rating_quality_assessment.id").uniq
+    refute_equal first, replacement
+  end
+
+  test "unexpected native errors are private but local errors retain their identity" do
+    rating = submit([ "Private notes." ])
+    failure = assert_raises(Ratings::Errors::QualityAssessmentFailed) do
+      assess(rating, ratings_http { raise RuntimeError, "private provider response" })
+    end
+    assert_equal :unexpected_failure, failure.reason
+    assert_nil failure.cause
+    refute_includes failure.message, "private provider response"
+
+    validator = Module.new do
+      def self.valid?(*, **)
+        raise KeyError, "local validation bug"
+      end
+    end
+    stub_const(Foundation::AI::Compatibility, :SystemOneResponse, validator) do
+      error = assert_raises(KeyError) { assess(rating, ratings_http { |questions:, **| response(questions) }) }
+      assert_equal "local validation bug", error.message
+    end
+    assert_empty rating.rating_evidence_judgments
+  end
+
   test "a revision while the provider runs prevents the old assessment from applying" do
     rating = submit([ "Dread builds slowly." ])
     http = ratings_http do |questions:, **|
@@ -506,7 +515,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
     native = spans.find { |span| span.name.start_with?("judgment ") }
     assert_equal operation.span_id, native.parent_span_id
-    assert_empty rating.rating_quality_assessments
+    assert_equal 1, rating.rating_quality_assessments.count
     assert_empty rating.rating_qualities
   end
 
@@ -520,20 +529,28 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     end
 
     actual = assess(rating, http)
-    assert_nil actual
-    assert_equal winner, rating.rating_quality_assessments.sole
+    assert_equal winner, actual
+    assert_equal winner, rating.rating_quality_sets.sole
+    assert_equal 1, rating.rating_evidence_judgments.count
     assert_equal({ @quality.id => 2, @other_quality.id => 2 }, winner.rating_qualities.pluck(:quality_id, :score).to_h)
   end
 
-  test "a storage failure on the second score rolls back the assessment and first score" do
-    rating = submit([])
-    Ratings::RatingQuality.with_connection do |connection|
-      connection.add_check_constraint(:rating_qualities,
-        "quality_id <> #{@other_quality.id}", name: "reject_second_quality_for_rollback_test")
-    end
-
-    assert_no_difference [ "Ratings::RatingQualityAssessment.count", "Ratings::RatingQuality.count" ] do
-      assert_raises(ActiveRecord::StatementInvalid) { assess(rating, no_call_http) }
+  test "a failed replacement rolls back members and head but retains the completed assessment" do
+    rating = submit([ "A difficult film." ])
+    previous = assess(rating, ratings_http { |questions:, **| response(questions) })
+    stub_const(Score::AssessRatingQualities, :VERSION, "2") do
+      connection = Ratings::RatingQuality.connection
+      connection.add_check_constraint(:rating_qualities, "quality_id <> #{@other_quality.id}",
+        validate: false, name: "reject_second_quality_for_rollback_test")
+      assert_no_difference [ "Ratings::RatingQualitySet.count", "Ratings::RatingQuality.count" ] do
+        assert_raises(ActiveRecord::StatementInvalid) { assess(rating, no_call_http) }
+      end
+      assert_equal previous, rating.reload.current_rating_quality_set
+      pending = rating.rating_quality_assessments.order(:id).last
+      assert_empty pending.rating_quality_sets
+      connection.remove_check_constraint(:rating_qualities, name: "reject_second_quality_for_rollback_test")
+      assert_equal pending, assess(rating, no_call_http).rating_quality_assessment
+      assert_equal 2, rating.rating_quality_assessments.count
     end
   end
 
@@ -542,8 +559,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     revision = publish_profile
     http = Http.new { |payload| response(payload.fetch("questions")) }
-    assessment = nil
-    spans = capture_scoring_spans { assessment = assess(rating, http) }
+    set = nil
+    spans = capture_scoring_spans { set = assess(rating, http) }
     root = spans.find { |span| span.name == "assess-rating-qualities" }
     judgments = spans.select { |span| span.name.start_with?("judgment ") }
     assert_equal 2, judgments.size
@@ -553,16 +570,18 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       assert_equal "jev-1.14.0", generation.attributes.fetch("gen_ai.request.model")
       assert_equal [ 10, 2 ], generation.attributes.values_at("gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens")
     end
-    assert_equal root.trace_id.unpack1("H*"), assessment.output.fetch("trace_id")
-    assert_equal assessment.id, root.attributes.fetch("rating_quality_assessment.id")
-    assert_equal assessment.output.fetch("business_operation_id"), root.attributes.fetch("glutton.ai.business_operation.id")
-    assert_equal "2", assessment.output.dig("question_policy", "version")
-    assert_equal "1", assessment.output.dig("implicit_assessment", "question_policy", "version")
+    proposal = set.rating_quality_assessment
+    assert_equal proposal.id, root.attributes.fetch("rating_quality_assessment.id")
+    batches = [ proposal.journal_judgment, proposal.profile_judgments.sole ]
+    assert_equal %w[2 1], batches.map(&:inference_policy_version)
     assert_equal 2, http.requests.size
-    assert_equal http.requests.map { |request| JSON.parse(request.body) }, assessment.input.pluck("request")
-    assert_equal assessment.input.pluck("phase"), assessment.output.fetch("provider_responses").pluck("phase")
-    assert_equal http.requests.map { |request| response(JSON.parse(request.body).fetch("questions")) },
-      assessment.output.fetch("provider_responses").pluck("response")
+    batches.each do |batch|
+      assert_equal root.trace_id.unpack1("H*"), batch.provenance.fetch("trace_id")
+      assert_equal batch.provenance.fetch("business_operation_id"), root.attributes.fetch("glutton.ai.business_operation.id")
+      assert_equal [ 10, 2 ], batch.provenance.values_at("input_tokens", "output_tokens")
+      refute_includes batch.input.to_json, rating.notes
+      refute_includes batch.input.to_json, revision.profile
+    end
     assert_includes http.requests.first.body, "Private expression for tracing test."
     assert_includes http.requests.last.body, revision.profile
     refute_includes http.requests.last.body, revision.summary

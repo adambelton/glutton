@@ -11,15 +11,7 @@ module AssessedRecommendationFilms
     observed_film_quality(film:, quality:)
     rating_film = Ratings::RatingFilm.create!(user:, film:)
     rating = rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT)
-    apply_recommendation_assessment(rating:, quality:)
+    Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     Recommendations::RecommendationFilm.new(user:, film:).suppress!
-  end
-
-  def apply_recommendation_assessment(rating:, quality:)
-    assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
-      notes: {}, qualities: { quality.id.to_s => { name: quality.name, match_rule: nil, not_sufficient: nil } },
-      calls: [], decisions: [ { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } ]
-    })
-    rating.apply_quality_assessment!(assessment:)
   end
 end

@@ -43,19 +43,11 @@ class FlowQualityActivityTest < ActiveSupport::TestCase
     film = Registry::Film.create!(title: "One film")
     rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant")
     evidence = {
-      "Overall" => [ "rating", "unexpressed", 5 ],
-      "Inferred" => [ "glutton_profile", "implicitly_expressed", 4 ],
-      "Journal" => [ "rating_journal", "explicitly_expressed", 1 ]
+      "Overall" => [ "rating", 5 ],
+      "Inferred" => [ "glutton_profile", 4 ],
+      "Journal" => [ "rating_journal", 1 ]
     }
-    qualities = evidence.keys.map { |name| category.qualities.create!(name:) }
-    assessment = Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
-      notes: {}, calls: [], qualities: qualities.to_h { |quality| [ quality.id.to_s, { name: quality.name, match_rule: nil, not_sufficient: nil } ] },
-      decisions: qualities.map { |quality| { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } }
-    })
-    qualities.each do |quality|
-      score_source, classification, score = evidence.fetch(quality.name)
-      Ratings::RatingQuality.create!(rating:, rating_quality_assessment: assessment, quality:, score_source:, classification:, score:)
-    end
+    observed_rating_scores(rating, evidence.transform_keys { |name| category.qualities.create!(name:) })
 
     feedback = Ratings::QualityScoring::FlowQualityActivity.call(user_id: viewer.id, since: 1.minute.ago, rating_ids: [ rating.id ])
     assert_equal [ "Journal", "Inferred", "Overall" ], feedback.fetch(:quality_change_groups).sole.fetch(:changes).pluck(:name)

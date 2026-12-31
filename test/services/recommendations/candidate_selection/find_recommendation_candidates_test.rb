@@ -25,16 +25,15 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     evidence = film("Evidence for #{quality.name}", quality)
     rating_film = Ratings::RatingFilm.create!(user:, film: evidence)
     rating = rating_film.submit_rating!(value:)
-    rating.apply_quality_assessment!(assessment: record_assessment(rating:, quality:))
+    Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     Recommendations::RecommendationFilm.new(user:, film: evidence).suppress!
     rating
   end
 
   def record_assessment(rating:, quality:)
-    Ratings::RatingQualityAssessment.create!(rating:, input: [], output: {
-      notes: {}, qualities: { quality.id.to_s => { name: quality.name, match_rule: nil, not_sufficient: nil } },
-      calls: [], decisions: [ { quality_id: quality.id, determination: nil, supporting_rating_ids: [], result_ids: [] } ]
-    })
+    Ratings::RatingQualityAssessment.create!(rating:, film_quality_set: rating.rating_film.film.current_film_quality_set,
+      composition_policy_version: "1", definitions: rating.rating_film.accepted_quality_definitions,
+      decisions: { "journal" => { quality.id.to_s => nil }, "profile" => {} }, profile_origins: {})
   end
 
   test "ranking uses current quality averages and filters the one-time exclusion before choosing" do
@@ -68,7 +67,7 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     assert_equal [ 67, 58 ], preview.matches.map(&:match_percentage)
   end
 
-  test "current quality averages combine all classifications from the newest applied set" do
+  test "current quality averages combine all score sources from the newest applied set" do
     implicit_quality = quality_categories(:tone).qualities.create!(name: "Quiet scenes")
     evidence = film("Mixed evidence", @positive, implicit_quality, @negative)
     rating_film = Ratings::RatingFilm.create!(user: @user, film: evidence)
@@ -98,8 +97,7 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     })
     revision = profile.publish_revision!(synthesis: profile_assessment)
     newest = score_with(rating, http)
-    assert_equal revision.id, newest.profile_revision_id
-    Ratings::RatingQualityAssessment.create!(rating:, input: [], output: first.output)
+    assert_equal revision.id, newest.rating_quality_assessment.taste_profile_revision_id
 
     result = next_candidate
     assert_equal expected, result.film

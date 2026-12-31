@@ -1,8 +1,8 @@
 module Ratings
   module TasteProfiling
     class ViewTasteProfile
-      def self.call(user_id:, assessment_id: nil, since: nil, rating_id: nil, requested_scope: nil)
-        new(user_id:).call(assessment_id:, since:, rating_id:, requested_scope:)
+      def self.call(user_id:, score_set_id: nil, since: nil, rating_id: nil, requested_scope: nil)
+        new(user_id:).call(score_set_id:, since:, rating_id:, requested_scope:)
       end
 
       def self.inspect_saved(user_id:)
@@ -21,9 +21,9 @@ module Ratings
         @user_id = user_id
       end
 
-      def call(assessment_id:, since:, rating_id:, requested_scope:)
+      def call(score_set_id:, since:, rating_id:, requested_scope:)
         revision = current_revision
-        movements, update = selected_update(assessment_id:, since:, rating_id:)
+        movements, update = selected_update(score_set_id:, since:, rating_id:)
         { profile: revision&.profile, insufficient_evidence: revision&.insufficient_evidence?,
           quality_breakdown: quality_breakdown(movements, update:, requested_scope:), changes: changes(revision, current_notes) }
       end
@@ -47,7 +47,7 @@ module Ratings
 
       private
 
-      def selected_update(assessment_id:, since:, rating_id:)
+      def selected_update(score_set_id:, since:, rating_id:)
         if rating_id.present?
           movements = QualityScoring::RatingQualityChanges.for_rating(user_id: @user_id, rating_id:)
           return [ movements, { rating_id: } ] unless movements.nil?
@@ -55,10 +55,10 @@ module Ratings
           return [ [], nil ]
         end
 
-        movements = QualityScoring::FlowQualityActivity.new(user_id: @user_id, since:).changes_for_assessment(assessment_id:)
+        movements = QualityScoring::FlowQualityActivity.new(user_id: @user_id, since:).changes_for_score_set(score_set_id:)
         return [ [], nil ] if movements.nil?
 
-        [ movements, { assessment: assessment_id, since: since.iso8601(6) } ]
+        [ movements, { score_set_id:, since: since.iso8601(6) } ]
       end
 
       def current_revision

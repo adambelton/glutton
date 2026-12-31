@@ -1,0 +1,83 @@
+-- Keep this isolated psql session open across both gates. Never print viewer content.
+\set ON_ERROR_STOP on
+CREATE TEMP TABLE before_ratings AS SELECT * FROM ratings;
+CREATE TEMP TABLE before_profiles AS SELECT * FROM taste_profile_revisions;
+CREATE TEMP TABLE before_assessments AS SELECT * FROM rating_quality_assessments;
+CREATE TEMP TABLE before_members AS SELECT * FROM rating_qualities;
+CREATE TEMP TABLE before_requests AS SELECT * FROM rating_quality_reassessment_requests;
+CREATE TEMP TABLE before_refreshes AS SELECT * FROM taste_profile_refresh_requests;
+-- Private whole-row digests include serialized arguments, scheduling, retries,
+-- locks, outcomes and timestamps. Keep the same session settings at both gates.
+CREATE TEMP VIEW job_state AS
+  SELECT id, finished_at, sha256(convert_to(to_jsonb(j)::text, 'UTF8')) AS digest FROM good_jobs j;
+CREATE TEMP VIEW execution_state AS
+  SELECT id, sha256(convert_to(to_jsonb(e)::text, 'UTF8')) AS digest FROM good_job_executions e;
+CREATE TEMP TABLE before_jobs AS TABLE job_state;
+CREATE TEMP TABLE before_executions AS TABLE execution_state;
+
+-- Retain requests with no wakeup, including refreshes awaiting dispatch.
+-- Check the original viewer, target, pending job and processing assignment separately.
+CREATE TEMP VIEW pending_work AS
+SELECT 'reassessment' AS kind, r.id, r.user_id, p.user_id AS target_owner, j.id AS pending_job,
+  NULL::uuid AS processing_job
+FROM rating_quality_reassessment_requests r
+LEFT JOIN taste_profile_revisions v ON v.id=r.taste_profile_revision_id
+LEFT JOIN taste_profiles p ON p.id=v.taste_profile_id
+LEFT JOIN good_jobs j ON j.job_class='Ratings::ReassessRatingQualitiesJob' AND j.finished_at IS NULL
+  AND j.serialized_params#>>'{arguments,0}'=r.user_id::text
+  AND j.serialized_params#>>'{arguments,1}'=r.taste_profile_revision_id::text
+UNION ALL
+SELECT 'refresh', r.id, r.user_id, u.id, j.id,
+  CASE WHEN j.id=r.processing_job_id AND r.generation=r.processing_generation THEN j.id END
+FROM taste_profile_refresh_requests r
+LEFT JOIN users u ON u.id=r.user_id
+LEFT JOIN good_jobs j ON j.job_class='Ratings::RefreshTasteProfileJob' AND j.finished_at IS NULL
+  AND j.serialized_params#>>'{arguments,0}'=r.user_id::text;
+CREATE TEMP TABLE before_pending AS TABLE pending_work;
+SELECT kind, count(DISTINCT id) requests, count(pending_job) pending_jobs, count(processing_job) matched_markers,
+  count(*) FILTER (WHERE user_id IS DISTINCT FROM target_owner) wrong_owners
+FROM before_pending GROUP BY kind;
+SELECT count(*) FILTER (WHERE processing_job_id IS NOT NULL) marked,
+  count(*) FILTER (WHERE processing_generation IS NOT NULL) processing_generations FROM before_refreshes;
+CREATE TEMP TABLE before_groups AS
+  SELECT DISTINCT q.rating_id, a.id, a.created_at AS comparison_at
+  FROM before_members q JOIN before_assessments a ON a.id=q.rating_quality_assessment_id;
+-- Independent of the migration. Expand the two explicit formats and the two
+-- Profile formats separately, then join by both original assessment and quality.
+CREATE TEMP TABLE expected_sources AS
+WITH journal AS (
+  SELECT a.id, (d->>'quality_id')::bigint quality_id,
+    d->'applicable' = 'true' OR d->>'determination' IS NOT NULL AS decided
+  FROM before_assessments a CROSS JOIN LATERAL jsonb_array_elements(output->'decisions') d
+), inferred AS (
+  SELECT id, k::bigint quality_id FROM before_assessments,
+    LATERAL jsonb_object_keys(output #> '{implicit_assessment,determinations}') k
+  UNION ALL
+  SELECT id, k::bigint FROM before_assessments,
+    LATERAL jsonb_array_elements_text(output #> '{implicit_assessment,applicable_quality_ids}') k
+)
+SELECT q.id, CASE WHEN j.decided THEN 'rating_journal' WHEN i.id IS NOT NULL THEN 'glutton_profile'
+  ELSE 'rating' END AS source
+FROM before_members q JOIN journal j ON (j.id,j.quality_id)=(q.rating_quality_assessment_id,q.quality_id)
+LEFT JOIN inferred i ON (i.id,i.quality_id)=(j.id,j.quality_id);
+SELECT score_source, source, count(*) FROM expected_sources JOIN before_members USING(id) GROUP BY 1,2;
+SELECT count(*) AS unapplied FROM before_assessments a WHERE NOT EXISTS (SELECT FROM before_groups g WHERE g.id=a.id);
+SELECT count(*) AS journal_origin_mismatches FROM before_assessments a
+LEFT JOIN before_assessments b ON b.id=(a.output->>'explicit_source_evaluation_id')::bigint AND a.rating_id=b.rating_id
+WHERE a.output?'explicit_source_evaluation_id' AND a.output->'decisions' IS DISTINCT FROM b.output->'decisions';
+SELECT count(*) AS profile_origin_mismatches FROM before_assessments a
+JOIN LATERAL jsonb_each_text(output#>'{implicit_assessment,source_evaluation_ids}') s ON true
+LEFT JOIN before_assessments b ON b.id=s.value::bigint AND a.rating_id=b.rating_id
+WHERE b.id IS NULL OR a.output#>>array['implicit_assessment','determinations',s.key]
+ IS DISTINCT FROM b.output#>>array['implicit_assessment','determinations',s.key];
+SELECT count(*) AS member_source_mismatches FROM (
+  (SELECT id FROM before_members EXCEPT ALL SELECT id FROM expected_sources)
+  UNION ALL (SELECT id FROM expected_sources EXCEPT ALL SELECT id FROM before_members)
+) d;
+SELECT count(*) AS member_owner_mismatches FROM before_members q
+LEFT JOIN before_assessments a ON a.id=q.rating_quality_assessment_id
+WHERE a.rating_id IS DISTINCT FROM q.rating_id;
+SELECT (SELECT count(*) FROM before_ratings) submissions,
+ (SELECT count(*) FROM before_groups) applications, (SELECT count(*) FROM before_members) scores,
+ (SELECT count(*) FROM before_profiles) revisions, (SELECT count(*) FROM before_requests) requests,
+ (SELECT count(*) FROM before_jobs) jobs, (SELECT count(*) FROM before_jobs WHERE finished_at IS NULL) unfinished;

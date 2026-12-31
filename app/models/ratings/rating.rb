@@ -9,6 +9,11 @@ module Ratings
       ALL = [ BRILLIANT, PRETTY_GOOD, NOT_FOR_ME, GARBAGE ].freeze
     end
 
+    module Reactions
+      LIKED = "liked".freeze
+      DISLIKED = "disliked".freeze
+    end
+
     MAX_NOTES_LENGTH = 8_000
 
     after_create do
@@ -17,7 +22,10 @@ module Ratings
     end
 
     belongs_to :rating_film
-    has_many :rating_qualities
+    belongs_to :current_rating_quality_set, class_name: "RatingQualitySet", optional: true
+    has_many :rating_evidence_judgments
+    has_many :rating_quality_sets
+    has_many :rating_qualities, through: :current_rating_quality_set
     has_many :rating_quality_assessments
 
     scope :current, -> { where(id: Rating.group(:rating_film_id).select("MAX(id)")) }
@@ -28,53 +36,29 @@ module Ratings
     validates :notes, length: { maximum: MAX_NOTES_LENGTH }, allow_nil: true
     validate :recognized_value
 
-    def can_assess_qualities_for?(profile_revision_id, journal_policy:, profile_policy:)
-      applied = current_rating_quality_assessment
-      return true unless applied.present?
-      return true if policies_outdated_for?(applied, journal_policy:, profile_policy:)
-
-      !applied.covers_profile_revision?(profile_revision_id)
+    def reaction
+      [ Values::BRILLIANT, Values::PRETTY_GOOD ].include?(value) ? Reactions::LIKED : Reactions::DISLIKED
     end
 
-    def assessment_policies_outdated?(journal_policy:, profile_policy:)
-      applied = current_rating_quality_assessment
-      applied.present? && policies_outdated_for?(applied, journal_policy:, profile_policy:)
-    end
-
-    def apply_quality_assessment!(assessment:)
-      rating_film.with_lock(requires_new: true) do
-        raise Errors::QualityAssessmentFailed.new(reason: :stale_rating) unless rating_film.ratings.maximum(:id) == id
-        raise Errors::QualityApplicationUnavailable unless assessment.persisted? && assessment.rating == self
-        journal_policy = QualityScoring::JournalEvidenceJudge.question_policy
-        profile_policy = QualityScoring::ProfileEvidenceJudge.question_policy
-        next if policies_outdated_for?(assessment, journal_policy:, profile_policy:)
-        next unless can_assess_qualities_for?(assessment.profile_revision_id, journal_policy:, profile_policy:)
-
-        if assessment_policies_outdated?(journal_policy:, profile_policy:)
-          current_profile_id = TasteProfile.find_by(user_id: rating_film.user_id)&.current_revision&.id
-          next unless assessment.profile_revision_id == current_profile_id
-          next unless assessment.output.fetch("qualities") == rating_film.accepted_quality_definitions
+    # Acceptance holds the account, rating film, rating and live vocabulary locks.
+    def apply_quality_assessment!(assessment:, expected_head:, scoring_version:)
+      with_lock(requires_new: true) do
+        unless current_rating_quality_set_id == expected_head && rating_film.ratings.maximum(:id) == id &&
+            assessment.rating_id == id && assessment.persisted?
+          raise Errors::QualityApplicationUnavailable
         end
 
-        ensure_journal_evidence_current!(assessment, journal_policy:, profile_policy:) if assessment.profile_revision_id.present?
-        apply_quality_scores!(assessment)
-        true
+        set = rating_quality_sets.create!(rating_quality_assessment: assessment, scoring_policy_version: scoring_version,
+          comparison_at: Time.current)
+        assessment.definitions.each_key do |key|
+          score_source, determination = assessment.resolved_evidence_for(key)
+          score = RatingQualityScores.for(rating_value: value, score_source:, determination:)
+          set.rating_qualities.create!(quality_id: key, score_source:, score:)
+        end
+        set.verify_membership!
+        update!(current_rating_quality_set: set)
+        set
       end
-    end
-
-    def journal_evidence_for_reassessment(journal_policy:, profile_policy:)
-      applied = current_rating_quality_assessment
-      return unless applied.present?
-      return if notes.present? && !applied.uses_journal_policy?(journal_policy)
-      if applied.profile_question_policy_outdated?(profile_policy)
-        return unless applied.output.fetch("qualities") == rating_film.accepted_quality_definitions
-      end
-
-      applied.journal_evidence_for_reassessment
-    end
-
-    def profile_evidence_for_reassessment
-      current_rating_quality_assessment&.profile_evidence_for_reassessment
     end
 
     def request_profile_refresh_if_notes_changed!(previous_rating:)
@@ -90,31 +74,6 @@ module Ratings
     end
 
     private
-
-    def policies_outdated_for?(assessment, journal_policy:, profile_policy:)
-      (notes.present? && !assessment.uses_journal_policy?(journal_policy)) ||
-        assessment.profile_question_policy_outdated?(profile_policy)
-    end
-
-    def ensure_journal_evidence_current!(assessment, journal_policy:, profile_policy:)
-      source = journal_evidence_for_reassessment(journal_policy:, profile_policy:)&.fetch("explicit_source_evaluation_id")
-      return if source == assessment.inherited_journal_assessment_id
-
-      raise Errors::QualityAssessmentFailed.new(reason: :explicit_evidence_changed)
-    end
-
-    def apply_quality_scores!(assessment)
-      evidence = assessment.quality_evidence
-      evidence.fetch(:quality_ids).each do |quality_id|
-        score_source, score, classification = RatingQualityScores.for(rating_value: value,
-          direct: evidence.fetch(:direct)[quality_id], inferred: evidence.fetch(:inferred)[quality_id])
-        rating_qualities.create!(rating_quality_assessment: assessment, quality_id:, score_source:, score:, classification:)
-      end
-    end
-
-    def current_rating_quality_assessment
-      rating_quality_assessments.joins(:rating_qualities).order(id: :desc).first
-    end
 
     def recognized_value
       # External choices must match before Active Record's string coercion.

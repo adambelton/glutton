@@ -1,0 +1,6 @@
+\set ON_ERROR_STOP on
+SELECT count(*) AS assessment_differences FROM ((TABLE before_assessments EXCEPT ALL TABLE rating_quality_assessments)
+  UNION ALL (TABLE rating_quality_assessments EXCEPT ALL TABLE before_assessments)) d;
+SELECT count(*) AS original_link_differences FROM before_members b JOIN rating_qualities q USING(id)
+WHERE (q.rating_id,q.rating_quality_assessment_id,q.classification)
+ IS DISTINCT FROM (b.rating_id,b.rating_quality_assessment_id,b.classification);

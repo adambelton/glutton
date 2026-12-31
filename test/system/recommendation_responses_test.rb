@@ -43,7 +43,7 @@ class RecommendationResponsesTest < ApplicationSystemTestCase
     option = ".ui-primary-navigation option[value='#{recommendation_path}']"
     assert_selector "#{option}[disabled]", visible: :all
 
-    apply_recommendation_assessment(rating:, quality:)
+    Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     assert_selector ".ui-nav a[href='#{recommendation_path}']", text: I18n.t("recommendations.title"), wait: 8
     assert_selector "#{option}:enabled", visible: :all, text: I18n.t("recommendations.title")
     assert_current_path library_path
