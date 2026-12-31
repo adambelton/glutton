@@ -41,6 +41,7 @@ module Registry
         end
 
         def selection_decisions
+          reasons = FilmQualityAssessment::SelectionReasons
           support = @judgment.support
           @categories.flat_map do |category|
             ranked = @definitions.select { |definition| definition.fetch("quality_category_id") == category.fetch("id") }
@@ -51,7 +52,7 @@ module Registry
               selected = supported && index < category.fetch("maximum_qualities")
               { "quality_id" => quality_id, "quality_category_id" => category.fetch("id"),
                 "rank" => index + 1,
-                "reason" => supported ? (selected ? "selected" : "category_ceiling") : "below_threshold" }
+                "reason" => supported ? (selected ? reasons::SELECTED : reasons::CATEGORY_CEILING) : reasons::BELOW_THRESHOLD }
             end
           end
         end

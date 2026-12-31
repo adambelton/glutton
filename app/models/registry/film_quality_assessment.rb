@@ -1,5 +1,13 @@
 module Registry
   class FilmQualityAssessment < ApplicationRecord
+    module SelectionReasons
+      SELECTED = "selected".freeze
+      CATEGORY_CEILING = "category_ceiling".freeze
+      BELOW_THRESHOLD = "below_threshold".freeze
+
+      ALL = [ SELECTED, CATEGORY_CEILING, BELOW_THRESHOLD ].freeze
+    end
+
     belongs_to :film
     belongs_to :film_quality_judgment
     has_many :film_quality_sets, dependent: :restrict_with_exception
@@ -14,7 +22,7 @@ module Registry
 
     def selected_quality_ids
       output.fetch("selection_decisions").filter_map do |decision|
-        decision.fetch("quality_id") if decision.fetch("reason") == "selected"
+        decision.fetch("quality_id") if decision.fetch("reason") == SelectionReasons::SELECTED
       end
     end
 
@@ -64,7 +72,7 @@ module Registry
       decision.is_a?(Hash) &&
         decision["quality_id"].is_a?(Integer) && decision["quality_category_id"].is_a?(Integer) &&
         decision["rank"].is_a?(Integer) && decision["rank"].positive? &&
-        %w[selected category_ceiling below_threshold].include?(decision["reason"])
+        SelectionReasons::ALL.include?(decision["reason"])
     end
   end
 end

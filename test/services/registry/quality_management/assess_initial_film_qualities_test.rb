@@ -32,6 +32,7 @@ class Registry::AssessInitialFilmQualitiesTest < ActiveSupport::TestCase
       definition(id: 22, category_id: 2), definition(id: 30, category_id: 3), definition(id: 31, category_id: 3) ].reverse
     client = Client.new(support: { "quality_20" => 0.6, "quality_21" => 0.6, "quality_22" => 0.6, "quality_30" => 0.59, "quality_31" => 0.8 })
     assessment = assess_fixture_for(film: imported_assignment_film, source:, definitions:, categories:, client:)
+    assert_equal "1", assessment.reload.selection_policy_version
     assert_equal [ 20, 21, 31 ], assessment.selected_quality_ids
     decisions = assessment.output.fetch("selection_decisions").index_by { |decision| decision.fetch("quality_id") }
     assert_equal "category_ceiling", decisions.fetch(1).fetch("reason")
