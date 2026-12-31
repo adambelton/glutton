@@ -1,13 +1,5 @@
 module Ratings
   class RatingQuality < ApplicationRecord
-    module Classifications
-      UNEXPRESSED = "unexpressed".freeze
-      IMPLICITLY_EXPRESSED = "implicitly_expressed".freeze
-      EXPLICITLY_EXPRESSED = "explicitly_expressed".freeze
-
-      ALL = [ UNEXPRESSED, IMPLICITLY_EXPRESSED, EXPLICITLY_EXPRESSED ].freeze
-    end
-
     module ScoreSources
       RATING_JOURNAL = "rating_journal".freeze
       GLUTTON_PROFILE = "glutton_profile".freeze
@@ -16,19 +8,29 @@ module Ratings
       ALL = [ RATING_JOURNAL, GLUTTON_PROFILE, RATING ].freeze
     end
 
-    belongs_to :rating
-    belongs_to :rating_quality_assessment
+    belongs_to :rating_quality_set
     belongs_to :quality, class_name: "Registry::Quality"
+    has_one :rating, through: :rating_quality_set
+    has_one :rating_quality_assessment, through: :rating_quality_set
 
-    validates :classification, inclusion: { in: Classifications::ALL }
     validates :score_source, inclusion: { in: ScoreSources::ALL }
     validates :score, numericality: { only_integer: true }
+    validate :assessed_quality, on: :create
 
-    # Returns the rows from the latest applied score set for each current rating revision.
+    def readonly?
+      super || persisted?
+    end
+
     def self.current_rating_qualities_for_user(user_id:)
-      ratings = Rating.current_for_user(user_id)
-      scores = where(rating_id: ratings.select(:id))
-      scores.where(rating_quality_assessment_id: scores.group(:rating_id).select("MAX(rating_quality_assessment_id)"))
+      where(rating_quality_set_id: Rating.current_for_user(user_id).select(:current_rating_quality_set_id))
+    end
+
+    private
+
+    def assessed_quality
+      unless rating_quality_set&.rating_quality_assessment&.definitions&.key?(quality_id.to_s)
+        errors.add(:quality, :invalid)
+      end
     end
   end
 end

@@ -1,6 +1,6 @@
 # Ratings scoring design
 
-Status: Initial scoring and reassessment after profile publication are implemented. Pending Glutton Profile refreshes run every 15 minutes in production, with an on-demand control for superusers. Operator-initiated policy reconciliation can queue outdated rating assessments and request refreshes for outdated profiles.  
+Status: Slice 4C implemented for coordinated release. Profile synthesis is unchanged. Production dispatches pending refreshes every 15 minutes. Superusers can request their own refresh.
 Owner: Ratings  
 Decision dates: 22, 27 and 28 October 2026
 
@@ -22,7 +22,7 @@ flowchart TD
     F["Registry's accepted qualities for this film"] --> B
     B --> G["Rating quality assessment and complete score set"]
     E --> H["Queue reassessment of the viewer's current ratings"]
-    H --> G
+    H --> B
 ```
 
 The arrow from the profile revision to scoring supplies an input. The rating quality job can start while a Glutton Profile refresh is pending. OpenAI synthesizes the profile. Jev answers questions about journal or profile evidence for individual qualities. Ratings code assigns the points. [Assessment terminology and reruns](assessment_reruns.md#the-two-ratings-assessments)
@@ -32,8 +32,10 @@ The arrow from the profile revision to scoring supplies an input. The rating qua
 | `RatingFilm` | The viewer's relationship to one film. It groups their submitted rating versions. |
 | `Rating` | One submitted rating value and the viewer's original comments for that version. |
 | `TasteProfileRevision` | An immutable snapshot of the viewer's relationship with horror. It links to a synthesis that records the source notes. |
-| `RatingQualityAssessment` | The audit record for scoring one rating version. It captures the quality definitions, JEV judgments, and profile revision used. |
-| `RatingQuality` | The applied score and its source for one quality. All rows in a score set link to the same assessment. |
+| `RatingEvidenceJudgment` | A validated journal or Profile batch with original questions, definitions, probabilities and provenance. |
+| `RatingQualityAssessment` | The interpretation for this rating and accepted film set, including decisions and exact contributing batches. |
+| `RatingQualitySet` | One immutable application, generated or observed, including superseded results. |
+| `RatingQuality` | One signed contribution with an explicit source in a score set. |
 
 Read [Rating quality assessment](#rating-quality-assessment) for how a rating becomes scores, and [Glutton Profile assessment](#glutton-profile-assessment) for how later profile revisions affect them.
 
@@ -56,80 +58,26 @@ The `rating_qualities.score_source` column records which source supplied the jud
 
 A direct journal judgment about the underlying quality takes precedence. Ruling a quality out yields zero points. Strong profile evidence can reinforce the rating or yield zero points when it rules out the quality or supports an exception. The current journal policy accepts praise and criticism about execution independently. A journal that values what the quality offers can yield +3 regardless of the overall rating, even alongside execution criticism. Execution criticism alone yields zero points. The assessment retains the particular judgment behind each score.
 
-The score-source migration backfilled the column from classification and the linked assessment. The current scoring path still writes both fields. Keep classification storage until the separate retirement change has verified its readers and older release compatibility. [Production schema changes](development.md#production-schema-changes)
+The [cutover audit](operations/ratings_scoring_cutover.md) establishes historical sources from recorded journal decisions first, then actual Profile determinations. A zero or the presence of a Profile alone cannot establish the source. Earlier classifications and embedded processing records are retired.
 
 ## Rating quality assessment
 
-One assessment produces a complete set of quality scores for one saved rating. The **journal evidence check** runs first. The **profile evidence check** uses the latest published Glutton Profile for qualities the journal leaves unresolved. A check may issue a Jev request or reuse saved answers. The job writes one assessment for the complete score set.
-
 ### From submission to applied scores
 
-```mermaid
-sequenceDiagram
-    actor Viewer
-    participant Ratings as Ratings submission
-    participant Queue as Assessment queue
-    participant Job as Rating quality job
-    participant JEV
-    participant Eval as Rating quality assessment
-    participant Rating as Rating aggregate
+Saving a revision commits its `AssessRatingQualitiesJob` on `ratings_assessment` and any request for changed journals. The viewer can continue immediately. The single-rating job, reassessment after publication and authorised reconciliation use [ScoreRatingQualities](../app/services/ratings/quality_scoring/score_rating_qualities.rb). GoodJob limits duplicate jobs. A per-rating PostgreSQL advisory lock serialises scoring across entry points without holding a write transaction during model calls. Missing, inactive or superseded work cannot publish. No accepted film qualities means no scoring and no manufactured empty application.
 
-    Viewer->>Ratings: Submit or revise a rating
-    Ratings->>Ratings: Save the rating version and original notes
-    Ratings->>Queue: Enqueue assessment in the same transaction
-    Ratings-->>Viewer: Confirm after commit
-    Queue->>Job: Run assessment for the saved rating
-    Job->>Job: Capture accepted film qualities and latest completed profile
-    opt Journal evidence check needs fresh answers
-        Job->>JEV: Ask about qualities and their execution in the journal
-        JEV-->>Job: Journal evidence answers
-    end
-    opt Profile evidence check needs fresh answers
-        Job->>JEV: Ask about unresolved qualities using the published profile
-        JEV-->>Job: Profile evidence answers
-    end
-    Job->>Eval: Hand off one completed candidate
-    Job->>Rating: Apply the recorded assessment in the same transaction
-    Rating->>Rating: Lock the rating film and check candidate applicability
-    Rating->>Rating: If accepted, save the complete score set
-```
+Every invocation reads today's Registry membership and definitions, including name, match rule and exclusions. Historical definitions describe their original work. The latest published Glutton Profile matters only for unresolved qualities. [Ownership, sequencing, reuse and recovery diagrams](ai_artefact_cutover_design.md#ratings-quality-scoring)
 
 ### Choosing journal, profile, or baseline scores
 
-```mermaid
-flowchart TD
-    A["Save a rating version and its original notes"] --> B["Queue rating quality assessment"]
-    B --> C["Load the rating and capture accepted qualities and the latest completed profile"]
-    C --> D{"Current rating, accepted qualities, and assessment needed?"}
-    D -- No --> E["Skip scoring"]
-    D -- Yes --> F{"Any original notes?"}
-    F -- Yes --> G["Check journal evidence<br/>Use saved answers or ask Jev"]
-    F -- No --> H{"Profile text and qualities without direct evidence?"}
-    G --> H
-    H -- Yes --> I["Check profile evidence<br/>Reuse answers and ask Jev where needed"]
-    I --> J["Use accepted profile judgments and fall back to the baseline"]
-    H -- No --> K["Use baseline for qualities without direct evidence"]
-    J --> L["Build one assessment for the complete score set"]
-    K --> L
-    G -. Provider failure .-> M["Fail the attempt and preserve any applied scores"]
-    I -. Provider failure .-> M
-```
+1. `AssessRatingQualities` asks `CheckJournalEvidence` for a complete batch if the rating has notes (up to 8,000 characters). Match the rating, reaction, definitions, rendered questions, model and journal v2. Five questions per quality cover preference and execution. Limit the journal to 560 pairs and either request to 192 KiB. Each check validates native Jev output and commits a successful batch before returning. Immutable relationships supply the original text.
+2. Composition v1 uses `InterpretQualityEvidence`. One preference needs at least 0.80 support and every competitor below 0.60. A strongly supported but contested preference remains unresolved. Without strong preference evidence, check execution praise then criticism independently at 0.80. An identical journal basis and composition can supply these decisions directly. A complete direct result needs no Profile dependency.
+3. For remaining qualities `CheckProfileEvidence` resolves complete three-question groups against the same viewer-film lineage, published revision, reaction, definition, model, rendered questions and Profile judgment policy v1. It takes the earliest compatible original batch for each group, even after a rating revision, and asks only missing groups. Absent or empty Profiles require no call. No accepted determination after an actual call retains its origins and undecided result.
+4. A compatible assessment must match the rating, film set, definitions, composition, journal judgment and applicable Profile revision and question-to-batch map. Otherwise interpret the resolved groups and commit a new assessment. Judgment and assessment writes recheck for a concurrent winner under the rating-film lock.
 
 ### Applying a score set
 
-`Rating` decides whether the candidate assessment can apply and creates the new `RatingQuality` rows. The service records the assessment and applies the rows in one transaction. Each row keeps its original assessment link.
-
-```mermaid
-flowchart TD
-    A["Completed candidate assessment"] --> B["Lock the rating film"]
-    B --> C{"Is the rating version still current?"}
-    C -- No --> D["Reject superseded work"]
-    C -- Yes --> E{"First set, newer profile revision, or stale applied evidence policy?"}
-    E -- No --> F["Keep the applied set"]
-    E -- Yes --> G["Save the candidate assessment and all score rows atomically"]
-    G --> H["New set becomes current and earlier sets stay in history"]
-    G -. Write failure .-> I["Roll back the new assessment and score rows"]
-```
+`AcceptRatingQualityScores` locks the owner, rating film, rating and relevant Registry inputs. It checks active ownership, latest rating, current film set and definitions, applicable Profile and policy freshness. An unchanged current assessment and scoring v1 return the existing complete set. With the expected head still current, `Rating#apply_quality_assessment!` uses `RatingQualityScores` and commits the set, members and pointer together. A scoring-only change can use the same assessment. The previous pointer survives any failed transaction. No pointer, an accepted set with no members and a completed but unaccepted assessment are distinct states.
 
 ## Glutton Profile assessment
 
@@ -139,54 +87,13 @@ Synthesis receives the film title and stored Wikipedia paragraphs alongside the 
 
 The synthesis adapter keeps the full film context and uses a 4,000,000-byte application cap for serialized input, instructions, and schema. The 100 largest stored film contexts in the development catalogue total about 3.8 MB before notes and request overhead. This is a request size guard, and OpenAI separately enforces the model's input token limit.
 
-Score each rating using the evidence available when it is evaluated. As new evidence becomes available, reevaluate affected scores so they catch up over time. Initial scoring can start as soon as the rating is saved, and the timing of provider work depends on when the product needs the scores. Use the latest completed taste profile available when processing starts. Record the profile version used. Publishing a revision queues reevaluation of the viewer’s current ratings in the same transaction. If the profile changes during initial assessment, the affected rating still needs to be reevaluated against the newer version.
-
-Publishing a new Glutton Profile revision triggers rating quality reassessment. Qualities without a journal judgment can move between the overall rating baseline and Glutton Profile scores. The same rating quality workflow also handles changes to the journal or profile evidence policy and reuses compatible answers where possible. [Policy changes and reuse rules](assessment_reruns.md#assessment-policy-changes)
-
-Profile inference uses the viewer’s current taste profile for qualities without a resolved note judgment. This conceptual association does not require a per-quality profile foreign key or a captured pre-submission profile during notes capture. Each viewer has one pending reassessment revision. Older queued jobs skip, and an in-flight job can acknowledge only its captured revision.
-
 ### Rating quality reassessment after profile publication
 
-Each publication queues a wakeup on the Ratings assessment queue. The worker uses the queued revision ID to skip obsolete work. Each rating assessment captures the current profile when it starts and records that revision on its assessment. Reassessment jobs for one viewer run serially. A newer publication leaves its own pending request even if an older job is still finishing. Failed work remains pending. After investigating the failure and checking the budget, an operator can enqueue the current pending revision with `Ratings::ReassessRatingQualitiesJob.enqueue!(user_id:, profile_revision_id:)`. Recovery skips ratings already assessed for that revision.
-
-```mermaid
-flowchart TD
-    A["Publish a new immutable profile revision"] --> B["Replace pending revision and queue a wakeup"]
-    B --> P{"Is this still the pending revision?"}
-    P -- No --> S["Skip before calling JEV"]
-    P -- Yes --> C{"Does the rating have reusable notes evidence?"}
-    C -- Yes --> D["Carry forward accepted notes judgments"]
-    D --> E["Run the profile evidence check for unresolved qualities"]
-    C -- No --> F["Run the journal and profile evidence checks where applicable"]
-    E --> G["Build a complete candidate linked to the new profile revision"]
-    F --> G
-    G --> H{"Can the candidate apply under the rating film lock?"}
-    H -- Yes --> I["Create a new assessment and new score rows"]
-    H -- No --> J["Keep the applied set"]
-```
-
-For a Brilliant rating, scores of +5 from the journal, +3 from the profile and +2 from the overall rating can become +5, +2 and +2 when the new profile no longer supports the second quality. The earlier rows stay linked to their original assessment. The new assessment records the source of any reused journal evidence.
+Publication queues `ReassessRatingQualitiesJob` and supersedes the viewer’s pending revision atomically. The job checks the outstanding request, works through current ratings and acknowledges only the matching revision after completion. An interruption leaves the obligation outstanding. Recover through the [ordinary jobs](assessment_reruns.md#operator-recovery). A fully journal-resolved assessment remains valid regardless of publication. For a Brilliant rating, +5 from the journal, +3 from the Profile and +2 from the overall rating can become +5, +2 and +2 when the new Profile no longer supports the second quality.
 
 ### When the newer assessment finishes first
 
-```mermaid
-sequenceDiagram
-    participant Initial as Initial rating assessment
-    participant Profile as Profile refresh
-    participant Refresh as Profile-triggered assessment
-    participant Apply as Score application under the rating film lock
-
-    Initial->>Initial: Capture profile revision 1 and start assessment
-    Profile->>Profile: Publish profile revision 2
-    Profile->>Refresh: Queue reassessment for the same rating
-    Refresh->>Refresh: Assess with revision 2
-    Refresh->>Apply: Submit the revision 2 candidate first
-    Apply-->>Refresh: Apply revision 2 as the first score set
-    Initial->>Apply: Submit the revision 1 candidate later
-    Apply-->>Initial: Keep the revision 2 score set
-```
-
-In this example, the newer assessment produces the full set because the initial assessment has yet to publish. If the initial set applies first, revision 2 can supersede it and the revision 1 scores remain in history.
+If revision 2 publishes during revision 1 work, the older Profile-dependent candidate cannot apply even if no scores exist yet. The pending revision 2 job supplies the current result. If the earlier candidate committed before publication, its set remains in history. The job never clears a newer request.
 
 ### Consistency check before profile work
 
@@ -194,15 +101,9 @@ Apply the [AI model services design](ai_model_services_design.md) before changin
 
 ## Assessment and synthesis persistence
 
-Ratings stores completed assessments as immutable RatingQualityAssessment snapshots tied to a rating version. When a profile revision is captured, the snapshot also records its ID, text, and the results of the profile evidence check. A snapshot contains the saved notes keyed by rating ID, assessed quality definitions by ID, ordered calls with question and result pairs, and decisions that reference the captured rating IDs, qualities and result IDs. RatingQualityAssessment validates the question and result format and the references in the completed snapshot. The question templates, criteria, cutoffs and request limits come from the deployed evidence policies. A rating can store up to 8,000 characters of notes. A fresh journal evidence check asks five questions per accepted quality, three about the underlying quality and two about execution. A fresh profile evidence check asks three questions per unresolved quality that needs new answers. The evidence checks state whether the viewer liked or disliked the film when asking if a quality contributed to that reaction or was an exception to it. Rails uses the exact grade to calculate the baseline. Journal and profile judgments use native RubyLLM judges. The scoring session caps each evidence packet at 192 KiB. At most two native judgments run in one assessment pass, with one additional pass possible if explicit evidence changes. The `Ratings::RatingQualityScores` model module defines the default score weights. Rating uses those weights when applying a score set. Historical scores retain their originating assessment. The current policies require at least 0.80 support for an accepted judgment. Competing preference judgments also require each alternative in the group to be below 0.60. The current journal policy evaluates the two execution questions independently. Assessments retain the actual threshold, assessment limits and non-secret provider settings alongside the questions, results and returned model. The System One checks validate raw answer identity and probabilities after native conversion and before interpretation. Each new assessment has a business operation UUID for looking up any newly executed model work. Reused answers keep their originating assessment links. Native judgment spans remain available when business application fails. The workflow that runs an assessment owns any retry policy.
+The checks persist successful judgments with original model, policy, operation UUID, trace correlation, timing and native usage and estimated cost. The assessment retains decisions and links, without copying probabilities or provider exchanges. The set records the applicable scoring version and assessment for generated scores. Observed sets preserve business facts only. Profile synthesis still commits its synthesis, revision and reassessment request together.
 
-Applying an assessment creates a complete set of RatingQuality rows linked to that assessment. Each row carries its final score and source. The latest applied set is current. The assessment service runs provider work before acquiring the rating-film lock. Under the lock, Ratings checks freshness, records the assessment, and applies scores in one transaction. A candidate can apply if it is the first set, uses a newer profile revision, or replaces an assessment under a stale question policy. Ratings without notes can use profile evidence when available. With neither source, scoring uses the baseline.
-
-Submitting or revising a rating enqueues its ID on `ratings_assessment` in the same PostgreSQL transaction. The viewer can continue once that transaction commits. GoodJob serializes queued executions per rating version. Missing or superseded rating versions finish without applying scores. The worker skips provider work when the applied scores already cover the current profile revision and applicable evidence policies. Films with no accepted qualities require no assessment. Provider failures and interrupted executions remain visible as failed jobs without an automatic provider retry because the previous request may already have been billed. An operator can explicitly enqueue a fresh job for a still-current rating after investigating the failure and checking the budget.
-
-The development worker started by `bin/dev` consumes `domain_events`, `ratings_assessment`, `registry_assignment` and `default`. Scheduled Glutton Profile refresh is production-only. The Ratings reconciliation commands admit selective work for stale saved policies. [Background processing](development.md#background-processing) · [Reconciliation commands](assessment_reruns.md#assessment-policy-changes)
-
-Glutton Profile synthesis uses OpenAI for eligible journals. Jev judges journal and profile evidence for Rating quality assessment. Domain records retain immutable evidence and outputs; applying a result retains its originating assessment or synthesis. Ratings traces carry counts, correlation identifiers, model and usage while excluding journal text and provider bodies. The [AI maintainer reference](ai_maintainer_reference.md) explains technical execution and exporter boundaries.
+Failures appear in GoodJob. Earlier committed work remains available on ordinary retry. Investigate possible billing before retrying a failed request. There is no automatic provider retry. `bin/dev` runs the local worker, while scheduled Profile dispatch is production-only. [Background processing](development.md#background-processing) · [Policy reconciliation](assessment_reruns.md#assessment-policy-changes) · [Metadata and privacy](ai_maintainer_reference.md)
 
 ## Published score boundary
 
@@ -212,10 +113,10 @@ Ratings exposes current applied scores. [Recommendations](recommendations_design
 
 Preserve each submitted rating and its notes. A replacement takes effect on successful submission. Currentness uses the highest Rating ID. The owner direction of 27 October 2026 proposed an explicit previous-version boundary (`superseded_at`, optionally `superseded_by_id`). Those fields remain deferred, as do activation, draft review and a separate commitment step.
 - For ratings created by submission, the version's start is its persisted submission time (currently creation time); the previous version ends at the same replacement boundary. A historical version applies when its start is at or before `t` and supersession is absent or after `t`. Do not infer currentness merely from the largest ID once explicit validity is implemented.
-- Preserve generated rating-quality scores and their association with the rating version that produced them. Taste-profile changes use the replacement/history pattern to produce new derived results without overwriting historical scores or representing unchanged notes as fresh user evidence. A system-generated replacement is not a new user endorsement. Each applied reassessment creates a new assessment and score rows while retaining earlier sets.
-- Submission time and score availability are different when processing is deferred. Recommendation computation must identify which completed score set actually applies; do not pretend newly calculated scores were available at the review's creation. Validity/provenance for completed reassessments and the policy while replacement processing is pending must be settled in that implementation spec. This does not introduce user-facing activation for reviews.
+- Preserve generated rating-quality scores and their association with the rating version that produced them. Taste-profile changes use the replacement/history pattern to produce new derived results without overwriting historical scores or representing unchanged notes as fresh user evidence. A system-generated replacement is not a new user endorsement. Each replacement adds a set and members. An assessment may support multiple scoring versions.
+- Submission time and score availability are different when processing is deferred. Recommendation computation must identify which completed score set actually applies; do not pretend newly calculated scores were available at the review's creation. Use the pointer on the current rating. The previous submission does not substitute for an unscored revision. This does not introduce user-facing activation for reviews.
 - Recommendations owns any future decision to snapshot historical match evidence. Its [current match and explanation contract](recommendations_design.md#coverage-and-future-explanations) separates the live read from that deferred design.
-- Qualities have explicit meanings/boundaries for JEV assessment. Preserve the meaning actually assessed in historical explanations through stable concept identities or the minimal required meaning revision/saved content. A mutable name/category reference alone must not silently reinterpret old scores. This does not require storing every former film-quality set.
+- Qualities have explicit meanings/boundaries for JEV assessment. Preserve the meaning actually assessed in historical explanations through stable concept identities or the minimal required meaning revision/saved content. A mutable name/category reference alone must not silently reinterpret old scores. Observed scores lack historical definitions. Do not invent explanations for them.
 
 A future podcast or personal review comparison could use earlier expectations and the later viewing reaction. Use actual historical evidence and signed contributions. Freeze the earlier expectation at its own evidence boundary if this activity is designed, so later notes or profile updates cannot change what the viewer would originally have seen. This is personal reflection, separate from Film Analysis and production reporting.
 
@@ -225,7 +126,7 @@ Currentness still uses the highest Rating ID. Submission and replacement save th
 
 A stored quality score is the film’s signed contribution to the viewer’s profile. The profile totals the latest applied scores for current ratings. A first rating contributes against zero. When an edit replaces a film’s contribution from +3 to +1, the profile total for that quality drops by 2.
 
-Rating History compares a rating’s first applied score set with the film’s latest earlier score set available when that rating was saved. During the current rating flow, the sidebar compares the latest applied scores with the film’s score set from before the flow began. Both comparisons treat missing qualities as zero and omit unchanged scores. [History comparison](../app/services/ratings/quality_scoring/rating_quality_changes.rb) · [Current-flow comparison](../app/services/ratings/quality_scoring/flow_quality_activity.rb)
+Rating History compares a rating’s first applied score set with the film’s latest earlier score set available when that rating was saved. During the current rating flow, the sidebar compares the latest applied scores with the film’s score set from before the flow began. Observed sets retain the original assessment creation clock for comparison only. Generated sets use acceptance time. Flow links require `score_set_id`, a valid `since` and viewer ownership. Former assessment parameters select nothing. Both comparisons treat missing qualities as zero and omit unchanged scores. [History comparison](../app/services/ratings/quality_scoring/rating_quality_changes.rb) · [Current-flow comparison](../app/services/ratings/quality_scoring/flow_quality_activity.rb)
 
 The Ratings page updates its sidebar through `GET /rating/feedback`. `AssessmentJobs` reads assessment and reassessment status from GoodJob. The sidebar combines that status with the score changes and any summary update. [Assessment status](../app/services/ratings/quality_scoring/assessment_jobs.rb) · [Rating feedback](../app/components/ratings/rating_feedback.rb)
 
@@ -239,4 +140,4 @@ Historical Ratings records preserve the scores and provenance that contributed. 
 
 ## Notes capture boundary
 
-Ratings saves original notes atomically with the rating version, even when the film has no accepted qualities. The assessment records the source rating IDs for explicit judgments. Profile synthesis reads original notes from current rating versions across films.
+Ratings saves original notes atomically with the rating version, even when the film has no accepted qualities. The journal judgment belongs to its source rating. Profile synthesis reads original notes from current rating versions across films.

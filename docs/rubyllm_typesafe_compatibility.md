@@ -8,7 +8,7 @@ Registry and Ratings use RubyLLM 2.2.3's native TypeSafe transport, typed questi
 
 ## Ratings entry points
 
-`ScoreRatingQualities` invokes journal and profile evidence judgments as needed. The scoring session bounds each evidence packet and records the new evidence exchanges. Ratings continues to own evidence reuse, the bounded retry when explicit evidence changes, and atomic score-set application.
+`ScoreRatingQualities` supplies the journal and Profile checks to the assessment. Each check bounds the packet and persists only a successful validated batch with usage. The assessment resolves the exact origins before interpretation. Acceptance separately publishes a complete set.
 
 ## Response integrity
 

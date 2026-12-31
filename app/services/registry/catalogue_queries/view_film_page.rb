@@ -15,7 +15,7 @@ module Registry
         match_percentage = calculation.candidate(film_id: film.id, quality_ids:).match_percentage
         watched = library_film.watched?
         scores = if watched && rating.present?
-          current_scores.where(rating_id: rating.id).joins(:quality).includes(quality: :quality_category).order("qualities.name", :id).to_a
+          current_scores.where(rating_quality_set_id: rating.current_rating_quality_set_id).joins(:quality).includes(quality: :quality_category).order("qualities.name", :id).to_a
         else
           []
         end

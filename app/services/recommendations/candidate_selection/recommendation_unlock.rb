@@ -8,9 +8,9 @@ module Recommendations
       def self.unlocked?(user:)
         return true if RecommendationFilm.where(user:).eligible.exists?
 
-        assessed_rating_ids = ::Ratings::RatingQuality.current_rating_qualities_for_user(user_id: user.id)
-          .distinct.limit(Eligibility::MINIMUM_ASSESSED_FILMS).pluck(:rating_id)
-        Eligibility.enough_assessed_films?(count: assessed_rating_ids.size)
+        assessed_set_ids = ::Ratings::RatingQuality.current_rating_qualities_for_user(user_id: user.id)
+          .distinct.limit(Eligibility::MINIMUM_ASSESSED_FILMS).pluck(:rating_quality_set_id)
+        Eligibility.enough_assessed_films?(count: assessed_set_ids.size)
       end
     end
   end

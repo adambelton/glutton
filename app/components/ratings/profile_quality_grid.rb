@@ -28,7 +28,7 @@ module Ratings
     def scope_filter
       form(action: glutton_profile_path, method: "get", class: "profile-quality-filter",
         data: { turbo_frame: RESULTS_ID, controller: "submit-on-change" }) do
-        @update.to_h.each { |name, value| input(type: "hidden", name:, value:) }
+        @update.to_h.each { |name, value| input(type: "hidden", name: name.to_s, value:) }
         label(for: "profile-quality-scope") { t("account.quality_breakdown.filter") }
         select(id: "profile-quality-scope", name: "qualities", class: "ui-input",
           data: { action: "change->submit-on-change#submit" }) do

@@ -92,7 +92,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
     assert jobs.all?(&:succeeded?)
     assert_empty first.rating_quality_assessments
     assessment = replacement.rating_quality_assessments.sole
-    assert_empty assessment.output.fetch("calls")
+    assert_nil assessment.journal_judgment
     assert_equal [ [ @quality.id, 2 ] ], assessment.rating_qualities.pluck(:quality_id, :score)
   end
 
@@ -108,7 +108,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
     assert_empty rating.rating_qualities
   end
 
-  test "a changed journal policy queues only stale note assessments and replaces their scores without a profile" do
+  test "a journal scope queues all current note assessments and replaces their scores without a profile" do
     rating = submit(value: Ratings::Rating::Values::NOT_FOR_ME, expressions: [ "I wanted the dread to build longer." ])
     handled_film = Registry::Film.create!(title: "Current journal policy")
     plain_film = Registry::Film.create!(title: "Rating only")
@@ -120,31 +120,26 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
       { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
         "answers" => questions.keys.index_with { |id| { "type" => "noul", "noul" => (id.end_with?("_praises_execution") ? 0.9 : 0.1) } } }
     end
-    stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
+    stub_const(Ratings::QualityScoring::ScoreRatingQualities::JournalEvidenceJudge, :VERSION, "1") do
       assert_nil perform_next.unhandled_error
-      assert_no_difference -> { jobs.count } do
-        Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
-      end
     end
-    previous = rating.rating_quality_assessments.sole
-    assert_equal [ -1 ], previous.rating_qualities.pluck(:score)
+    previous = rating.rating_quality_sets.sole
+    assert_equal [ 3 ], previous.rating_qualities.pluck(:score)
 
     @rating_film = Ratings::RatingFilm.create!(user: @user, film: handled_film)
-    submit(expressions: [ "The sound was unsettling." ])
+    handled = submit(expressions: [ "The sound was unsettling." ])
     @rating_film = Ratings::RatingFilm.create!(user: @user, film: plain_film)
     submit
     2.times { assert_nil perform_next.unhandled_error }
 
-    Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
-    assert_equal [ rating.id ], jobs.unfinished.sole.serialized_params.fetch("arguments")
-    assert_nil perform_next.unhandled_error
-    assert_no_difference -> { jobs.count } do
-      Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
-    end
+    Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!(scope: "journal")
+    assert_equal [ rating.id, handled.id ].sort, jobs.unfinished.map { |job| job.serialized_params.fetch("arguments").first }.sort
+    2.times { assert_nil perform_next.unhandled_error }
     assert_equal 3, calls
-    assert_equal [ 3 ], Ratings::RatingQuality.current_rating_qualities_for_user(user_id: @user.id)
-      .where(rating:).pluck(:score)
-    assert_equal [ -1 ], previous.rating_qualities.pluck(:score)
+    assert_equal 2, rating.rating_quality_sets.count
+    assert_equal 1, handled.rating_quality_sets.count
+    assert_equal [ 3 ], rating.reload.current_rating_quality_set.rating_qualities.pluck(:score)
+    assert_equal [ 3 ], previous.rating_qualities.pluck(:score)
     assert_empty jobs.unfinished
   end
 
@@ -158,12 +153,12 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
       { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
         "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
     end
-    stub_const(Ratings::QualityScoring::JournalEvidenceJudge, :VERSION, "1") do
+    stub_const(Ratings::QualityScoring::ScoreRatingQualities::JournalEvidenceJudge, :VERSION, "1") do
       2.times { assert_nil perform_next.unhandled_error }
     end
 
     stub_const(Ratings::QualityScoring::EnqueueRatingQualityReassessments, :BATCH_SIZE, 1) do
-      Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!
+      Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!(scope: "journal")
     end
     queued_jobs = jobs.unfinished.map(&:serialized_params)
     assert_equal [ Job.name, Job.name ], queued_jobs.pluck("job_class")
@@ -172,6 +167,35 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
 
     assert_empty jobs.unfinished
     ratings.each { |rating| assert_equal 2, rating.rating_quality_assessments.count }
+  end
+
+  test "authorised scoring and composition populations use the ordinary job even after compatible applications" do
+    rating = submit(expressions: [ "Quiet dread." ])
+    calls = 0
+    stub_provider do |questions:, **|
+      calls += 1
+      { "model" => "jev-1.14.0", "usage" => { "input_tokens" => 10, "output_tokens" => 2 },
+        "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
+    end
+    assert_nil perform_next.unhandled_error
+    enqueue = Ratings::QualityScoring::EnqueueRatingQualityReassessments
+    assert_equal 0, enqueue.enqueue!(scope: "profile").fetch(:eligible)
+    assert_raises(ArgumentError) { enqueue.enqueue!(scope: "unknown") }
+    stub_const(Ratings::RatingQualityScores, :VERSION, "2") do
+      2.times do
+        assert_equal 1, enqueue.enqueue!(scope: "scoring").fetch(:enqueued)
+        assert_nil perform_next.unhandled_error
+      end
+      assert_equal 1, rating.rating_quality_assessments.count
+      assert_equal 2, rating.rating_quality_sets.count
+      stub_const(Ratings::QualityScoring::ScoreRatingQualities::AssessRatingQualities, :VERSION, "2") do
+        assert_equal 1, enqueue.enqueue!(scope: "composition").fetch(:enqueued)
+        assert_nil perform_next.unhandled_error
+      end
+    end
+    assert_equal 1, calls
+    assert_equal 2, rating.rating_quality_assessments.count
+    assert_equal 3, rating.rating_quality_sets.count
   end
 
   private

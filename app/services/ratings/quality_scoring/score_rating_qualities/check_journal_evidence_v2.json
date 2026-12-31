@@ -1,8 +1,4 @@
 {
-  "minimum_support": 0.8,
-  "competing_support": 0.6,
-  "independent_execution_judgments": true,
-  "maximum_pairs": 560,
   "questions": {
     "reinforces": {
       "type": "noul",

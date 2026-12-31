@@ -2,12 +2,12 @@ class GluttonProfilesController < ApplicationController
   before_action :require_account_access
 
   def show
-    assessment = params[:assessment]
-    assessment_id = Integer(assessment, exception: false) if assessment.is_a?(String)
+    score_set = params[:score_set_id]
+    score_set_id = Integer(score_set, exception: false) if score_set.is_a?(String)
     rating = params[:rating_id]
     rating_id = Integer(rating, exception: false) if rating.is_a?(String)
     profile = Ratings::TasteProfiling::ViewTasteProfile.call(user_id: current_user.id,
-      assessment_id:, since: activity_started_at, rating_id:, requested_scope: params[:qualities])
+      score_set_id:, since: activity_started_at, rating_id:, requested_scope: params[:qualities])
     render Views::GluttonProfiles::Show.new(profile:,
       can_refresh_taste_profile: current_user.superuser?)
   end

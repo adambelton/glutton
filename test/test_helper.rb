@@ -62,6 +62,20 @@ module ActiveSupport
       Registry::FilmQuality.find(row.id)
     end
 
+    # Construct historical data that cannot be produced by today's scoring rules.
+    class ObservedScore < ApplicationRecord
+      self.table_name = "rating_qualities"
+    end
+
+    def observed_rating_scores(rating, scores)
+      set = rating.create_current_rating_quality_set!(rating:, comparison_at: Time.current, baseline_observed_at: Time.current)
+      scores.each do |quality, (score_source, score)|
+        ObservedScore.create!(rating_quality_set_id: set.id, quality_id: quality.id, score_source:, score:)
+      end
+      rating.save!
+      set
+    end
+
     # Non-transactional test teardown only. Break the pointer cycle before disposing of fixtures.
     def discard_quality_fixtures(film_ids)
       Registry::Film.where(id: film_ids).update_all(current_film_quality_set_id: nil)

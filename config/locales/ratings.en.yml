@@ -139,6 +139,9 @@ en:
       ratings/rating: Rating
       ratings/rating_film: Rating film
       ratings/rating_quality_assessment: Rating quality assessment
+      ratings/rating_evidence_judgment: Rating evidence judgment
+      ratings/rating_quality_set: Rating quality set
+      ratings/rating_quality: Rating quality
       ratings/taste_profile_synthesis: Taste profile synthesis
     attributes:
       ratings/taste_profile_synthesis:
@@ -146,7 +149,29 @@ en:
         output: Synthesis output
       ratings/rating_quality_assessment:
         rating: Rating
-        output: Assessment output
+        film_quality_set: Film quality set
+        journal_judgment: Journal judgment
+        definitions: Quality definitions
+        profile_origins: Profile evidence
+        composition_policy_version: Composition policy version
+      ratings/rating_evidence_judgment:
+        rating: Rating
+        rating_film: Rating film
+        taste_profile_revision: Profile revision
+        input: Evidence
+        kind: Evidence source
+        model: Model
+        inference_policy_version: Inference policy version
+        probabilities: Probabilities
+      ratings/rating_quality_set:
+        rating: Rating
+        rating_quality_assessment: Rating quality assessment
+        scoring_policy_version: Scoring policy version
+      ratings/rating_quality:
+        rating_quality_set: Rating quality set
+        quality: Quality
+        score: Score
+        score_source: Score source
       ratings/rating:
         rating_film: Rating film
         value: Rating
