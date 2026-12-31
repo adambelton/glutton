@@ -1,6 +1,6 @@
 # Ratings scoring design
 
-Status: Slice 4C implemented for coordinated release. Profile synthesis is unchanged. Production dispatches pending refreshes every 15 minutes. Superusers can request their own refresh.
+Status: Slice 4C [deployed and verified](operations/ratings_scoring_cutover.md#production-outcome). Profile synthesis is unchanged. Production dispatches pending refreshes every 15 minutes. Superusers can request their own refresh.
 Owner: Ratings  
 Decision dates: 22, 27 and 28 October 2026
 
