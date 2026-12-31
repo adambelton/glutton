@@ -23,6 +23,7 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
     assert_equal 3, @assessment.profile_origins.size
     assert_equal [ @assessment.profile_judgments.sole.id ], @assessment.profile_origins.values.uniq
     assert_equal({ @quality.id.to_s => nil }, @assessment.decisions.fetch("profile"))
+    assert_equal [ "rating", nil ], @assessment.resolved_evidence_for(@quality.id.to_s)
     member = @set.rating_qualities.sole
     assert_equal "rating", member.score_source
     assert_equal @rating, member.rating
@@ -32,9 +33,31 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
     end
   end
 
+  test "scoring uses the resolved source and rejects impossible combinations" do
+    scores = Ratings::RatingQualityScores
+    %w[brilliant pretty_good not_for_me garbage].zip([ 2, 1, -1, -2 ]).each do |rating_value, baseline|
+      sign = baseline <=> 0
+      assert_equal baseline, scores.for(rating_value:, score_source: "rating", determination: nil)
+      assert_equal 5 * sign, scores.for(rating_value:, score_source: "rating_journal", determination: "reinforces")
+      assert_equal -5 * sign, scores.for(rating_value:, score_source: "rating_journal", determination: "exception")
+      assert_equal 3 * sign, scores.for(rating_value:, score_source: "glutton_profile", determination: "reinforces")
+      assert_equal 3, scores.for(rating_value:, score_source: "rating_journal", determination: "praises_execution")
+      %w[criticises_execution ruled_out].each do |determination|
+        assert_equal 0, scores.for(rating_value:, score_source: "rating_journal", determination:)
+      end
+      %w[exception ruled_out].each do |determination|
+        assert_equal 0, scores.for(rating_value:, score_source: "glutton_profile", determination:)
+      end
+    end
+    [ [ "rating", "reinforces" ], [ "rating_journal", nil ], [ "glutton_profile", "praises_execution" ] ].each do |score_source, determination|
+      assert_raises(Ratings::Errors::QualityApplicationUnavailable) { scores.for(rating_value: "brilliant", score_source:, determination:) }
+    end
+  end
+
   test "incomplete, invalid and foreign interpretation dependencies fail before recording" do
     foreign = submit
     foreign_revision = publish_rating_profile(foreign, @profile.profile)
+    assert_invalid(profile_origins: @assessment.profile_origins.merge("extra" => @assessment.profile_judgments.sole.id))
     assert_invalid(profile_origins: @assessment.profile_origins.except(@assessment.profile_origins.keys.first))
     assert_invalid(profile_origins: @assessment.profile_origins.transform_values { @assessment.journal_judgment_id })
     assert_invalid(taste_profile_revision: foreign_revision)
@@ -56,7 +79,10 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
   test "storage contract - a damaged committed probability cannot be reused or repaired by scoring" do
     batch = @assessment.profile_judgments.sole
     Ratings::Rating.connection.execute("UPDATE rating_evidence_judgments SET probabilities='{\"invalid\":1}' WHERE id=#{batch.id}")
-    assert_raises(ActiveRecord::RecordInvalid) { score_with(@rating, ratings_http { flunk "Unexpected inference" }) }
+    failure = assert_raises(Ratings::Errors::QualityAssessmentFailed) do
+      score_with(@rating, ratings_http { flunk "Unexpected inference" })
+    end
+    assert_equal :invalid_response, failure.reason
     assert_equal @set, @rating.reload.current_rating_quality_set
     assert_equal 2, @rating.rating_evidence_judgments.count
   end

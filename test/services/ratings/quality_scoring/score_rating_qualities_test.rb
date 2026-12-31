@@ -84,7 +84,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_equal 28, set.rating_qualities.count
   end
 
-  test "assesses only qualities without direct evidence against the captured profile" do
+  test "assesses only qualities without journal evidence against the captured profile" do
     rating = submit([ "Dread builds slowly." ])
     add_profile_evidence(@user)
     revision = publish_profile
@@ -122,6 +122,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     policy = Score::ProfileEvidenceJudge
     active = policy.method(:question_policy)
     candidate = active.call.merge("version" => "2")
+    candidate.fetch("questions")["additional_context"] = { "type" => "noul", "instructions" => "Is the context clear?" }
     stub_const(policy, :VERSION, "2") do
       policy.define_singleton_method(:question_policy) { candidate }
       http = ratings_http do |questions:, state:, **|
@@ -133,6 +134,19 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       assert_equal original.rating_quality_assessment.journal_judgment_id, replacement.rating_quality_assessment.journal_judgment_id
       assert_equal [ 2, 2 ], original.rating_qualities.pluck(:score)
       assert_equal [ 3, 3 ], replacement.rating_qualities.pluck(:score)
+      batch = replacement.rating_quality_assessment.profile_judgments.sole
+      requested = JSON.parse(http.requests.sole.body).fetch("questions")
+      assert_equal requested, batch.input.fetch("questions")
+      assert_equal requested.keys.sort, batch.probabilities.keys.sort
+      assert_equal requested.keys.index_with(batch.id), replacement.rating_quality_assessment.profile_origins
+      assert_includes batch.answers_for(@quality.id), "additional_context"
+      missing = "quality_#{@quality.id}_additional_context"
+      assert_raises(ActiveRecord::RecordInvalid) do
+        rating.rating_evidence_judgments.create!(kind: "profile", rating_film: @rating_film,
+          taste_profile_revision: batch.taste_profile_revision, model: batch.model, inference_policy_version: "2",
+          input: batch.input.merge("questions" => requested.except(missing)), provenance: batch.provenance,
+          probabilities: batch.probabilities.except(missing))
+      end
       assert_equal replacement, assess(rating, no_call_http)
     end
   ensure
@@ -161,7 +175,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_equal 2, rating.rating_evidence_judgments.count
     assert_equal 2, rating.rating_quality_assessments.count
     assert_equal 3, rating.rating_quality_sets.count
-    assert_equal 6, rating.rating_qualities.count
+    assert_equal 6, rating.rating_quality_sets.sum { |set| set.rating_qualities.count }
+    assert_equal rating.current_rating_quality_set.rating_qualities.ids.sort, rating.rating_qualities.ids.sort
+    assert_equal 2, rating.rating_qualities.count
   end
 
   test "fully resolved journal ignores a later profile publication" do
@@ -203,8 +219,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     revision = publish_profile
     rating = @rating_film.revise_rating!(previous_rating_id: previous.id, value: Ratings::Rating::Values::NOT_FOR_ME)
-    http = ratings_http do |state:, questions:, phase:|
-      assert_equal "assess-implicit-quality-evidence", phase
+    http = ratings_http do |state:, questions:|
+      assert state.key?(:taste_profile)
       assert_equal revision.profile, state.fetch(:taste_profile)
       response(questions, { "quality_#{@quality.id}_reinforces" => 0.80, "quality_#{@other_quality.id}_reinforces" => 0.79 })
     end
@@ -248,7 +264,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_equal [ 2, 2 ], newer_set.rating_qualities.pluck(:score)
   end
 
-  test "a direct exception outweighs execution criticism and conflicting direct judgments fall back to profile" do
+  test "a journal exception outweighs execution criticism and conflicting journal judgments fall back to profile" do
     rating = @rating_film.submit_rating!(value: "garbage",
       notes: "I love practical effects, but the movement looked rubbery.")
     add_profile_evidence(@user)
@@ -277,7 +293,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       Ratings::QualityScoring::CountPreferenceEvidence.call(user_id: @user.id))
   end
 
-  test "execution praise provides an inferred uplift and a direct exclusion overrides profile evidence" do
+  test "journal execution praise earns three points and journal exclusion overrides Profile evidence" do
     rating = @rating_film.submit_rating!(value: "pretty_good",
       notes: "The effects looked great. Isolation did not affect my rating.")
     add_profile_evidence(@user)
@@ -339,8 +355,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     profile = publish_profile
     rating = @rating_film.revise_rating!(previous_rating_id: previous.id, value: "not_for_me", notes: previous.notes)
-    http = ratings_http do |questions:, phase:, **|
-      probabilities = if phase == "assess-explicit-quality-evidence"
+    http = ratings_http do |questions:, state:, **|
+      probabilities = if state.key?(:notes)
         { "notes_#{rating.id}_quality_#{@quality.id}_praises_execution" => 0.90 }
       else
         {}
@@ -374,8 +390,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     rating = submit([ "The atmosphere and isolation stood out." ])
     add_profile_evidence(@user)
     publish_profile
-    old_http = ratings_http do |questions:, phase:, **|
-      supported = if phase == "assess-explicit-quality-evidence"
+    old_http = ratings_http do |questions:, state:, **|
+      supported = if state.key?(:notes)
         "notes_#{rating.id}_quality_#{@quality.id}_reinforces"
       else
         "quality_#{retained_quality.id}_reinforces"
@@ -385,8 +401,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     older = stub_const(Ratings::QualityScoring::ScoreRatingQualities::JournalEvidenceJudge, :VERSION, "1") do
       assess(rating, old_http)
     end
-    http = ratings_http do |questions:, phase:, state:|
-      if phase == "assess-explicit-quality-evidence"
+    http = ratings_http do |questions:, state:|
+      if state.key?(:notes)
         response(questions, { "notes_#{rating.id}_quality_#{@other_quality.id}_reinforces" => 0.90 })
       else
         assert_equal [ @quality.id.to_s ], state.fetch(:qualities).keys
@@ -443,6 +459,42 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       assert_equal OpenTelemetry::Trace::Status::ERROR, operation.status.code
       assert_equal "Ratings::Errors::QualityAssessmentFailed", operation.attributes.fetch("error.type")
     end
+  end
+
+  test "monitoring distinguishes compatible re-entry from a replacement on the same assessment" do
+    rating = submit([])
+    first = replacement = nil
+    spans = capture_scoring_spans do
+      first = assess(rating, no_call_http)
+      assert_equal first, assess(rating, no_call_http)
+      stub_const(Ratings::RatingQualityScores, :VERSION, "2") { replacement = assess(rating, no_call_http) }
+    end
+    operations = spans.select { |span| span.name == "assess-rating-qualities" }.map(&:attributes)
+    assert_equal %w[assessed already_assessed assessed], operations.pluck("outcome")
+    assert_equal [ first.id, first.id, replacement.id ], operations.pluck("rating_quality_set.id")
+    assert_equal [ first.rating_quality_assessment_id ], operations.pluck("rating_quality_assessment.id").uniq
+    refute_equal first, replacement
+  end
+
+  test "unexpected native errors are private but local errors retain their identity" do
+    rating = submit([ "Private notes." ])
+    failure = assert_raises(Ratings::Errors::QualityAssessmentFailed) do
+      assess(rating, ratings_http { raise RuntimeError, "private provider response" })
+    end
+    assert_equal :unexpected_failure, failure.reason
+    assert_nil failure.cause
+    refute_includes failure.message, "private provider response"
+
+    validator = Module.new do
+      def self.valid?(*, **)
+        raise KeyError, "local validation bug"
+      end
+    end
+    stub_const(Foundation::AI::Compatibility, :SystemOneResponse, validator) do
+      error = assert_raises(KeyError) { assess(rating, ratings_http { |questions:, **| response(questions) }) }
+      assert_equal "local validation bug", error.message
+    end
+    assert_empty rating.rating_evidence_judgments
   end
 
   test "a revision while the provider runs prevents the old assessment from applying" do

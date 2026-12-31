@@ -1,10 +1,17 @@
 module Ratings
   class RatingEvidenceJudgment < ApplicationRecord
+    module Kinds
+      JOURNAL = "journal".freeze
+      PROFILE = "profile".freeze
+
+      ALL = [ JOURNAL, PROFILE ].freeze
+    end
+
     belongs_to :rating
     belongs_to :rating_film
     belongs_to :taste_profile_revision, optional: true
 
-    validates :kind, inclusion: { in: %w[journal profile] }
+    validates :kind, inclusion: { in: Kinds::ALL }
     validates :model, :inference_policy_version, presence: true
     validate :evidence_owner
     validate :complete_batch
@@ -13,15 +20,22 @@ module Ratings
       super || persisted?
     end
 
+    def self.question_prefix(quality_id, journal_rating_id: nil)
+      prefix = "notes_#{journal_rating_id}_" if journal_rating_id.present?
+      "#{prefix}quality_#{quality_id}_"
+    end
+
     def question_ids(quality_id)
-      prefix = kind == "journal" ? "notes_#{rating_id}_" : ""
-      names = %w[reinforces ruled_out exception]
-      names += %w[praises_execution criticises_execution] if kind == "journal"
-      names.index_with { |name| "#{prefix}quality_#{quality_id}_#{name}" }
+      prefix = self.class.question_prefix(quality_id, journal_rating_id: (rating_id if kind == Kinds::JOURNAL))
+      input.fetch("questions").keys.select { |key| key.start_with?(prefix) }.index_by { |key| key.delete_prefix(prefix) }
     end
 
     def answers_for(quality_id)
       question_ids(quality_id).transform_values { |key| probabilities.fetch(key) }
+    end
+
+    def verify_answers!
+      raise Errors::QualityAssessmentFailed.new(reason: :invalid_response) unless complete_answers?
     end
 
     private
@@ -30,7 +44,7 @@ module Ratings
       return unless rating.present? && rating_film.present?
 
       errors.add(:rating_film, :invalid) unless rating.rating_film_id == rating_film_id
-      if kind == "journal"
+      if kind == Kinds::JOURNAL
         errors.add(:rating, :invalid) unless rating.notes.present? && taste_profile_revision.nil?
       elsif taste_profile_revision&.profile.blank? || taste_profile_revision.taste_profile.user_id != rating_film.user_id
         errors.add(:taste_profile_revision, :invalid)
@@ -45,13 +59,20 @@ module Ratings
         return
       end
 
-      ids = input.fetch("qualities").keys.flat_map { |id| question_ids(id).values }.sort
       questions = input.fetch("questions")
-      unless questions.keys.sort == ids && questions.values.all? { |question| question.is_a?(Hash) && question["instructions"].present? } &&
-          probabilities.is_a?(Hash) && probabilities.keys.sort == ids &&
-          probabilities.values.all? { |value| value.is_a?(Numeric) && value.finite? && value.between?(0, 1) }
-        errors.add(:probabilities, :invalid)
+      groups = input.fetch("qualities").keys.map { |id| question_ids(id) }
+      scope = groups.first.keys.sort
+      unless scope.present? && scope.none?(&:blank?) && groups.all? { |group| group.keys.sort == scope } &&
+          groups.flat_map(&:values).sort == questions.keys.sort &&
+          questions.values.all? { |question| question.is_a?(Hash) && question["instructions"].present? }
+        errors.add(:input, :invalid)
       end
+      errors.add(:probabilities, :invalid) unless complete_answers?
+    end
+
+    def complete_answers?
+      probabilities.is_a?(Hash) && probabilities.keys.sort == input.fetch("questions").keys.sort &&
+        probabilities.values.all? { |value| value.is_a?(Numeric) && value.finite? && value.between?(0, 1) }
     end
   end
 end

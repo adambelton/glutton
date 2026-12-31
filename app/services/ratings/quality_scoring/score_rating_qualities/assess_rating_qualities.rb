@@ -18,12 +18,12 @@ module Ratings
           # Journal precedence depends only on this basis. A scoring-only replay
           # can resolve the required Profile groups without repeating interpretation.
           prior = compatible(basis)
-          direct = if prior.present?
-            prior.decisions.fetch("journal")
+          journal_decisions = if prior.present?
+            prior.decisions.fetch(RatingEvidenceJudgment::Kinds::JOURNAL)
           else
             @definitions.keys.index_with { |id| InterpretQualityEvidence.call(journal.answers_for(id)) if journal.present? }
           end
-          unresolved = @definitions.select { |id, _| direct.fetch(id).nil? }
+          unresolved = @definitions.select { |id, _| journal_decisions.fetch(id).nil? }
           revision = @revision if unresolved.present?
           groups = if revision&.profile.present?
             @profile_check.call(qualities: unresolved, context:, operation_id:)
@@ -35,19 +35,18 @@ module Ratings
           existing = compatible(dependencies)
           return existing if existing.present?
 
-          inferred = groups.to_h { |id, batch| [ id, InterpretQualityEvidence.call(batch.answers_for(id)) ] }
+          profile_decisions = groups.to_h { |id, batch| [ id, InterpretQualityEvidence.call(batch.answers_for(id)) ] }
           @rating.rating_film.with_lock do
             Rating.uncached { compatible(dependencies) } || RatingQualityAssessment.create!(**dependencies,
-              decisions: { "journal" => direct, "profile" => inferred })
+              decisions: { RatingEvidenceJudgment::Kinds::JOURNAL => journal_decisions,
+                RatingEvidenceJudgment::Kinds::PROFILE => profile_decisions })
           end
         end
 
         private
 
         def compatible(dependencies)
-          assessment = RatingQualityAssessment.where(dependencies).order(:id).first
-          assessment&.validate!
-          assessment
+          RatingQualityAssessment.where(dependencies).order(:id).first
         end
       end
     end

@@ -236,7 +236,7 @@ erDiagram
     RatingEvidenceJudgment }o..o{ RatingQualityAssessment : "Profile question origins"
     TasteProfileRevision o|--o{ RatingQualityAssessment : "when relevant"
     Rating ||--o{ RatingQualitySet : history
-    Rating o|--o| RatingQualitySet : "points to current"
+    Rating o|--o| RatingQualitySet : "same rating current pointer"
     RatingQualityAssessment o|--o{ RatingQualitySet : "generated only"
     RatingQualitySet ||--o{ RatingQuality : contains
     Quality ||--o{ RatingQuality : identifies
@@ -246,7 +246,9 @@ A set has a comparison clock. On generated sets it records acceptance and accomp
 
 #### Capability and producers
 
-Solid arrows are calls. Dotted arrows identify persisted outputs. The two checks share local question rendering, size limits, technical response validation and provenance formatting in `EvidenceQuestions`. It holds no sessions, responses or compatibility rules.
+Solid arrows are calls. Dotted arrows identify persisted outputs. The two checks share local question rendering, size limits, technical response validation and provenance formatting in `EvidenceQuestions`. Each native Judge owns its versioned question scope. Each check renders the requested IDs from that policy and requires the complete native response. The judgment validates equal nonempty groups across requested definitions and exact probability coverage. Reuse compares the recorded group in full, including extra questions. Neither model enumerates the Judge's questions. Only the native call translates and sanitises unexpected provider failures. Preparation, validation and accounting faults retain their own exceptions.
+
+As in Registry, full model validation belongs at creation. Lookups match stored inputs and dependencies without replaying model validations. Ratings additionally checks that a selected batch still has one valid probability per recorded ID. This detects damaged JSON even on a scoring-only replay that reads no individual probabilities. The assumption that private evidence is immutable does not let an incomplete batch become a fresh inference request.
 
 ```mermaid
 flowchart TD
@@ -254,15 +256,17 @@ flowchart TD
   O -->|rating, set, definitions, revision, checks| A[AssessRatingQualities]
   A -->|all applicable definitions| J[CheckJournalEvidence]
   A -->|unresolved groups only| P[CheckProfileEvidence]
-  J -->|miss| JJ[JournalEvidenceJudge]
-  P -->|missing groups| PJ[ProfileEvidenceJudge]
+  J -->|configured scope and native call on miss| JJ[JournalEvidenceJudge]
+  P -->|configured scope and native call for missing groups| PJ[ProfileEvidenceJudge]
   J -.-> B[(RatingEvidenceJudgment)]
   P -.-> B
   A -->|probabilities by question| I[InterpretQualityEvidence]
   A -.-> D[(RatingQualityAssessment)]
   O -->|resolved assessment, head, scoring version| C[AcceptRatingQualityScores]
   C -->|locked mutation| R[Rating]
-  R -->|reaction grade and determinations| S[RatingQualityScores]
+  R -->|resolved_evidence_for each quality| D
+  R -->|rating value, resolved source and determination| S[RatingQualityScores]
+  S -->|signed score| R
   R -.-> H[(RatingQualitySet and members)]
 ```
 
@@ -279,31 +283,39 @@ sequenceDiagram
   O->>A: Current rating, film set, definitions, revision, checks and context
   opt Rating has a journal
     A->>J: Rating and complete definition scope
-    Note over J: Resolve oldest exact batch or judge, validate and commit
+    Note over J: Match full Judge scope or validate all requested answers and commit
     J-->>A: Journal batch
   end
   alt Same journal basis and composition version
     Note over A: Read prior journal decisions to determine unresolved IDs
   else New basis with notes
-    A->>I: Each quality's five probabilities
+    A->>I: Recorded journal answers per quality
     I-->>A: Journal determinations including undecided
   end
   opt Unresolved qualities and nonempty published Profile
     A->>P: Origin lineage, reaction, revision and unresolved definitions
-    Note over P: Take oldest complete groups and judge only misses
+    Note over P: Match entire configured groups and check complete coverage on misses
     P-->>A: Original batch for each required group
   end
   alt Exact dependencies and composition already stored
     Note over A: Use compatible assessment
   else New composition
     opt Profile groups resolved
-      A->>I: Three probabilities per eligible quality
+      A->>I: Recorded Profile answers per eligible quality
       I-->>A: Profile determinations including undecided
     end
     Note over A: Validate and commit or take compatible winner
   end
   A-->>O: RatingQualityAssessment
   O->>C: Rating, assessment, expected head and scoring version
+  opt New acceptance under the expected head
+    C->>Rating: Apply the resolved assessment
+    Rating->>RatingQualityAssessment: resolved_evidence_for each quality
+    RatingQualityAssessment-->>Rating: Source and determination or rating baseline
+    Rating->>RatingQualityScores: Rating value, source and determination
+    RatingQualityScores-->>Rating: Signed score
+    Note over Rating: Publish members, set and head together
+  end
   C-->>O: Current set, replacement or supersession
 ```
 
@@ -326,11 +338,13 @@ flowchart TD
   W --> F
   F -->|No| S[Retain current authority and report stale work]
   F -->|Yes| B{Current set has same assessment and scoring version?}
-  B -->|Yes| V[Verify membership and return current set]
+  B -->|Yes| V[Verify current membership and return unchanged without writes]
   B -->|No| H{Expected head unchanged?}
   H -->|No| X
   H -->|Yes| R[Commit set, members and pointer together]
 ```
+
+`Rating#rating_quality_sets` owns all history. `Rating#rating_qualities` follows `current_rating_quality_set`, mirroring Film. A generated set has its own ID even when it reuses the assessment. Keep the named `assess-rating-qualities` operation for correlation with both job paths. Record the assessment and returned set IDs independently. Returning the captured head reports `already_assessed`, a new head reports `assessed`, and losing freshness reports `superseded`. Expected ineligibility and errors remain distinct. Only the assessment resolves journal precedence and the source of a contribution. Scoring receives the rating value, source and applicable determination.
 
 A scoring change alone follows the saved assessment branch. A composition change can reuse all applicable judgments. Changing a relevant input or inference contract affects only the checks that consume it. If Profile batch 43 now supplies questions previously answered by 32 alongside journal 31, only a composition referring to 31 and 43 can satisfy the request. A previously interrupted matching composition wins over another write. Changes in Registry content or deployed policy never schedule these operations.
 
@@ -348,7 +362,7 @@ flowchart TD
   K --> F
   M --> F
   R --> F
-  F --> U[Keep any captured reassessment request pending]
+  F --> U[Preserve pending request and revision for recovery]
   U -.->|Authorised retry| O[Ordinary job resolves current inputs again]
   O --> J
   B -->|Complete or compatible| C[Continue remaining ratings]
@@ -361,16 +375,16 @@ The viewer job keeps its serial request boundary. It stops on supersession, and 
 
 ```mermaid
 flowchart TD
-  I[Isolate all writers and verify recovery] --> C[Capture independent business controls]
+  I[Isolate all writers and verify recovery] --> C[Snapshot history, requests, generations and private job digests]
   C --> A[Audit all sources against original decisions]
   A -->|Unknown or unapplied| X[Keep holds and investigate]
   A -->|Resolved| O[Observe groups and correct sources without recalculation]
-  O --> V{History, clocks, authority and readers equivalent?}
+  O --> V{Business controls, requests and job relationships match?}
   V -->|No| X
   V -->|Yes| G{Separate retirement approval and recovery ready?}
   G -->|No| X
   G -->|Yes| D[Retire old processing, member links, classification and trigger]
-  D --> R{Repeat controls and validate schema and readers}
+  D --> R{Repeat work and history controls, schema and reader checks}
   R -->|Mismatch| X
   R -->|Pass| H[Controlled startup, worker health and reopening]
 ```
@@ -463,7 +477,7 @@ A released version is immutable within its owning policy. Maintain existing infe
 | Registry assessment, `AssessInitialFilmQualities` | Exact judgment ID, category membership and captured relevant definitions/categories, selection version and source freshness snapshot. Derive selected IDs from ranked decisions and retain distinct freshness inputs. Cap-only change resolves the same judgment first and recomputes selection. | Selection v1, inclusive 0.60, support descending with ID tie-break, category cap. Weights remain outside membership. Registry owns the separate initial application eligibility. |
 | Ratings journal judgment, `CheckJournalEvidence` | Same rating revision, exact note/evidence state, rendered reaction and question IDs, required definitions and complete coverage under the active model/policy. Journal wire IDs include rating ID. Keep exact IDs and run the journal check when a resubmission has changed notes, including when profile evidence remains compatible. | `JournalEvidenceJudge` inference v2, Jev 1.14.0, state/templates, definition and reaction rendering, 560-pair cap and complete native result contract. |
 | Ratings profile evidence judgment, `CheckProfileEvidence` | Same rating film lineage and owner, exact published profile revision ID, expected reaction and model, exact question ID and definition/rendered content. For each eligible quality require its complete applicable question group. A different published revision is a different dependency even with identical text. Reuse across rating revisions is safe with this key and retained origins. | `ProfileEvidenceJudge` inference v1, Jev 1.14.0, state/templates and native result contract. |
-| Ratings combined assessment, `AssessRatingQualities` | Exact rating revision, definition basis and captured values, profile revision or absence, full per-question batch references and composition version. Record journal precedence, eligibility and determinations, including distinct states for skipped, no applicable evidence and validated negative results. A fully resolved journal has no Profile dependency. | Composition v1, journal/profile 0.80 support and 0.60 competition, preference ordering, journal execution fallback and profile eligibility under `InterpretQualityEvidence` and the evidence checks. Keep existing reaction mapping separate from score magnitudes. |
+| Ratings combined assessment, `AssessRatingQualities` | Exact rating revision, definition basis and captured values, profile revision or absence, full per-question batch references and composition version. Record journal precedence, eligibility and determinations, including distinct states for skipped, no applicable evidence and validated negative results. A fully resolved journal has no Profile dependency. | Composition v1, journal/profile 0.80 support and 0.60 competition, preference ordering, journal execution fallback and Profile eligibility under `AssessRatingQualities` with deterministic interpretation by `InterpretQualityEvidence`. Keep existing reaction mapping separate from score magnitudes. |
 | Ratings accepted score set, `Rating#apply_quality_assessment!` and `RatingQualityScores` | Exact compatible assessment and scoring version under expected head/latest rating and freshness checks. A scoring-only change needs no new judgment or assessment when those dependencies remain compatible. | Scoring v1, baselines 2/1/−1/−2, explicit ±5 with exception and ruled-out rules, praised execution 3, criticised execution 0, profile reinforcement ±3 or 0. The contributing evidence alone defines score_source. |
 | Profile inference, `SynthesizeTasteProfile` with `TasteProfileSpecialist` | Same owner, inference version, current relevant journal evidence and required model/effective inference contract. Compare evidence by film, note content and relevant film context. Rating IDs and prior published revision IDs describe exact production provenance. | Specialist inference v2, `gpt-6.1-terra`, Responses, low effort, 3,200 output tokens, 4,000,000-byte limit, existing prompt/schema, deferred binding, disabled truncation and `store: false`. A changed inference policy rebuilds without prior conclusions. |
 | Validated Profile synthesis, `ValidateTasteProfileSynthesis` | Exact inference where present, processing version and equivalent relevant citation evidence. Identical journal content under a superseding rating ID preserves compatible citation output and its original provenance. A deterministic clearing synthesis uses its captured evidence and clearing case. | Processing v1, two-film minimum, narrative/summary limits (6,000/500), ordered unique anchors, allowed note IDs, unique quotes and character offsets, film diversity and retained quote mapping. |

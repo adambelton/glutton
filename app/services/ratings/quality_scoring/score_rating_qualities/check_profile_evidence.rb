@@ -27,7 +27,7 @@ module Ratings
 
             input = { "reaction" => @rating.reaction, "qualities" => missing, "questions" => questions }
             batch = @rating.rating_evidence_judgments.create!(rating_film: @rating.rating_film,
-              taste_profile_revision: @revision, kind: "profile", input:, **result)
+              taste_profile_revision: @revision, kind: RatingEvidenceJudgment::Kinds::PROFILE, input:, **result)
             missing.keys.index_with(batch).merge(winners)
           end
         end
@@ -36,19 +36,20 @@ module Ratings
 
         def compatible_groups(qualities, groups)
           resolved = {}
-          RatingEvidenceJudgment.where(kind: "profile", rating_film_id: @rating.rating_film_id,
+          RatingEvidenceJudgment.where(kind: RatingEvidenceJudgment::Kinds::PROFILE, rating_film_id: @rating.rating_film_id,
             taste_profile_revision: @revision, model: @model, inference_policy_version: @policy.fetch("version")).order(:id).each do |batch|
             next unless batch.input.fetch("reaction") == @rating.reaction
 
-            batch.validate!
             groups.each do |id, questions|
               next if resolved.key?(id) || batch.input.fetch("qualities")[id] != qualities.fetch(id)
-              next unless batch.input.fetch("questions").slice(*questions.keys) == questions
+              ids = batch.question_ids(id).values
+              next unless batch.input.fetch("questions").slice(*ids) == questions
 
               resolved[id] = batch
             end
             break if resolved.size == qualities.size
           end
+          resolved.values.uniq.each(&:verify_answers!)
           resolved
         end
       end

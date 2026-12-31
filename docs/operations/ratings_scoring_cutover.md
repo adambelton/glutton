@@ -4,16 +4,18 @@
 
 ## Evidence from the local rehearsal
 
-Two isolated PostgreSQL databases came from the local development catalogue. The second restored the unchanged pre-cutover source independently. No provider calls, reconciliation or production access. Neither population nor timings predict production.
+The revised rehearsal used two isolated PostgreSQL databases. The trial restored local development data. The recovery copy restored the trial after pending work was added and before observation. No job execution, provider calls, reconciliation or production access. Neither population nor timings predict production.
 
 | Control | Local finding |
 | --- | --- |
-| Before | 1,627 submissions, 4,364 applied groups, 106,543 contributions, 35 published Profile revisions, 14,295 jobs. No unapplied assessment, unfinished job or pending reassessment. |
+| Before | 1,627 submissions, 4,364 applied groups, 106,543 contributions and 35 published Profile revisions. No unapplied assessments. The local source had 14,345 completed jobs and no outstanding requests. |
+| Representative pending work | Added two reassessment requests targeting current revisions with corresponding wakeups. Added three refresh generations, two queued refresh jobs and one matching processing marker. One generation awaits dispatch. One additional rating job is scheduled for the future. The marker simulates interrupted work without a running worker. |
+| Both gates | All 14,350 job rows, 14,345 execution rows, five unfinished jobs, request rows and pending links matched after observation, after repeating observation and after retirement. Zero owner mismatches. The migration test deliberately changes a revision target, processing marker, job arguments and schedule to verify the controls detect drift. |
 | Source derivation | Compared the pre-#135 boolean writer and #135 determination writer with their recorded decisions. Checked 2,506 inherited journal groups and 41 groups with inherited Profile decisions. Zero origin mismatches. |
 | All members | 187 journal, 2,159 Profile and 103,902 baseline labels unchanged. Exactly 295 journal → Profile. Each had false journal applicability and an explicit matching Profile quality ID. No numerical correction. |
 | Current members | Journal 56 → 42, Profile 486 → 500, overall rating 38,709 unchanged. Source display and source-based sort order may change. |
-| Observe and repeat | 2.31 s in Rails for observation. Repeated the baseline insert, links, heads and sequence alignment on the isolated copy. No row, link or control drift. |
-| Retire | 0.87 s in Rails. Zero differences on repeated controls. No generated sets or judgments, no invalid indexes or constraints. Set sequence called at maximum 4,371. |
+| Observe and repeat | 2.09 s in Rails for observation. Repeated the baseline insert, links, heads and sequence alignment on the isolated copy. No row, link or control drift. |
+| Retire | 0.88 s in Rails. Zero differences on repeated controls. No generated sets or judgments, no invalid indexes or constraints. Set sequence called at maximum 4,371. |
 | Readers | Identical digests before, after observation and after retirement for current IDs and contributions, totals, candidate match scores, unlock, historical numerical changes and sampled activity. |
 | Recovery | Synthetic deletion replay on both schemas in rollback transactions removed 528 submissions and 12,656 members, retained 93,887 others and did nothing on repeat. Separate tests cover independently committed private work. |
 
@@ -46,6 +48,14 @@ SELECT count(*) FROM pg_prepared_xacts;
 ```
 
 Inspect argument **shape** privately for waiting, scheduled, interrupted, retryable, failed and orphaned executions. `AssessRatingQualitiesJob` still takes one rating ID and `ReassessRatingQualitiesJob` a viewer and revision ID. Reconcile with outstanding requests, Profile refreshes, domain deliveries and provider outcomes. Preserve compatible queued work and operational history. Stop on unknown payloads, uncertain billing, unexplained external dependencies or unapplied assessments. Never replay completed jobs or enqueue because observations lack evidence.
+
+### Pending work controls
+
+For rehearsal only, disable schedulers and consumers on a populated local restore. If pending cases are absent, use `RatingQualityReassessmentRequest.mark_pending!` with current published revisions and enqueue the ordinary revision wakeups. Use `TasteProfileRefreshRequest.request_or_supersede!` for multiple owners, enqueue a subset of refresh jobs via the external GoodJob adapter and use `begin_processing!` with one queued job ID to simulate an interrupted assignment. Include a scheduled single-rating job. Take the recovery copy at this point. Never seed production or run these jobs as part of verification.
+
+The baseline captures complete request rows privately, including target revision, generation, processing generation and job ID. It matches pending reassessments by both arguments and checks the revision owner. Refreshes match the viewer and compare processing job and generation together. Left joins retain obligations awaiting dispatch. Review missing wakeups, stale markers and superseded jobs against the actual inventory. A marker by itself does not prove live execution.
+
+Each gate compares those relationships and all request rows in both directions. Session-local whole-row SHA-256 digests cover every GoodJob job and execution, including identity, arguments, queue, schedule, concurrency, retries, locks, timestamps, errors and completion. Keep the session time zone and formatting unchanged. Record only counts and mismatch totals. Require zero `request_differences`, `refresh_differences`, `pending_work_differences`, `job_differences` and `execution_differences`. Hold on any change. Before recovery or reopening reconcile requests with valid queued work and authorised retry needs. Do not clear processing markers or replay paid work during comparison.
 
 ## Isolation and baseline
 

@@ -46,21 +46,25 @@ module Ratings
             profile_check: CheckProfileEvidence.new(rating:, revision:)).call(context: @context, operation_id:)
           operation.record_metadata(rating_quality_assessment_id: assessment.id)
           accepted = AcceptRatingQualityScores.call(rating:, assessment:, expected_head:, scoring_version:)
-          operation.record_outcome(assessment_outcome(accepted))
+          operation.record_metadata(rating_quality_set_id: accepted.id) if accepted.present?
+          operation.record_outcome(assessment_outcome(accepted, expected_head))
           accepted
         end
-        ActivityMonitoring.record_outcome(assessment_outcome(set))
+        ActivityMonitoring.record_outcome(assessment_outcome(set, expected_head))
         set
       end
 
       private
 
       def expected_outcome(error)
-        ActivityMonitoring::BusinessOutcomes::SUPERSEDED if error.is_a?(Errors::QualityAssessmentFailed) && error.reason == :stale_rating
+        ActivityMonitoring::BusinessOutcomes::SUPERSEDED if error.is_a?(Errors::QualityAssessmentFailed) && %i[stale_rating stale_inputs].include?(error.reason)
       end
 
-      def assessment_outcome(set)
-        set.present? ? ActivityMonitoring::BusinessOutcomes::ASSESSED : ActivityMonitoring::BusinessOutcomes::SUPERSEDED
+      def assessment_outcome(set, expected_head)
+        return ActivityMonitoring::BusinessOutcomes::SUPERSEDED unless set.present?
+        return ActivityMonitoring::BusinessOutcomes::ALREADY_ASSESSED if set.id == expected_head
+
+        ActivityMonitoring::BusinessOutcomes::ASSESSED
       end
     end
   end

@@ -23,6 +23,9 @@ class Ratings::EvidenceJudgmentCompatibilityTest < ActiveSupport::TestCase
     assert_equal legacy.fetch("serialized_requests").map { |request| JSON.parse(request) }, http.requests.map { |request| JSON.parse(request.body) }
     assert_equal legacy.fetch("decisions").to_h { |d| [ d["quality_id"].to_s, d["determination"] ] }, assessment.decisions.fetch("journal")
     assert_equal legacy.fetch("determinations"), assessment.decisions.fetch("profile")
+    journal_id, profile_id = legacy.fetch("qualities").keys
+    assert_equal [ "rating_journal", "reinforces" ], assessment.resolved_evidence_for(journal_id)
+    assert_equal [ "glutton_profile", "reinforces" ], assessment.resolved_evidence_for(profile_id)
     assert_equal [ 5, 3 ], set.rating_qualities.order(:quality_id).pluck(:score)
     assert_equal 0, http.max_retries
     rating.rating_evidence_judgments.each { |batch| assert_operator batch.provenance.fetch("calculated_cost_usd"), :>, 0 }

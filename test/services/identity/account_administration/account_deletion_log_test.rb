@@ -127,7 +127,8 @@ class AccountDeletionLogTest < ActiveSupport::TestCase
     assert_equal 2, rating.rating_quality_sets.count
     assert_equal 3, rating.rating_quality_assessments.count
     assert_equal 2, rating.rating_evidence_judgments.count
-    member_ids = rating.rating_qualities.ids
+    member_ids = rating.rating_quality_sets.flat_map { |set| set.rating_qualities.ids }
+    assert_equal 2, member_ids.size
     yield
     refute Ratings::TasteProfileRevision.exists?(revision.id)
     refute Ratings::RatingQuality.exists?(id: member_ids)

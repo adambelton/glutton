@@ -20,8 +20,14 @@ SELECT count(*) AS profile_differences FROM ((TABLE before_profiles EXCEPT ALL T
   UNION ALL (TABLE taste_profile_revisions EXCEPT ALL TABLE before_profiles)) d;
 SELECT count(*) AS request_differences FROM ((TABLE before_requests EXCEPT ALL TABLE rating_quality_reassessment_requests)
   UNION ALL (TABLE rating_quality_reassessment_requests EXCEPT ALL TABLE before_requests)) d;
-SELECT count(*) AS job_differences FROM ((TABLE before_jobs EXCEPT ALL SELECT id,finished_at FROM good_jobs)
-  UNION ALL (SELECT id,finished_at FROM good_jobs EXCEPT ALL TABLE before_jobs)) d;
+SELECT count(*) AS refresh_differences FROM ((TABLE before_refreshes EXCEPT ALL TABLE taste_profile_refresh_requests)
+  UNION ALL (TABLE taste_profile_refresh_requests EXCEPT ALL TABLE before_refreshes)) d;
+SELECT count(*) AS job_differences FROM ((TABLE before_jobs EXCEPT ALL TABLE job_state)
+  UNION ALL (TABLE job_state EXCEPT ALL TABLE before_jobs)) d;
+SELECT count(*) AS execution_differences FROM ((TABLE before_executions EXCEPT ALL TABLE execution_state)
+  UNION ALL (TABLE execution_state EXCEPT ALL TABLE before_executions)) d;
+SELECT count(*) AS pending_work_differences FROM ((TABLE before_pending EXCEPT ALL TABLE pending_work)
+  UNION ALL (TABLE pending_work EXCEPT ALL TABLE before_pending)) d;
 SELECT (SELECT count(*) FROM rating_evidence_judgments) judgments,
  (SELECT count(*) FROM rating_quality_sets WHERE baseline_observed_at IS NULL) generated,
  (SELECT count(*) FROM rating_qualities) - (SELECT count(*) FROM before_members) score_difference,

@@ -14,7 +14,7 @@ module Ratings
         def call(qualities:, context:, operation_id:)
           raise Errors::QualityAssessmentFailed.new(reason: :too_large) if qualities.size > MAXIMUM_PAIRS
 
-          questions = questions_for(qualities, prefix: "notes_#{@rating.id}_")
+          questions = questions_for(qualities, journal_rating_id: @rating.id)
           input = { "reaction" => @rating.reaction, "qualities" => qualities, "questions" => questions }
           existing = compatible(input)
           return existing if existing.present?
@@ -25,16 +25,16 @@ module Ratings
           end
           @rating.rating_film.with_lock do
             Rating.uncached { compatible(input) } || @rating.rating_evidence_judgments.create!(
-              rating_film: @rating.rating_film, kind: "journal", input:, **result)
+              rating_film: @rating.rating_film, kind: RatingEvidenceJudgment::Kinds::JOURNAL, input:, **result)
           end
         end
 
         private
 
         def compatible(input)
-          judgment = @rating.rating_evidence_judgments.where(kind: "journal", model: @model,
+          judgment = @rating.rating_evidence_judgments.where(kind: RatingEvidenceJudgment::Kinds::JOURNAL, model: @model,
             inference_policy_version: @policy.fetch("version")).order(:id).detect { |batch| batch.input == input }
-          judgment&.validate!
+          judgment&.verify_answers!
           judgment
         end
       end

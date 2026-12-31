@@ -81,6 +81,7 @@ module ActivityMonitoring
     REQUEST_ID = "request.id".freeze
     USER_ID = "user.id".freeze
     RATING_ID = "rating.id".freeze
+    RATING_QUALITY_SET_ID = "rating_quality_set.id".freeze
     RATING_QUALITY_ASSESSMENT_ID = "rating_quality_assessment.id".freeze
     PROFILE_REVISION_ID = "profile_revision.id".freeze
     PROFILE_REFRESH_REQUESTED = "profile_refresh.requested".freeze
@@ -109,6 +110,7 @@ module ActivityMonitoring
   OPERATION_METADATA = {
     domain: Attributes::DOMAIN, user_id: Attributes::USER_ID, film_id: Attributes::FILM_ID, rating_id: Attributes::RATING_ID,
     film_quality_assessment_id: Attributes::FILM_QUALITY_ASSESSMENT_ID,
+    rating_quality_set_id: Attributes::RATING_QUALITY_SET_ID,
     rating_quality_assessment_id: Attributes::RATING_QUALITY_ASSESSMENT_ID,
     profile_revision_id: Attributes::PROFILE_REVISION_ID, profile_synthesis_id: Attributes::TASTE_PROFILE_SYNTHESIS_ID,
     profile_refresh_generation: Attributes::PROFILE_REFRESH_GENERATION,

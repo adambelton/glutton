@@ -9,6 +9,11 @@ module Ratings
       ALL = [ BRILLIANT, PRETTY_GOOD, NOT_FOR_ME, GARBAGE ].freeze
     end
 
+    module Reactions
+      LIKED = "liked".freeze
+      DISLIKED = "disliked".freeze
+    end
+
     MAX_NOTES_LENGTH = 8_000
 
     after_create do
@@ -20,7 +25,7 @@ module Ratings
     belongs_to :current_rating_quality_set, class_name: "RatingQualitySet", optional: true
     has_many :rating_evidence_judgments
     has_many :rating_quality_sets
-    has_many :rating_qualities, through: :rating_quality_sets
+    has_many :rating_qualities, through: :current_rating_quality_set
     has_many :rating_quality_assessments
 
     scope :current, -> { where(id: Rating.group(:rating_film_id).select("MAX(id)")) }
@@ -32,7 +37,7 @@ module Ratings
     validate :recognized_value
 
     def reaction
-      [ Values::BRILLIANT, Values::PRETTY_GOOD ].include?(value) ? "liked" : "disliked"
+      [ Values::BRILLIANT, Values::PRETTY_GOOD ].include?(value) ? Reactions::LIKED : Reactions::DISLIKED
     end
 
     # Acceptance holds the account, rating film, rating and live vocabulary locks.
@@ -45,12 +50,9 @@ module Ratings
 
         set = rating_quality_sets.create!(rating_quality_assessment: assessment, scoring_policy_version: scoring_version,
           comparison_at: Time.current)
-        direct = assessment.decisions.fetch("journal")
-        inferred = assessment.decisions.fetch("profile")
         assessment.definitions.each_key do |key|
-          decision = direct.fetch(key)
-          profile_decision = inferred.fetch(key) if decision.nil? && assessment.taste_profile_revision&.profile.present?
-          score_source, score = RatingQualityScores.for(rating_value: value, direct: decision, inferred: profile_decision)
+          score_source, determination = assessment.resolved_evidence_for(key)
+          score = RatingQualityScores.for(rating_value: value, score_source:, determination:)
           set.rating_qualities.create!(quality_id: key, score_source:, score:)
         end
         set.verify_membership!

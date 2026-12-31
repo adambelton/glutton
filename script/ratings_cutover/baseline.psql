@@ -5,7 +5,40 @@ CREATE TEMP TABLE before_profiles AS SELECT * FROM taste_profile_revisions;
 CREATE TEMP TABLE before_assessments AS SELECT * FROM rating_quality_assessments;
 CREATE TEMP TABLE before_members AS SELECT * FROM rating_qualities;
 CREATE TEMP TABLE before_requests AS SELECT * FROM rating_quality_reassessment_requests;
-CREATE TEMP TABLE before_jobs AS SELECT id, finished_at FROM good_jobs;
+CREATE TEMP TABLE before_refreshes AS SELECT * FROM taste_profile_refresh_requests;
+-- Private whole-row digests include serialized arguments, scheduling, retries,
+-- locks, outcomes and timestamps. Keep the same session settings at both gates.
+CREATE TEMP VIEW job_state AS
+  SELECT id, finished_at, sha256(convert_to(to_jsonb(j)::text, 'UTF8')) AS digest FROM good_jobs j;
+CREATE TEMP VIEW execution_state AS
+  SELECT id, sha256(convert_to(to_jsonb(e)::text, 'UTF8')) AS digest FROM good_job_executions e;
+CREATE TEMP TABLE before_jobs AS TABLE job_state;
+CREATE TEMP TABLE before_executions AS TABLE execution_state;
+
+-- Retain requests with no wakeup, including refreshes awaiting dispatch.
+-- Check the original viewer, target, pending job and processing assignment separately.
+CREATE TEMP VIEW pending_work AS
+SELECT 'reassessment' AS kind, r.id, r.user_id, p.user_id AS target_owner, j.id AS pending_job,
+  NULL::uuid AS processing_job
+FROM rating_quality_reassessment_requests r
+LEFT JOIN taste_profile_revisions v ON v.id=r.taste_profile_revision_id
+LEFT JOIN taste_profiles p ON p.id=v.taste_profile_id
+LEFT JOIN good_jobs j ON j.job_class='Ratings::ReassessRatingQualitiesJob' AND j.finished_at IS NULL
+  AND j.serialized_params#>>'{arguments,0}'=r.user_id::text
+  AND j.serialized_params#>>'{arguments,1}'=r.taste_profile_revision_id::text
+UNION ALL
+SELECT 'refresh', r.id, r.user_id, u.id, j.id,
+  CASE WHEN j.id=r.processing_job_id AND r.generation=r.processing_generation THEN j.id END
+FROM taste_profile_refresh_requests r
+LEFT JOIN users u ON u.id=r.user_id
+LEFT JOIN good_jobs j ON j.job_class='Ratings::RefreshTasteProfileJob' AND j.finished_at IS NULL
+  AND j.serialized_params#>>'{arguments,0}'=r.user_id::text;
+CREATE TEMP TABLE before_pending AS TABLE pending_work;
+SELECT kind, count(DISTINCT id) requests, count(pending_job) pending_jobs, count(processing_job) matched_markers,
+  count(*) FILTER (WHERE user_id IS DISTINCT FROM target_owner) wrong_owners
+FROM before_pending GROUP BY kind;
+SELECT count(*) FILTER (WHERE processing_job_id IS NOT NULL) marked,
+  count(*) FILTER (WHERE processing_generation IS NOT NULL) processing_generations FROM before_refreshes;
 CREATE TEMP TABLE before_groups AS
   SELECT DISTINCT q.rating_id, a.id, a.created_at AS comparison_at
   FROM before_members q JOIN before_assessments a ON a.id=q.rating_quality_assessment_id;

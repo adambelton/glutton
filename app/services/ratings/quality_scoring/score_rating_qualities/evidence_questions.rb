@@ -6,11 +6,12 @@ module Ratings
 
         private
 
-        def questions_for(qualities, prefix: "")
+        def questions_for(qualities, journal_rating_id: nil)
           questions = {}
           qualities.each_key do |id|
+            prefix = RatingEvidenceJudgment.question_prefix(id, journal_rating_id:)
             @policy.fetch("questions").each do |name, template|
-              key = "#{prefix}quality_#{id}_#{name}"
+              key = "#{prefix}#{name}"
               instructions = template.fetch("instructions").gsub("{rating_id}", @rating.id.to_s)
                 .gsub("{quality_id}", id).gsub("{film_reaction}", @rating.reaction)
               questions[key] = template.merge("instructions" => instructions)
@@ -19,14 +20,14 @@ module Ratings
           questions
         end
 
-        def infer(state:, questions:, operation_id:)
+        def infer(state:, questions:, operation_id:, &request)
           if JSON.generate(model: @model, state:, questions:).bytesize > MAXIMUM_EVIDENCE_BYTES
             raise Errors::QualityAssessmentFailed.new(reason: :too_large)
           end
 
           started_at = Time.current.utc.iso8601
           native = questions.transform_values { |question| question.merge("type" => :probability) }
-          result = yield(native)
+          result = request_judgment(native, &request)
           unless Foundation::AI::Compatibility::SystemOneResponse.valid?(result, questions:, model: @model)
             raise Errors::QualityAssessmentFailed.new(reason: :invalid_response)
           end
@@ -37,12 +38,15 @@ module Ratings
               "started_at" => started_at, "finished_at" => Time.current.utc.iso8601,
               "input_tokens" => result.tokens.input, "output_tokens" => result.tokens.output,
               "calculated_cost_usd" => result.cost.total } }
+        end
+
+        def request_judgment(native)
+          yield(native)
         rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, RubyLLM::Error => error
           reason = Foundation::AI::Compatibility::SystemOneResponse.failure_reason(error)
           raise Errors::QualityAssessmentFailed.new(reason:), cause: nil
-        rescue Errors::QualityAssessmentFailed
-          raise
         rescue StandardError
+          # Only the native call may expose provider content to GoodJob.
           raise Errors::QualityAssessmentFailed.new(reason: :unexpected_failure), cause: nil
         end
       end

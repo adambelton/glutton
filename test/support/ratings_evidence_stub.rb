@@ -19,8 +19,7 @@ module RatingsEvidenceStub
   def ratings_http(&answer)
     Http.new do |payload|
       state = payload.fetch("state").symbolize_keys
-      phase = state.key?(:notes) ? "assess-explicit-quality-evidence" : "assess-implicit-quality-evidence"
-      answer.call(state:, questions: payload.fetch("questions"), phase:)
+      answer.call(state:, questions: payload.fetch("questions"))
     end
   end
 

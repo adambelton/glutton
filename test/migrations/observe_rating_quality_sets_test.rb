@@ -60,7 +60,60 @@ class ObserveRatingQualitySetsTest < ActiveSupport::TestCase
     end
   end
 
+  test "private controls preserve pending work across both gates and detect changed targets, markers and job payloads" do
+    with_history do
+      @db.execute <<~SQL
+        CREATE TABLE users (id bigint);
+        CREATE TABLE taste_profiles (id bigint, user_id bigint);
+        ALTER TABLE taste_profile_revisions ADD COLUMN taste_profile_id bigint;
+        CREATE TABLE rating_quality_reassessment_requests (id bigint, user_id bigint, taste_profile_revision_id bigint);
+        CREATE TABLE taste_profile_refresh_requests
+          (id bigint, user_id bigint, generation uuid, processing_generation uuid, processing_job_id uuid);
+        CREATE TABLE good_jobs (id uuid, job_class text, serialized_params jsonb, scheduled_at timestamp, finished_at timestamp);
+        CREATE TABLE good_job_executions (id uuid, finished_at timestamp);
+        INSERT INTO users VALUES (1);
+        INSERT INTO taste_profiles VALUES (2,1);
+        INSERT INTO taste_profile_revisions VALUES (3,2),(4,2);
+        INSERT INTO rating_quality_reassessment_requests VALUES (5,1,4);
+        INSERT INTO good_jobs VALUES
+          (gen_random_uuid(),'Ratings::ReassessRatingQualitiesJob','{"arguments":[1,4]}',now(),NULL),
+          (gen_random_uuid(),'Ratings::RefreshTasteProfileJob','{"arguments":[1,{"manual":false}]}',now(),NULL);
+        INSERT INTO taste_profile_refresh_requests
+          SELECT 6,1,generation,generation,id FROM good_jobs CROSS JOIN (SELECT gen_random_uuid() generation) g
+          WHERE job_class='Ratings::RefreshTasteProfileJob';
+      SQL
+      controls("baseline")
+      assert_equal [ [ 2, 1 ] ], rows("SELECT count(pending_job),count(processing_job) FROM before_pending")
+      ObserveRatingQualitySets.new.migrate(:up)
+      assert_equal [ 0 ], controls("verify").values.uniq
+      ENV["GLUTTON_RATINGS_RETIREMENT"] = "20261231130000"
+      RetireRatingProcessingHistory.new.migrate(:up)
+      assert_equal [ 0 ], controls("verify").values.uniq
+
+      @db.execute <<~SQL
+        UPDATE rating_quality_reassessment_requests SET taste_profile_revision_id=3;
+        UPDATE taste_profile_refresh_requests SET processing_generation=NULL;
+        UPDATE good_jobs SET serialized_params='{"arguments":[1,3]}',scheduled_at=now()+interval '1 day'
+          WHERE job_class='Ratings::ReassessRatingQualitiesJob';
+      SQL
+      changes = controls("verify")
+      %w[request_differences refresh_differences job_differences pending_work_differences].each do |name|
+        assert_operator changes.fetch(name), :>, 0
+      end
+    end
+  end
+
   private
+
+  def controls(name)
+    sql = Rails.root.join("script/ratings_cutover/#{name}.psql").read.lines.reject { |line| line.start_with?("\\") }.join
+    sql.split(/;\s*$/).each_with_object({}) do |statement, differences|
+      next if statement.blank?
+
+      result = @db.execute(statement)
+      differences.merge!(result.first.slice(*result.fields.grep(/_differences$/))) if result.ntuples.positive?
+    end
+  end
 
   def rows(sql)
     @db.select_rows(sql)
