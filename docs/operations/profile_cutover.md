@@ -1,6 +1,6 @@
 # Glutton Profile and scoring cutover
 
-**Status** Ready for review. Production remains closed. The maintainer approved the storage design and local development upgrade only. A production release and irreversible retirement require separate approval. Do not let either service run automatic preparation against this change. No hosted rehearsal, inference, policy reconciliation or production action is part of implementation.
+**Status** Ready for review. Production remains closed. The maintainer approved the storage design, local development upgrade and read-only production preflight. A production release and irreversible retirement require separate approval. Do not let either service run automatic preparation against this change. No hosted rehearsal, live inference, policy reconciliation or production change is part of implementation.
 
 ## What changes
 
@@ -38,9 +38,27 @@ The direct owner FK replaces reliance on deletion through the synthesis. Both sc
 3. Freeze other releases. Hold web and worker automatic deployments before merge. Isolate traffic and all producers, cron, manual retries and workers. Drain running jobs, confirm outgoing instances are gone, inspect sessions and classify interrupted attempts before touching DDL. Do not acknowledge a generation, remove a marker or discard a pending job to get through the gate.
 4. Take a **fresh, verified independent logical backup** of the drained state using the [4C snapshot, encrypted archive, restore and comparison procedure](ratings_scoring_cutover.md#independent-logical-backup). Verify private reopening, checksums, matching controls, recovery access, roles, grants, sequences and deletion-log reader. Keep the [managed backup incident](third_party_services.md#render-managed-backup-incident) separate. A prior release archive cannot establish this recovery point.
 
+## Proposed release window
+
+Allow **90 minutes** from first hold, including 40 minutes reserved for recovery. The [4C release](ratings_scoring_cutover.md#production-outcome) took 37 minutes 16 seconds. Its main CI took about eight minutes and the verified dump and local restore fit inside four minutes. Local 4D database gates each took under a second, but hosted startup, operator decisions and independent comparisons dominate elapsed time. Reconfirm these allowances and replacement capacity before booking.
+
+| Elapsed minutes | Finish by the end of this interval |
+| --- | --- |
+| 0–6 | Freeze, hold both automatic deployments, enable maintenance, isolate producers and workers, remove web preparation and replace both commands with database-free holds. Verify retirement of old processes and drain. |
+| 6–12 | Verify the fresh encrypted snapshot, checksum, isolated restore, deletion reader and drained baseline. |
+| 12–24 | Merge only with authority, verify main CI and start matching held builds. |
+| 24–32 | Apply naming and observation through `20261231162000`, compare all controls, decide on retirement, run only the approved final migration and compare again. |
+| 32–45 | Privately verify matching web and restricted worker, restore normal consumer and scheduler operation and prove outgoing processes exited. |
+| 45–50 | Reopen in stages, verify both hosts and restore both `checksPass` triggers last. |
+| 50–90 | Keep available for recovery, including restricted provisioning, restore, integrity comparison, deletion replay, routing and startup. Hosted replacement duration remains unmeasured. |
+
+Recheck the latest 15 minutes of activity immediately before the first hold. Stop if coverage is incomplete or unexplained activity remains. Record absolute deadlines and check remaining time before each stage. Protect the reserve even if the forward path runs late. If safe recovery needs more time, keep traffic isolated and escalate.
+
+The maintainer may authorise retirement in advance only for the agreed tree, executor, window and exact losses at gate 3. Require confirmed isolation, green main CI, matching held builds, a fresh verified drained recovery point, working deletion reader, approved replacement access and cost, unchanged obligations, zero unexplained comparison differences, only the retirement version pending and enough remaining time. A failed or uncertain condition voids conditional authority. Stop for a new decision.
+
 ## Pending work
 
-The shared queue changes from `ratings_assessment` to `ratings`. Change the held worker selector to `domain_events,ratings,registry_assignment` before startup, retaining other existing queues. Update scoring outcomes from `assessed` and `already_assessed` to `scored` and `already_scored` for new operations. Retain existing traces as recorded. Update job and operation filters and `wait.reassessment.seconds` to `wait.scoring.seconds`. The scoring reconciliation task is now `ratings:reconcile_quality_scoring_policies`. [Scopes and recovery](../assessment_reruns.md#assessment-policy-changes)
+The shared queue changes from `ratings_assessment` to `ratings`. Check `good_job_processes.state` and the actual start command. Production used the wildcard selector `*` at preflight. Preserve it for normal startup. Only replace `ratings_assessment` with `ratings` in explicit lists, preserving all other queues. Keep the temporary health-only worker isolated from ordinary jobs and cron. Update scoring outcomes from `assessed` and `already_assessed` to `scored` and `already_scored` for new operations. Retain existing traces as recorded. Update job and operation filters and `wait.reassessment.seconds` to `wait.scoring.seconds`. The scoring reconciliation task is now `ratings:reconcile_quality_scoring_policies`. [Scopes and recovery](../assessment_reruns.md#assessment-policy-changes)
 
 | Work | Transition |
 | --- | --- |
