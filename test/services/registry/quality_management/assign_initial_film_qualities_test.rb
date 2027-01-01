@@ -27,7 +27,7 @@ class Registry::AssignInitialFilmQualitiesTest < ActiveSupport::TestCase
     assert_equal client.requests.sole.fetch(:state), judgment.input.fetch("state")
     assert_equal "jev-1.14.0", judgment.model
     assert_equal "1", judgment.inference_policy_version
-    assert_equal 0.59, judgment.support.fetch(below.id.to_s)
+    assert_equal 0.59, judgment.probabilities.fetch(below.id.to_s)
     refute judgment.provenance.key?("question_policy")
     assert_equal 0.6, assessment.output.fetch("minimum_support")
     assert_empty assessment.output.keys & %w[calls support question_policy evidence source definitions selected_quality_ids status]

@@ -82,7 +82,7 @@ class AccountBrowserTest < ActionDispatch::IntegrationTest
     assert_select "#profile-quality-scores + p.muted", text: I18n.t("account.preference_evidence_explanation")
     assert_select ".profile-narrative a, .profile-annotation, .profile-evidence-list", count: 0
     assert_equal [ rating.id, support.id ], assessed.reload.annotations.sole.fetch("citations").pluck("rating_id")
-    assert_equal [ rating.id, support.id ], assessed.taste_profile_synthesis.output.fetch("evidence").pluck("rating_id")
+    assert_equal [ rating.id, support.id ], assessed.evidence.pluck("rating_id")
 
     candidate.revise_rating!(previous_rating_id: identical.id, value: "pretty_good", notes: "The quiet ending felt eerie.")
     get glutton_profile_path

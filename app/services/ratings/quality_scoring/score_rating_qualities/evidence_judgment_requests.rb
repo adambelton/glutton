@@ -1,7 +1,7 @@
 module Ratings
   module QualityScoring
     class ScoreRatingQualities
-      module EvidenceQuestions
+      module EvidenceJudgmentRequests
         MAXIMUM_EVIDENCE_BYTES = 192.kilobytes
 
         private
@@ -9,7 +9,7 @@ module Ratings
         def questions_for(qualities, journal_rating_id: nil)
           questions = {}
           qualities.each_key do |id|
-            prefix = RatingEvidenceJudgment.question_prefix(id, journal_rating_id:)
+            prefix = RatingQualityJudgment.question_prefix(id, journal_rating_id:)
             @policy.fetch("questions").each do |name, template|
               key = "#{prefix}#{name}"
               instructions = template.fetch("instructions").gsub("{rating_id}", @rating.id.to_s)

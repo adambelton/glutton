@@ -45,7 +45,7 @@ class TasteProfileLiveTest < ActiveSupport::TestCase
       config.max_retries = 0
       config.instrumenter = limit
     end
-    generate = -> { Ratings::TasteProfiling::TasteProfileSpecialist.chat(request_context: context).ask_later("Synthetic").generate }
+    generate = -> { Ratings::TasteProfiling::RefreshTasteProfile::TasteProfileSpecialist.chat(request_context: context).ask_later("Synthetic").generate }
     2.times { generate.call }
     assert_raises(ArgumentError) { generate.call }
     assert_equal 2, limit.calls
@@ -89,7 +89,7 @@ class TasteProfileLiveTest < ActiveSupport::TestCase
     assert_empty refresh(context).profile
     assert_equal 2, limit.calls
     [ initial, replacement ].each do |revision|
-      synthesis = revision.taste_profile_synthesis.output.fetch("synthesis")
+      synthesis = revision.taste_profile_synthesis.taste_profile_inference.provenance
       assert_operator synthesis.dig("usage", "input"), :>, 0
       assert synthesis.fetch("model").present?
       assert synthesis.key?("estimated_cost_usd")
@@ -119,7 +119,7 @@ class TasteProfileLiveTest < ActiveSupport::TestCase
   end
 
   def cited_ids(revision)
-    evidence = revision.taste_profile_synthesis.output.fetch("evidence").index_by { |note| note.fetch("rating_id") }
+    evidence = revision.evidence.index_by { |note| note.fetch("rating_id") }
     revision.annotations.flat_map { |annotation| annotation.fetch("citations") }.map do |citation|
       id, start, ending = citation.values_at("rating_id", "start_offset", "end_offset")
       assert evidence.fetch(id).fetch("text")[start...ending].present?

@@ -2,7 +2,7 @@ module Ratings
   class RefreshTasteProfileJob < ApplicationJob
     include GoodJob::ActiveJobExtensions::Concurrency
 
-    queue_as :ratings_assessment
+    queue_as :ratings
     good_job_concurrency_rule enqueue_limit: 1, apply_label: true,
       label: -> { "ratings-profile-refresh-#{arguments.second.fetch(:manual) ? 'manual' : 'system'}-#{arguments.first}" }
     good_job_concurrency_rule perform_limit: 1, apply_label: true,
@@ -23,7 +23,7 @@ module Ratings
         ActivityMonitoring.record_metadata(profile_refresh_generation: request.generation)
         request.begin_processing!(job_id:)
       end
-      TasteProfiling::RefreshTasteProfile.call(user_id:)
+      TasteProfiling::RefreshTasteProfile.call(user_id:, explicit: manual || request.nil?)
       request&.acknowledge!
     rescue Errors::TasteProfileRefreshFailed => error
       raise unless error.reason == :stale_inputs

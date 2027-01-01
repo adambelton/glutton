@@ -72,11 +72,11 @@ module Registry
             raise Errors::AssignmentFailed.new(reason: :invalid_response, request_sent: true)
           end
 
-          support = @definitions.to_h do |definition|
+          probabilities = @definitions.to_h do |definition|
             id = definition.fetch("id").to_s
             [ id, judgment.fetch("quality_#{id}").probability ]
           end
-          { support:, provenance: provenance.merge("input_tokens" => judgment.tokens.input,
+          { probabilities:, provenance: provenance.merge("input_tokens" => judgment.tokens.input,
             "output_tokens" => judgment.tokens.output, "calculated_cost_usd" => judgment.cost.total) }
         end
 

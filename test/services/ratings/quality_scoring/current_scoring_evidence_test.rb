@@ -36,10 +36,10 @@ class CurrentScoringEvidenceTest < ActiveSupport::TestCase
     definitions = @rating.rating_film.accepted_quality_definitions
     changed = definitions.merge(@body.id.to_s => definitions.fetch(@body.id.to_s).merge("match_rule" => "Changed definition"))
     batch = assess_with(@client) do
-      Score::CheckJournalEvidence.new(rating: @rating).call(qualities: changed, context: nil, operation_id: SecureRandom.uuid)
+      Score::ObtainJournalJudgment.new(rating: @rating).call(qualities: changed, context: nil, operation_id: SecureRandom.uuid)
     end
     groups = assess_with(@client) do
-      Score::CheckProfileEvidence.new(rating: @rating, revision: @revision).call(qualities: changed, context: nil, operation_id: SecureRandom.uuid)
+      Score::ObtainProfileJudgments.new(rating: @rating, revision: @revision).call(qualities: changed, context: nil, operation_id: SecureRandom.uuid)
     end
     assert_equal 4, @client.requests.size
     assert_equal changed, batch.input.fetch("qualities")
@@ -58,13 +58,13 @@ class CurrentScoringEvidenceTest < ActiveSupport::TestCase
     assert_equal :stale_inputs, assert_raises(Ratings::Errors::QualityAssessmentFailed) { score }.reason
     assert_nil @rating.reload.current_rating_quality_set
     assert_equal 1, @rating.rating_quality_assessments.count
-    assert_equal 2, @rating.rating_evidence_judgments.count
+    assert_equal 2, @rating.rating_quality_judgments.count
   end
 
   test "deletion during inference cannot leave private data" do
     @client = QualityAssessmentSources::Client.new(before_answer: -> { @viewer.destroy_with_activity! })
     assert_raises(ActiveRecord::RecordNotFound) { score }
-    assert_empty Ratings::RatingEvidenceJudgment.where(rating_id: @rating.id)
+    assert_empty Ratings::RatingQualityJudgment.where(rating_id: @rating.id)
     assert_empty Ratings::RatingQualityAssessment.where(rating_id: @rating.id)
   end
 
@@ -77,7 +77,7 @@ class CurrentScoringEvidenceTest < ActiveSupport::TestCase
     [ invalid, wrong_model ].each do |client|
       @client = client
       assert_equal :invalid_response, assert_raises(Ratings::Errors::QualityAssessmentFailed) { score }.reason
-      assert_empty @rating.rating_evidence_judgments
+      assert_empty @rating.rating_quality_judgments
       assert_empty @rating.rating_quality_assessments
       assert_empty @rating.rating_quality_sets
     end

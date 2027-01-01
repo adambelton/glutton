@@ -23,7 +23,7 @@ module Ratings
 
     belongs_to :rating_film
     belongs_to :current_rating_quality_set, class_name: "RatingQualitySet", optional: true
-    has_many :rating_evidence_judgments
+    has_many :rating_quality_judgments
     has_many :rating_quality_sets
     has_many :rating_qualities, through: :current_rating_quality_set
     has_many :rating_quality_assessments
@@ -41,7 +41,7 @@ module Ratings
     end
 
     # Acceptance holds the account, rating film, rating and live vocabulary locks.
-    def apply_quality_assessment!(assessment:, expected_head:, scoring_version:)
+    def accept_quality_set!(assessment:, expected_head:, scoring_version:)
       with_lock(requires_new: true) do
         unless current_rating_quality_set_id == expected_head && rating_film.ratings.maximum(:id) == id &&
             assessment.rating_id == id && assessment.persisted?

@@ -13,7 +13,7 @@ module Ratings
           raise Ratings::Errors::FilmUnavailable unless rating_film
 
           rating = rating_film.revise_rating!(previous_rating_id:, value:, notes:)
-          AssessRatingQualitiesJob.enqueue!(rating.id)
+          ScoreRatingQualitiesJob.enqueue!(rating.id)
           rating
         end
       end

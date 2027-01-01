@@ -69,7 +69,7 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
     [ { taste_profile_revision: foreign_revision }, { rating_film: foreign.rating_film },
       { probabilities: {} }, { probabilities: batch.probabilities.transform_values { 1.1 } } ].each do |invalid|
       assert_raises(ActiveRecord::RecordInvalid) do
-        Ratings::RatingEvidenceJudgment.create!(rating: @rating, rating_film: @rating.rating_film,
+        Ratings::RatingQualityJudgment.create!(rating: @rating, rating_film: @rating.rating_film,
           kind: "profile", taste_profile_revision: @profile, model: batch.model, inference_policy_version: "1",
           input: batch.input, provenance: batch.provenance, probabilities: batch.probabilities, **invalid)
       end
@@ -78,13 +78,13 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
 
   test "storage contract - a damaged committed probability cannot be reused or repaired by scoring" do
     batch = @assessment.profile_judgments.sole
-    Ratings::Rating.connection.execute("UPDATE rating_evidence_judgments SET probabilities='{\"invalid\":1}' WHERE id=#{batch.id}")
+    Ratings::Rating.connection.execute("UPDATE rating_quality_judgments SET probabilities='{\"invalid\":1}' WHERE id=#{batch.id}")
     failure = assert_raises(Ratings::Errors::QualityAssessmentFailed) do
       score_with(@rating, ratings_http { flunk "Unexpected inference" })
     end
     assert_equal :invalid_response, failure.reason
     assert_equal @set, @rating.reload.current_rating_quality_set
-    assert_equal 2, @rating.rating_evidence_judgments.count
+    assert_equal 2, @rating.rating_quality_judgments.count
   end
 
   test "storage rejects crossed authority, generated origins and rating lineage" do
@@ -93,7 +93,7 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
     [
       "UPDATE ratings SET current_rating_quality_set_id=#{@set.id} WHERE id=#{other.id}",
       "UPDATE rating_quality_sets SET rating_id=#{other.id} WHERE id=#{@set.id}",
-      "UPDATE rating_evidence_judgments SET rating_film_id=#{other.rating_film_id} WHERE rating_id=#{@rating.id}",
+      "UPDATE rating_quality_judgments SET rating_film_id=#{other.rating_film_id} WHERE rating_id=#{@rating.id}",
       "UPDATE rating_quality_assessments SET rating_id=#{other.id} WHERE id=#{@assessment.id}"
     ].each do |sql|
       assert_raises(ActiveRecord::InvalidForeignKey) do
@@ -118,7 +118,7 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
     assert_nil rating.reload.current_rating_quality_set
     assert_nil Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: rating.id)
     assert_empty assessment.rating_quality_sets
-    accepted = rating.apply_quality_assessment!(assessment:, expected_head: nil, scoring_version: "1")
+    accepted = rating.accept_quality_set!(assessment:, expected_head: nil, scoring_version: "1")
     assert_equal accepted, rating.reload.current_rating_quality_set
     assert_empty accepted.rating_qualities
     assert_empty Ratings::QualityScoring::RatingQualityChanges.for_rating(user_id: rating.rating_film.user_id, rating_id: rating.id)

@@ -4,7 +4,7 @@ module Registry
     has_many :film_quality_assessments, dependent: :restrict_with_exception
 
     validates :model, :inference_policy_version, presence: true
-    validate :complete_support
+    validate :complete_probabilities
 
     def self.inference_definitions(definitions)
       definitions.map { |definition| definition.slice("id", "name", "match_rule", "not_sufficient") }
@@ -35,19 +35,19 @@ module Registry
 
     private
 
-    def complete_support
+    def complete_probabilities
       unless input.is_a?(Hash) && input["definitions"].is_a?(Array) && input["questions"].is_a?(Hash) &&
           input["state"].is_a?(Hash) && input["source"].is_a?(Hash) &&
           input["definitions"].all? { |definition| definition.is_a?(Hash) && definition["id"].is_a?(Integer) } &&
-          support.is_a?(Hash) && provenance.is_a?(Hash) && provenance["wikipedia"].is_a?(Hash)
+          probabilities.is_a?(Hash) && provenance.is_a?(Hash) && provenance["wikipedia"].is_a?(Hash)
         errors.add(:input, :invalid)
         return
       end
       ids = input.fetch("definitions").map { |definition| definition.fetch("id").to_s }
-      unless ids.present? && ids.sort == support.keys.sort &&
+      unless ids.present? && ids.sort == probabilities.keys.sort &&
           ids.map { |id| "quality_#{id}" }.sort == input.fetch("questions").keys.sort &&
-          support.values.all? { |value| value.is_a?(Numeric) && value.finite? && value.between?(0, 1) }
-        errors.add(:support, :invalid)
+          probabilities.values.all? { |value| value.is_a?(Numeric) && value.finite? && value.between?(0, 1) }
+        errors.add(:probabilities, :invalid)
       end
     end
   end

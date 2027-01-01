@@ -126,12 +126,8 @@ class PersonalDashboardTest < ActionDispatch::IntegrationTest
     rating = Ratings::RatingFilm.create!(user: viewer, film:).submit_rating!(value: "brilliant", notes: "I liked the slow build.")
     profile = Ratings::TasteProfile.create!(user: viewer)
     first_paragraph = "You enjoy a slow build."
-    synthesis = Ratings::TasteProfileSynthesis.create!(taste_profile: profile, input: [], output: {
-      "profile" => "#{first_paragraph}\n\nThe quiet moments add to your anticipation.", "trace_id" => nil,
-      "evidence" => [ { "film_id" => film.id, "film_title" => film.title, "film_release_date" => nil, "rating_id" => rating.id, "text" => rating.notes } ],
-      "synthesis" => { "provider" => "openai", "model" => "stub", "usage" => { "input" => 0, "output" => 0 } }
-    })
-    profile.publish_revision!(synthesis:)
+    profile.revisions.create!(profile: "#{first_paragraph}\n\nThe quiet moments add to your anticipation.",
+      journal_references: [ { film_id: film.id, film_title: film.title, film_release_date: nil, rating_id: rating.id } ])
 
     get new_session_path
     sign_in(viewer)

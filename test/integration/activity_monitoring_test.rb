@@ -30,7 +30,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     @provider.force_flush
     spans = @exporter.finished_spans
     assert_equal [ "LandingController#show", "GuestSessionsController#create", "RecommendationsController#availability",
-      *Array.new(5, "assess-rating-qualities"), "RecommendationsController#show", "RecommendationsController#show", "RatingsController#new", "RatingsController#new" ], spans.map(&:name)
+      *Array.new(5, "score-rating-qualities"), "RecommendationsController#show", "RecommendationsController#show", "RatingsController#new", "RatingsController#new" ], spans.map(&:name)
     operations = spans.filter_map { |span| span.attributes[ActivityMonitoring::Attributes::OPERATION] }
     assert_equal [ "rank recommendation films", "create rating film" ], operations
   end

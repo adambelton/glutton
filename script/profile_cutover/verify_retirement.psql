@@ -1,0 +1,6 @@
+\set ON_ERROR_STOP on
+SELECT count(*) AS unexpected_syntheses FROM taste_profile_syntheses;
+SELECT count(*) AS fabricated_origins FROM taste_profile_revisions WHERE taste_profile_synthesis_id IS NOT NULL;
+SELECT count(*) AS retired_columns FROM information_schema.columns WHERE table_schema='public'
+ AND ((table_name='taste_profile_syntheses' AND column_name IN ('input','output'))
+   OR (table_name='taste_profile_revisions' AND column_name='notes'));

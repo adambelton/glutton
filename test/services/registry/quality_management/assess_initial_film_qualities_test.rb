@@ -23,7 +23,7 @@ class Registry::AssessInitialFilmQualitiesTest < ActiveSupport::TestCase
     assert_equal 48, client.requests.sole.fetch(:questions).size
     assert client.requests.sole.fetch(:questions).values.all? { |question| question.fetch("type") == "noul" }
     assert_empty assessment.output.keys & %w[selection_policy evidence_policy]
-    assert_equal 48, assessment.film_quality_judgment.support.size
+    assert_equal 48, assessment.film_quality_judgment.probabilities.size
   end
 
   test "zero differing caps threshold equality and ties are deterministic without padding" do

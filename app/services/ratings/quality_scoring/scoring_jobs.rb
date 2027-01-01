@@ -1,6 +1,11 @@
 module Ratings
   module QualityScoring
-    class AssessmentJobs
+    class ScoringJobs
+      # Completed GoodJob history keeps the names under which it ran.
+      RATING_JOBS = [ ScoreRatingQualitiesJob.name, "Ratings::AssessRatingQualitiesJob" ].freeze
+      USER_JOBS = [ ScoreRatingQualitiesForUserJob.name, "Ratings::ReassessRatingQualitiesJob" ].freeze
+      private_constant :RATING_JOBS, :USER_JOBS
+
       def self.unfinished_for?(rating_id)
         for_ratings([ rating_id.to_s ]).unfinished.exists?
       end
@@ -21,24 +26,24 @@ module Ratings
 
         recent_jobs = GoodJob::Job.where(created_at: since..)
         rating_ids = Rating.current_for_user(user_id).select("ratings.id::text")
-        assessments = for_ratings(rating_ids).merge(recent_jobs)
-        reassessments = recent_jobs.where(job_class: ReassessRatingQualitiesJob.name)
+        rating_jobs = for_ratings(rating_ids).merge(recent_jobs)
+        user_jobs = recent_jobs.where(job_class: USER_JOBS)
           .where("serialized_params #>> '{arguments,0}' = ?", user_id.to_s)
-        outstanding = assessments.or(reassessments.where(
+        outstanding = rating_jobs.or(user_jobs.where(
           "serialized_params #>> '{arguments,1}' IN (?)",
-          RatingQualityReassessmentRequest.where(user_id:).select("taste_profile_revision_id::text")
+          RatingQualityScoringRequest.where(user_id:).select("taste_profile_revision_id::text")
         )).unfinished
         job = outstanding.running.includes_advisory_locks.find(&:running?)
         job ||= outstanding.order(created_at: :desc, id: :desc).first
-        job ||= assessments.or(reassessments).finished.order(finished_at: :desc, id: :desc).first
+        job ||= rating_jobs.or(user_jobs).finished.order(finished_at: :desc, id: :desc).first
         return { quality_state: nil } unless job.present?
 
-        title, release_date = assessed_film(job, user_id:)
+        title, release_date = scored_film(job, user_id:)
         { quality_state: state(job), quality_film: title, quality_release_date: release_date }
       end
 
       def self.for_ratings(rating_ids)
-        GoodJob::Job.where(job_class: AssessRatingQualitiesJob.name)
+        GoodJob::Job.where(job_class: RATING_JOBS)
           .where("serialized_params #>> '{arguments,0}' IN (?)", rating_ids)
       end
 
@@ -48,13 +53,13 @@ module Ratings
         job.discarded? ? :failed : :complete
       end
 
-      def self.assessed_film(job, user_id:)
-        return unless job.job_class == AssessRatingQualitiesJob.name
+      def self.scored_film(job, user_id:)
+        return unless RATING_JOBS.include?(job.job_class)
 
         rating_id = job.serialized_params.fetch("arguments").first
         Rating.current_for_user(user_id).where(id: rating_id).joins(rating_film: :film).pick("films.title", "films.release_date")
       end
-      private_class_method :for_ratings, :state, :assessed_film
+      private_class_method :for_ratings, :state, :scored_film
     end
   end
 end

@@ -1,9 +1,9 @@
 require "test_helper"
 require Rails.root.join("test/support/ratings_evidence_stub")
 
-class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
+class Ratings::ScoreRatingQualitiesJobTest < ActiveSupport::TestCase
   include RatingsEvidenceStub
-  Job = Ratings::AssessRatingQualitiesJob
+  Job = Ratings::ScoreRatingQualitiesJob
 
   setup do
     @adapter = Job.queue_adapter
@@ -132,7 +132,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
     submit
     2.times { assert_nil perform_next.unhandled_error }
 
-    Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!(scope: "journal")
+    Ratings::QualityScoring::EnqueueRatingQualityScoring.enqueue!(scope: "journal")
     assert_equal [ rating.id, handled.id ].sort, jobs.unfinished.map { |job| job.serialized_params.fetch("arguments").first }.sort
     2.times { assert_nil perform_next.unhandled_error }
     assert_equal 3, calls
@@ -157,8 +157,8 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
       2.times { assert_nil perform_next.unhandled_error }
     end
 
-    stub_const(Ratings::QualityScoring::EnqueueRatingQualityReassessments, :BATCH_SIZE, 1) do
-      Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!(scope: "journal")
+    stub_const(Ratings::QualityScoring::EnqueueRatingQualityScoring, :BATCH_SIZE, 1) do
+      Ratings::QualityScoring::EnqueueRatingQualityScoring.enqueue!(scope: "journal")
     end
     queued_jobs = jobs.unfinished.map(&:serialized_params)
     assert_equal [ Job.name, Job.name ], queued_jobs.pluck("job_class")
@@ -178,7 +178,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
         "answers" => questions.keys.index_with { { "type" => "noul", "noul" => 0.1 } } }
     end
     assert_nil perform_next.unhandled_error
-    enqueue = Ratings::QualityScoring::EnqueueRatingQualityReassessments
+    enqueue = Ratings::QualityScoring::EnqueueRatingQualityScoring
     assert_equal 0, enqueue.enqueue!(scope: "profile").fetch(:eligible)
     assert_raises(ArgumentError) { enqueue.enqueue!(scope: "unknown") }
     stub_const(Ratings::RatingQualityScores, :VERSION, "2") do
@@ -210,7 +210,7 @@ class Ratings::AssessRatingQualitiesJobTest < ActiveSupport::TestCase
   end
 
   def jobs
-    GoodJob::Job.where(queue_name: "ratings_assessment")
+    GoodJob::Job.where(queue_name: "ratings")
   end
 
   def perform_next

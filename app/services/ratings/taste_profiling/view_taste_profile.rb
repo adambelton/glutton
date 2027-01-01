@@ -72,7 +72,7 @@ module Ratings
       def saved_claims(revision)
         return [] unless revision.present? && revision.annotations.present?
 
-        evidence = revision.taste_profile_synthesis.output.fetch("evidence").index_by { |note| note.fetch("rating_id") }
+        evidence = revision.evidence.index_by { |note| note.fetch("rating_id") }
         revision.annotations.map do |annotation|
           citations = annotation.fetch("citations").map do |citation|
             rating_id = citation.fetch("rating_id")
@@ -138,12 +138,12 @@ module Ratings
       end
 
       def changes(revision, current_notes_by_film)
-        saved_notes_by_film = (revision&.notes || []).to_h { |row| row.values_at("film_id", "text") }
+        saved_notes_by_film = (revision&.evidence || []).to_h { |row| row.values_at("film_id", "text") }
         film_ids = current_notes_by_film.keys | saved_notes_by_film.keys
         films = Registry::Film.where(id: film_ids).pluck(:id, :title, :release_date).to_h do |id, title, release_date|
           [ id, [ title, release_date ] ]
         end
-        historical_films = revision&.taste_profile_synthesis&.output&.fetch("evidence", [])&.to_h do |row|
+        historical_films = revision&.journal_references&.to_h do |row|
           [ row.fetch("film_id"), [ row.fetch("film_title"), saved_release_date(row) ] ]
         end || {}
 

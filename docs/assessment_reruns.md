@@ -1,6 +1,6 @@
 # Model assessment reruns
 
-This guide covers 4C scoring, existing Glutton Profile synthesis and Registry initial assignment. Use the matching deployed revision. [Ratings release gates](operations/ratings_scoring_cutover.md)
+This guide covers 4D scoring, Glutton Profile refresh and Registry initial assignment. Use the matching deployed revision. [Ratings release gates](operations/ratings_scoring_cutover.md)
 
 ## The two Ratings assessments
 
@@ -16,50 +16,53 @@ A rating quality assessment has two evidence checks, each with its own Jev quest
 
 A **background job** runs the work in GoodJob. A scheduled dispatcher can admit individual profile jobs. Each individual profile job handles one viewer. A **model invocation** is one native inference request. An evidence check can reuse saved answers and skip an invocation. A **question** is an individual typed judgment within a Jev request. Domain assessment and synthesis models retain proposals and evidence under their own lifecycles.
 
-The overall rating supplies the baseline for qualities neither check resolves. It needs no model request. Publishing a Glutton Profile revision can trigger rating quality reassessments, which use the published profile as an input. [Rating quality assessment](ratings_scoring_design.md#rating-quality-assessment) · [TypeSafe System One API](https://docs.typesafe.ai/api/system-one.md)
+The overall rating supplies the baseline for qualities neither check resolves. It needs no model request. Publishing a Glutton Profile revision can trigger rating quality scoring jobs, which use the published profile as an input. [Rating quality assessment](ratings_scoring_design.md#rating-quality-assessment) · [TypeSafe System One API](https://docs.typesafe.ai/api/system-one.md)
 
 ## Rating edits and Glutton Profile refreshes
 
 ```mermaid
 flowchart TD
-    Save["Submit or edit a rating"] --> Single["Queue AssessRatingQualitiesJob<br/>One job per saved rating ID"]
+    Save["Submit or edit a rating"] --> Single["Queue ScoreRatingQualitiesJob<br/>One job per saved rating ID"]
     Save -->|Journal text changes| Pending["Record a pending profile refresh"]
     Pending --> Refresh["Process pending refreshes<br/>Every 15 minutes in production"]
     Manual["Superuser requests a refresh<br/>of their own profile"] --> Individual
     Policy["Authorised policy reconciliation"] --> Individual
     Refresh --> Individual["Enqueue one refresh job per viewer"]
-    Individual --> Compare{"Did journal text or the synthesis policy change?"}
+    Individual --> Compare{"Changed journal, explicit refresh or relevant policy change?"}
     Compare -->|No| Keep["Keep the existing profile"]
     Compare -->|Yes| Evidence{"Notes cover at least two films?"}
-    Evidence -->|Yes| OpenAI["Synthesize the profile with OpenAI"]
+    Evidence -->|Yes| Inference["Resolve compatible inference or call the native Specialist"]
     Evidence -->|No| Empty["Prepare an empty profile"]
-    OpenAI --> Publish["Publish the new profile revision"]
-    Empty --> Publish
-    Publish --> Viewer["Queue ReassessRatingQualitiesJob<br/>One job per viewer and profile revision"]
+    Inference --> Process["Resolve or build the validated synthesis"]
+    Empty --> Process
+    Process --> Accept{"Advances current coverage?"}
+    Accept -->|Yes| Publish["Publish the new profile revision"]
+    Accept -->|Equivalent| Keep
+    Publish --> Viewer["Queue ScoreRatingQualitiesForUserJob<br/>One job per viewer and profile revision"]
     Single --> Score["Run a rating quality assessment"]
     Viewer -->|Each current rating| Score
 ```
 
-Saving a rating commits its assessment job and any pending profile refresh together. Publishing a profile commits its pending reassessment and job with the revision. A newer profile revision supersedes the previous pending request.
+Saving a rating commits its scoring job and any pending profile refresh together. Publishing a profile commits its pending scoring request and job with the revision. A newer profile revision supersedes the previous pending request.
 
-After publication, the rating quality reassessment can reuse saved journal judgments when their policy and inputs still match. It runs the profile evidence check for unresolved qualities using the newly published revision.
+After publication, the rating quality scoring can reuse saved journal judgments when their policy and inputs still match. It runs the profile evidence check for unresolved qualities using the newly published revision.
 
 ## Assessment policy changes
 
 Ratings owns compatibility and runs historical reconciliation on operator authorisation. Run the applicable command from a production worker shell after confirming deployment is stable, both services run the intended effective policies, and the scope and potential model spend are authorised. Dev and test can invoke the same tasks against their own databases.
 
 ```sh
-RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1 RATINGS_SCOPE=journal bin/rails ratings:reconcile_quality_assessment_policies
+RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1 RATINGS_SCOPE=journal bin/rails ratings:reconcile_quality_scoring_policies
 RAILS_ENV=production RATINGS_RECONCILIATION_APPROVED=1 bin/rails ratings:reconcile_glutton_profile_policies
 ```
 
-Run either command independently. Production requires the explicit approval flag and Rails checks for pending schema migrations. Both commands report `eligible` and `enqueued` counts, including zeroes. The profile command immediately queues individual jobs for active viewers with stale accepted syntheses or pending journal evidence, including first profiles. It counts each viewer once. GoodJob coalesces waiting jobs of the same kind and serializes manual and system execution per viewer. A repeated job skips synthesis when the current revision already covers its evidence and policy.
+Run either command independently. Production requires the explicit approval flag and Rails checks for pending schema migrations. Both commands report `eligible` and `enqueued` counts, including zeroes. The profile command immediately queues individual jobs for active viewers with missing or stale applicable processing or pending journal evidence, including first profiles. It counts each viewer once. GoodJob coalesces waiting jobs of the same kind and serializes manual and system execution per viewer. A repeated job skips synthesis when the current revision already covers its evidence and policy.
 
-The first command illustrates journal scope. Choose exactly one approved population below. There is no default. Scoring uses [independent versions](ai_architecture_standardisation.md#forward-only-ai-policy-versions). Profile synthesis still compares effective policy content and preserves pending generations and processing markers. Earlier jobs can commit before an enqueue failure. Review partial progress and the remaining budget before rerunning.
+The first command illustrates journal scope. Choose exactly one approved population below. There is no default. Scoring uses [independent versions](ai_architecture_standardisation.md#forward-only-ai-policy-versions). Profile refresh keeps pending generations and processing markers. Scope selects eligible viewers. The individual job resolves dependencies under all active policies. Earlier jobs can commit before an enqueue failure. Review partial progress and the remaining budget before rerunning.
 
 ### Glutton Profile assessment
 
-A changed synthesis prompt or response schema makes a saved profile whose last synthesis combined notes from at least two films eligible for policy reconciliation. This also covers profiles whose synthesis found no recurring preference. The individual worker rebuilds from current journals without carrying forward prior conclusions when the policy changed. It publishes an empty revision without a model request if the current evidence is now below the two-film minimum. Publication triggers rating quality reassessment through the usual path.
+Optionally set `PROFILE_SCOPE=inference` or `PROFILE_SCOPE=processing` on the Profile command to select an approved policy family. The default `all` covers both. All modes include outstanding journal requests once per active viewer. Review this work in the budget. No policy command creates journal requests. A changed inference prompt or response schema makes a saved profile whose last synthesis combined notes from at least two films eligible for policy reconciliation. This also covers profiles whose synthesis found no recurring preference. The individual worker rebuilds from current journals without carrying forward prior conclusions when the inference policy changed. A processing change lets the worker reuse compatible inference and validate the citations again. It publishes an empty revision without a model request if the current evidence is now below the two-film minimum. Publication triggers rating quality scoring through the usual path.
 
 ### Rating quality assessment
 
@@ -74,11 +77,11 @@ Select current submissions of active viewers. The task rechecks eligibility unde
 
 These queries do not inspect policy versions or predict journal precedence. Every job resolves current evidence through the ordinary producers. Compatible work writes no artefacts. A composition change can reuse both judgments and a scoring change can reuse the assessment. A deployment, content change or missing provenance never starts scoring. An authorised invocation on observed history may incur fresh inference. Allow for this when agreeing scope and cost.
 
-### Planned artefact reconciliation
+### Artefact reconciliation
 
-Slice 4D concerns Profile synthesis separately. It will distinguish inference changes from processing-only changes, select applicable active Profiles including valid no-pattern results and preserve pending evidence. Compatible independent inference can supply changed processing. The existing Profile command remains in place until then.
+An observed Profile without processing provenance takes the same path as a superseded inference policy. On the first eligible refresh with sufficient evidence, budget for a fresh inference over **all current journals**, even if none changed or the authorised scope is processing only. No earlier conclusions enter that request. A later refresh can use incremental context from a compatible policy. A synthesis-only change reuses compatible inference regardless of which revision was its basis. Missing lineage and catalogue updates alone never dispatch a refresh. The [4D runbook](operations/profile_cutover.md) covers old failed job recovery.
 
-A Profile refresh admitted with fully compatible policy and relevant journal evidence keeps its published revision and original citations, even when a rating ID has changed. If a journal request was captured, acknowledge only that generation after successful publication or a valid no-op. GoodJob attempts can fail while the domain request stays pending and an independently persisted compatible inference remains reusable. Explicit policy-only work continues through GoodJob without creating a journal request. [Work management and recovery](ai_artefact_cutover_design.md#work-management-and-recovery)
+After a baseline exists, a Profile refresh admitted with fully compatible policy and relevant journal evidence keeps its published revision and original citations, even when a rating ID has changed. If a journal request was captured, acknowledge only that generation after successful publication or a valid no-op. GoodJob attempts can fail while the domain request stays pending and an independently persisted compatible inference remains reusable. Explicit policy-only work continues through GoodJob without creating a journal request. [Work management and recovery](ai_artefact_cutover_design.md#work-management-and-recovery)
 
 Deploying a policy starts no historical processing. After successful deployment, an authorised operation can select every affected Profile, an affected rating subset or a selected set of future Film Analysis records. Existing accepted state is authoritative until valid replacement. A new effective policy receives a higher immutable version in its own sequence. There are no cross-version equivalence declarations. Deliberate reruns under an unchanged policy, such as after a provider quality incident, remain deferred until a concrete need exists.
 
@@ -86,7 +89,7 @@ Deploying a policy starts no historical processing. After successful deployment,
 
 ## Initial film quality assignment
 
-Registry uses Jev to decide which qualities a film has based on its source material. This workflow sits outside the two Ratings reassessments.
+Registry uses Jev to decide which qualities a film has based on its source material. This workflow sits outside Ratings scoring and Profile refresh.
 
 ```mermaid
 flowchart TD
@@ -108,11 +111,11 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 
 | What to recover | Entry point | What to check |
 | --- | --- | --- |
-| A failed rating quality assessment | `Ratings::AssessRatingQualitiesJob.enqueue!(rating_id)` | Check the failure and request budget before enqueueing. The worker skips deleted and superseded rating IDs, and skips work when applied scores already cover the current profile revision and applicable evidence policies. A failed provider call leaves the last applied scores intact. |
+| A failed rating quality assessment | `Ratings::ScoreRatingQualitiesJob.enqueue!(rating_id)` | Check the failure and request budget before enqueueing. The worker skips deleted and superseded rating IDs, and skips work when applied scores already cover the current profile revision and applicable evidence policies. A failed provider call leaves the last applied scores intact. |
 | Pending Glutton Profile evidence | `Ratings::DispatchPendingProfileRefreshesJob.perform_later` or the next scheduled dispatch | Check the individual GoodJob executions, evidence requests and accepted revisions. Failed runs retain the request for another pass. |
 | Failed policy-only profile refresh | Retry the individual job in GoodJob after reviewing the failure and budget, or rerun the authorised profile reconciliation command | The last accepted revision remains current. The worker checks compatibility again before synthesis. |
 | Individual Glutton Profile refresh | An active superuser uses the refresh control on their own profile or calls `Ratings::TasteProfiling::RefreshOwnTasteProfile.enqueue!(user_id:)` with their ID | The operation checks authorisation before enqueue and again in the worker. When journals and policy still match, the existing revision is reused. |
-| Failed rating quality reassessments after profile publication | `Ratings::ReassessRatingQualitiesJob.enqueue!(user_id: user_id, profile_revision_id: revision_id)` | Use the current pending revision. Ratings skips individual ratings already assessed for that revision. |
+| Failed rating quality scoring jobs after profile publication | `Ratings::ScoreRatingQualitiesForUserJob.enqueue!(user_id: user_id, profile_revision_id: revision_id)` | Use the current pending revision. Ratings skips individual ratings already assessed for that revision. |
 | Failed initial attribution or zero matches | Review the individual job first. For eligible work use `Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: film_id)` or `Registry::AssignInitialFilmQualitiesJob.perform_later(film_id: film_id)`. | Require usable source context and no current set. Check existing deliveries before admitting work. Technical errors remain on the execution. Zero matches keep the completed assessment. See [initial assignment](development.md#assign-initial-film-qualities). |
 | A failed policy reconciliation command | Rerun the relevant authorised [Ratings task](#assessment-policy-changes). | Earlier records may have committed. Admission preserves existing jobs and journal requests. For an assessment that has already failed, inspect the failure and choose one recovery route. |
 
@@ -123,6 +126,6 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 
 ## Evidence and prompt checks
 
-Use `RatingQualityAssessment`, `TasteProfileSynthesis` and `FilmQualityAssessment` to see what was assessed. Follow a film assessment to its judgment and a rating assessment to its journal judgment and Profile origins. Observed sets lack inference evidence. GoodJob shows job delivery and failures. Follow the business operation UUID to the operation and its native inference spans in Honeycomb. Earlier records can have historical Foundation attempt details. [AI model services design](ai_model_services_design.md)
+Use `RatingQualityAssessment`, `TasteProfileInference`, `TasteProfileSynthesis` and `FilmQualityAssessment` to see what was assessed. Follow a film assessment to its judgment and a rating assessment to its journal judgment and Profile origins. Observed sets lack inference evidence. GoodJob shows job delivery and failures. Follow the business operation UUID to the operation and its native inference spans in Honeycomb. Earlier records can have historical Foundation attempt details. [AI model services design](ai_model_services_design.md)
 
 The [synthetic rating-quality benchmark](development.md#rating-quality-prompt-benchmark) exercises candidate questions using synthetic notes. It checks expected scores and evidence sources without updating saved rating scores. The [synthetic profile synthesis harness](development.md#profile-synthesis-live-verification) verifies the native OpenAI path with explicit approval. Recommendation ranking uses saved quality scores and runs without a model call. [AI configuration](ai_configuration.md) · [Recommendation scoring](recommendations_design.md#current-match-and-admission)

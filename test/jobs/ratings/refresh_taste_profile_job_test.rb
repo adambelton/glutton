@@ -62,7 +62,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
 
     dispatch
     assert_empty calls
-    assert_nil Ratings::TasteProfile.find_by(user: viewer)
+    assert_nil Ratings::TasteProfile.find_by(user: viewer)&.current_revision
     assert_equal :provider_failure, perform_refresh.unhandled_error.reason
     assert_equal pending.generation, pending.reload.generation
     assert_nil pending.processing_job_id
@@ -73,7 +73,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     assert_equal [ [ "Latest journal evidence", "Other journal evidence" ] ] * 2, calls
     refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
     revision = Ratings::TasteProfile.find_by!(user: viewer).current_revision
-    assert_equal revision.id, Ratings::RatingQualityReassessmentRequest.find_by!(user: viewer).taste_profile_revision_id
+    assert_equal revision.id, Ratings::RatingQualityScoringRequest.find_by!(user: viewer).taste_profile_revision_id
   end
 
   test "domain rejection fails the worker and preserves the request for the next dispatch" do
@@ -117,7 +117,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     assert_equal generation, pending.reload.generation
     assert_nil pending.processing_job_id
     assert_nil pending.processing_generation
-    assert_nil Ratings::TasteProfile.find_by(user: viewer)
+    assert_nil Ratings::TasteProfile.find_by(user: viewer)&.current_revision
 
     operation = exporter.finished_spans.find { |span| span.name == "refresh taste profile" }
     worker = exporter.finished_spans.find { |span| span.name == "#{Job.name} process" }
@@ -126,6 +126,10 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     assert_equal OpenTelemetry::Trace::Status::UNSET, operation.status.code
     assert_equal OpenTelemetry::Trace::Status::ERROR, worker.status.code
 
+    # A corrected processor can reuse a valid result. This particular quote
+    # cannot be recovered without correcting the evidence.
+    assert_equal 1, Ratings::TasteProfile.find_by!(user: viewer).inferences.count
+    first.rating_film.revise_rating!(previous_rating_id: first.id, value: first.value, notes: "The withheld soundtrack")
     install_provider { synthesis }
     travel 15.minutes
     dispatch
@@ -136,6 +140,44 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     ActiveSupport::Notifications.unsubscribe(subscription) if subscription.present?
     ActivityMonitoring.operation_tracer = previous_tracer
     provider&.shutdown
+  end
+
+  test "scheduled recovery reprocesses saved inference after a citation processing defect" do
+    viewer = Identity::UserGuest.create!
+    2.times { add_profile_evidence(viewer) }
+    pending = Ratings::TasteProfileRefreshRequest.find_by!(user: viewer)
+    generation = pending.generation
+    calls = 0
+    install_provider do |input|
+      calls += 1
+      text = "You like quiet dread."
+      synthesis.merge("profile" => text, "summary" => text, "conclusions" => [
+        { "anchor" => text, "claim" => text, "explanation" => "Two journals.", "citations" => profile_citations(input) }
+      ])
+    end
+    refresh = Ratings::TasteProfiling::RefreshTasteProfile
+    faulty_processor = Class.new(refresh::JournalEvidence) do
+      def self.unique_quote_start(*)
+        nil
+      end
+    end
+    dispatch
+    stub_const(refresh, :JournalEvidence, faulty_processor) do
+      assert perform_refresh.unhandled_error.domain_rejection?
+    end
+    profile = Ratings::TasteProfile.find_by!(user: viewer)
+    inference = profile.inferences.sole
+    assert_empty profile.syntheses
+    assert_nil profile.current_revision
+    assert_nil Ratings::TasteProfiling::ViewTasteProfile.summary_preview(user_id: viewer.id).fetch(:summary)
+    assert_nil Ratings::TasteProfiling::ViewTasteProfile.inspect_saved(user_id: viewer.id).fetch(:profile)
+    assert_equal generation, pending.reload.generation
+    travel 15.minutes
+    dispatch
+    assert_nil perform_refresh(jobs.unfinished).unhandled_error
+    assert_equal 1, calls
+    assert_equal inference, profile.revisions.sole.taste_profile_synthesis.taste_profile_inference
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
   end
 
   test "failed inference keeps provider content out of logs, job records and spans" do
@@ -258,7 +300,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     pending = Ratings::TasteProfileRefreshRequest.find_by!(user: viewer)
     refute_equal first_generation, pending.generation
     assert_nil pending.processing_job_id
-    assert_nil Ratings::TasteProfile.find_by(user: viewer)
+    assert_nil Ratings::TasteProfile.find_by(user: viewer)&.current_revision
 
     travel 15.minutes
     dispatch

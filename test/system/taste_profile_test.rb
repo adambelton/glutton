@@ -6,8 +6,8 @@ class TasteProfileTest < ApplicationSystemTestCase
   include TasteProfileTransportStub
 
   test "the rating flow groups score changes and clears activity on reload" do
-    adapter = Ratings::AssessRatingQualitiesJob.queue_adapter
-    Ratings::AssessRatingQualitiesJob.queue_adapter = :good_job
+    adapter = Ratings::ScoreRatingQualitiesJob.queue_adapter
+    Ratings::ScoreRatingQualitiesJob.queue_adapter = :good_job
     password = "a long test password"
     user = Identity::UserRegistered.create!(email_address: "quality-feedback@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current)
@@ -249,7 +249,7 @@ class TasteProfileTest < ApplicationSystemTestCase
   ensure
     reset_touch
     reset_viewport
-    Ratings::AssessRatingQualitiesJob.queue_adapter = adapter
+    Ratings::ScoreRatingQualitiesJob.queue_adapter = adapter
   end
 
   test "the focused Ratings sidebar refreshes without replacing an in-progress journal" do
@@ -476,8 +476,8 @@ class TasteProfileTest < ApplicationSystemTestCase
   end
 
   test "the Ratings page keeps the latest outcome and gives outstanding scoring priority" do
-    adapter = Ratings::AssessRatingQualitiesJob.queue_adapter
-    Ratings::AssessRatingQualitiesJob.queue_adapter = :good_job
+    adapter = Ratings::ScoreRatingQualitiesJob.queue_adapter
+    Ratings::ScoreRatingQualitiesJob.queue_adapter = :good_job
     password = "a long test password"
     user = Identity::UserRegistered.create!(email_address: "quality-outcomes@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current)
@@ -535,7 +535,7 @@ class TasteProfileTest < ApplicationSystemTestCase
       assert_equal button_size, element_rectangle(find(".rating-history-score-changes")).to_h.slice(:width, :height)
     end
 
-    job = GoodJob::Job.where(job_class: Ratings::AssessRatingQualitiesJob.name)
+    job = GoodJob::Job.where(job_class: Ratings::ScoreRatingQualitiesJob.name)
       .find_by!("serialized_params #>> '{arguments,0}' = ?", second_rating.id.to_s)
     job.discard_job("Assessment interrupted for the test")
     page.driver.with_playwright_page { |browser_page| browser_page.clock.fast_forward(3_000) }
@@ -548,7 +548,7 @@ class TasteProfileTest < ApplicationSystemTestCase
   ensure
     reset_touch
     reset_viewport
-    Ratings::AssessRatingQualitiesJob.queue_adapter = adapter
+    Ratings::ScoreRatingQualitiesJob.queue_adapter = adapter
   end
 
   private
@@ -568,7 +568,7 @@ class TasteProfileTest < ApplicationSystemTestCase
 
   def perform_quality_assessment_for(user, film)
     rating = Ratings::RatingFilm.find_by!(user:, film:).ratings.sole
-    jobs = GoodJob::Job.where(job_class: Ratings::AssessRatingQualitiesJob.name)
+    jobs = GoodJob::Job.where(job_class: Ratings::ScoreRatingQualitiesJob.name)
       .where("serialized_params #>> '{arguments,0}' = ?", rating.id.to_s)
     assert_nil jobs.perform_with_lock(lock_id: SecureRandom.uuid, lock_strategy: :skiplocked).unhandled_error
   end

@@ -1,13 +1,19 @@
 module Ratings
   module TasteProfiling
     class ReconcileProfilePolicies
-      def self.enqueue!
-        prompt = TasteProfileSpecialist.prompt_policy
+      def self.enqueue!(scope: "all")
+        raise ArgumentError, "Choose a Profile reconciliation scope" unless %w[all inference processing].include?(scope)
+
         eligible_user_ids = Set.new
         enqueued = 0
 
         TasteProfile.includes(:user).find_each do |profile|
-          next unless profile.user&.active? && profile.current_revision&.synthesis_policy_outdated?(prompt)
+          revision = profile.current_revision
+          next unless profile.user&.active? && revision.present?
+          synthesis = revision.taste_profile_synthesis
+          inference = synthesis&.taste_profile_inference
+          next unless (scope != "processing" && !revision.cleared? && !RefreshTasteProfile::ObtainTasteProfileInference.current_policy?(inference)) ||
+            (scope != "inference" && !RefreshTasteProfile::BuildTasteProfileSynthesis.current_policy?(synthesis))
 
           eligible_user_ids.add(profile.user_id)
           enqueued += 1 if RefreshTasteProfileJob.enqueue!(user_id: profile.user_id) == :queued

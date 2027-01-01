@@ -21,34 +21,21 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     @film_ids.each { |id| Registry::Film.find_by(id:)&.destroy! }
   end
 
-  test "a legacy v2 synthesis remains compatible without an execution link" do
+  test "an observed no-pattern result keeps its empty summary and can subsequently clear" do
     profile = Ratings::TasteProfile.create!(user: @owner)
-    evidence = @ratings.map do |rating|
-      film = rating.rating_film.film
-      { "rating_id" => rating.id, "film_id" => film.id, "film_title" => film.title,
-        "film_release_date" => nil, "text" => rating.notes }
-    end
-    specialist = Ratings::TasteProfiling::TasteProfileSpecialist
-    generation = Struct.new(:result, :input).new(
-      { "evidence" => evidence, "profile" => "", "summary" => "", "annotations" => [], "trace_id" => nil,
-        "synthesis" => { "provider" => "openai", "model" => "gpt-6.1-terra", "usage" => { "input" => 12, "output" => 4 },
-          "prompt" => specialist.prompt_policy } },
-      [ { "phase" => "synthesize-taste-profile", "request" => legacy_request } ])
-    synthesis = Ratings::TasteProfileSynthesis.record!(taste_profile: profile, generation:)
-    revision = profile.publish_revision!(synthesis:)
-
-    refute revision.synthesis_policy_outdated?(specialist.prompt_policy)
-    with_profile_transport(->(*) { flunk "Unexpected inference" }) do
-      assert_equal revision, Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @owner.id)
-    end
-
+    evidence = Ratings::TasteProfiling::RefreshTasteProfile::JournalEvidence.capture(user_id: @owner.id)
+    references = evidence.notes.map { |note| note.slice("rating_id", "film_id", "film_title", "film_release_date") }
+    revision = profile.revisions.create!(journal_references: references, profile: "", summary: "")
+    refute revision.cleared?
+    assert_equal "", Ratings::TasteProfiling::ViewTasteProfile.summary_preview(user_id: @owner.id).fetch(:summary)
     second = @ratings.last
     second.rating_film.revise_rating!(previous_rating_id: second.id, value: second.value, notes: nil)
     with_profile_transport(->(*) { flunk "Unexpected inference" }) do
       cleared = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @owner.id)
       refute_equal revision, cleared
       assert_empty cleared.profile
-      assert_nil cleared.taste_profile_synthesis.output["synthesis"]
+      assert cleared.cleared?
+      assert_nil cleared.taste_profile_synthesis.taste_profile_inference
     end
   end
 
@@ -68,6 +55,8 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     assert_equal :invalid_response, error.reason
     assert error.domain_rejection?
 
+    add = add_profile_evidence(@owner)
+    @film_ids << add.rating_film.film_id
     error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
       refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, body.merge("status" => "incomplete") ] })
     end
@@ -79,21 +68,25 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     assert_equal OpenTelemetry::Trace::Status::ERROR, failed.status.code
     refute failed.attributes.key?(ActivityMonitoring::Attributes::OUTCOME)
     refute_includes exporter.finished_spans.map(&:attributes).inspect, "Missing quotation"
-    assert_empty Ratings::TasteProfile.where(user: @owner)
+    profile = Ratings::TasteProfile.find_by!(user: @owner)
+    assert_nil profile.current_revision
+    assert_equal 1, profile.inferences.count
   ensure
     ActivityMonitoring.operation_tracer = previous_tracer
     provider&.shutdown
   end
 
-  test "a failed publication rolls back the domain proposal and reassessment" do
+  test "a failed publication retains processing without a scoring request" do
     failure = -> { raise ActiveRecord::StatementInvalid, "injected publication failure" }
     Ratings::TasteProfileRevision.set_callback(:create, :after, failure)
     assert_raises(ActiveRecord::StatementInvalid) do
       refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, empty_response ] })
     end
 
-    refute Ratings::TasteProfile.exists?(user: @owner)
-    refute Ratings::RatingQualityReassessmentRequest.exists?(user: @owner)
+    profile = Ratings::TasteProfile.find_by!(user: @owner)
+    assert_nil profile.current_revision
+    assert_equal profile.inferences.sole, profile.syntheses.sole.taste_profile_inference
+    refute Ratings::RatingQualityScoringRequest.exists?(user: @owner)
   ensure
     Ratings::TasteProfileRevision.skip_callback(:create, :after, failure, raise: false)
   end
@@ -105,15 +98,17 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     @film_ids.concat(Array.new(2) { add_profile_evidence(account).rating_film.film_id })
     # Historical storage contract. Current synthesis never creates these rows.
     execution = Foundation::AI::Execution.create!(user: account, business_operation_id: SecureRandom.uuid,
-      specialist: "LegacyProfile", specialist_operation: "synthesize_taste_profile", resolved_provider: "openai",
+      specialist: "LegacyProfile", specialist_operation: "obtain_taste_profile_inference", resolved_provider: "openai",
       resolved_model: "gpt-6.1-terra", started_at: Time.current)
     attempt = execution.attempts.create!(provider: "openai", model: "gpt-6.1-terra", started_at: Time.current)
     content = Foundation::AI::ExecutionContent.create!(execution:, input: { "historical" => "synthetic" })
     revision = refresh_with_profile_transport(user_id: account.id, responder: ->(*) { [ 200, empty_response ] })
     assert_equal execution, Foundation::AI::Execution.where(user: account).sole
+    inference_id = revision.taste_profile_synthesis.taste_profile_inference_id
     log = Struct.new(:account_ids).new([ account.deletion_replay_id ])
 
     assert_equal 1, Identity::AccountAdministration::ReplayAccountDeletions.new(deletion_log: log).call
+    refute Ratings::TasteProfileInference.exists?(inference_id)
     refute Ratings::TasteProfileSynthesis.exists?(revision.taste_profile_synthesis_id)
     refute Ratings::TasteProfileRevision.exists?(revision.id)
     refute Foundation::AI::Execution.exists?(execution.id)
@@ -121,6 +116,47 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     refute Foundation::AI::ExecutionContent.exists?(content.id)
   ensure
     Identity::User.find_by(id: account.id)&.destroy_with_activity! if account.present?
+  end
+
+  test "restore replay deletes unpublished inference and synthesis and prevents later acceptance" do
+    password = "a long test passphrase"
+    viewer = Identity::UserRegistered.create!(email_address: "unpublished-erasure@example.test", password:,
+      password_confirmation: password, email_confirmed_at: Time.current)
+    @film_ids.concat(Array.new(2) { add_profile_evidence(viewer).rating_film.film_id })
+    refresh = Ratings::TasteProfiling::RefreshTasteProfile
+    evidence = refresh::JournalEvidence.capture(user_id: viewer.id)
+    inference = with_profile_transport(->(*) { [ 200, empty_response ] }) do
+      refresh::ObtainTasteProfileInference.new(user_id: viewer.id, revision: nil, evidence:)
+        .call(business_operation_id: SecureRandom.uuid, context: nil)
+    end
+    synthesis = refresh::BuildTasteProfileSynthesis.new(user_id: viewer.id, inference:, evidence:).call
+    assert_nil synthesis.taste_profile.current_revision
+    log = Struct.new(:account_ids).new([ viewer.deletion_replay_id ])
+    replay = Identity::AccountAdministration::ReplayAccountDeletions.new(deletion_log: log)
+    assert_equal 1, replay.call
+    assert_equal 0, replay.call
+    refute Ratings::TasteProfileInference.exists?(inference.id)
+    refute Ratings::TasteProfileSynthesis.exists?(synthesis.id)
+    refute Ratings::TasteProfile.exists?(inference.taste_profile_id)
+    assert_raises(Identity::Errors::Unavailable) { refresh::PublishTasteProfile.call(user_id: viewer.id, synthesis:) }
+    assert_equal 2, Ratings::Rating.current_for_user(@owner.id).count
+  ensure
+    Identity::User.find_by(id: viewer.id)&.destroy_with_activity! if viewer.present?
+  end
+
+  test "owner deletion between commits prevents synthesis and removes unaccepted inference" do
+    refresh = Ratings::TasteProfiling::RefreshTasteProfile
+    evidence = refresh::JournalEvidence.capture(user_id: @owner.id)
+    inference = with_profile_transport(->(*) { [ 200, empty_response ] }) do
+      refresh::ObtainTasteProfileInference.new(user_id: @owner.id, revision: nil, evidence:)
+        .call(business_operation_id: SecureRandom.uuid, context: nil)
+    end
+    @owner.destroy_with_activity!
+    refute Ratings::TasteProfileInference.exists?(inference.id)
+    assert_raises(Identity::Errors::Unavailable) do
+      refresh::BuildTasteProfileSynthesis.new(user_id: @owner.id, evidence:, inference:).call
+    end
+    refute Ratings::TasteProfile.exists?(inference.taste_profile_id)
   end
 
   test "deleting a viewer during the native call prevents publication" do
@@ -135,8 +171,10 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
 
   test "an explicit context selects its transport and credentials before generation" do
     boundary = []
+    requests = []
     adapter = Class.new(Faraday::Adapter) do
       define_method(:call) do |env|
+        requests << JSON.parse(env.body)
         boundary << env.request_headers.fetch("Authorization")
         super(env)
         save_response(env, 200, JSON.generate({
@@ -156,16 +194,19 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     end
     revision = Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @owner.id, context:)
     assert_equal [ "Bearer isolated-profile-key" ], boundary
-    request = revision.taste_profile_synthesis.input.sole.fetch("request")
+    request = requests.sole
+    assert_equal @legacy.fetch("request").fetch("instructions"), request.fetch("instructions")
+    inference = revision.taste_profile_synthesis.taste_profile_inference
+    assert_equal request.fetch("model"), inference.model
     assert_equal [ false, [ "reasoning.encrypted_content" ], false, 3_200 ],
       request.values_at("stream", "include", "store", "max_output_tokens")
     assert_equal true, request.dig("text", "format", "strict")
-    assert_equal [ "gpt-6.1-terra", "low", 3_200, 4_000_000 ],
-      revision.taste_profile_synthesis.output.dig("synthesis", "settings").values_at(
-        "requested_model", "effort", "max_output_tokens", "maximum_request_bytes")
+    assert_equal [ "low", 3_200, 4_000_000 ],
+      revision.taste_profile_synthesis.taste_profile_inference.provenance.dig("settings").values_at(
+        "effort", "max_output_tokens", "maximum_request_bytes")
     assert_equal @ratings.map(&:id), profile_input(request).fetch("note_changes").pluck("after_rating_id")
-    assert_equal({ "input" => 100, "output" => 20 }, revision.taste_profile_synthesis.output.dig("synthesis", "usage"))
-    assert_in_delta 0.0001715, revision.taste_profile_synthesis.output.dig("synthesis", "estimated_cost_usd"), 0.000000001
+    assert_equal({ "input" => 100, "output" => 20 }, revision.taste_profile_synthesis.taste_profile_inference.provenance.dig("usage"))
+    assert_in_delta 0.0001715, revision.taste_profile_synthesis.taste_profile_inference.provenance.dig("estimated_cost_usd"), 0.000000001
   end
 
   test "explicit missing credentials cannot use the global profile key" do
@@ -197,7 +238,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
 
   test "unknown returned pricing preserves the validated usage and remains unknown" do
     revision = refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, empty_response(model: "unpriced-model") ] })
-    provenance = revision.taste_profile_synthesis.output.fetch("synthesis")
+    provenance = revision.taste_profile_synthesis.taste_profile_inference.provenance
     assert_equal({ "input" => 12, "output" => 4 }, provenance.fetch("usage"))
     assert_nil provenance.fetch("estimated_cost_usd")
   end
@@ -236,20 +277,5 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
   def with_text(text, *parts)
     empty_response.merge("output" => [ { "type" => "message",
       "content" => [ { "type" => "output_text", "text" => text }, *parts ] } ])
-  end
-
-  def legacy_request
-    captured = @legacy.fetch("request")
-    captured.merge("input" => remap_legacy_input(captured.fetch("input")))
-  end
-
-  def remap_legacy_input(captured)
-    ids = { 101 => @film_ids.first, 102 => @film_ids.last, 201 => @ratings.first.id,
-      202 => @ratings.last.id }
-    # The fixture uses fixed synthetic IDs. Replace only the encoded ID values,
-    # retaining the exact key order, UTF-8, and whitespace from the SDK capture.
-    captured.gsub(/("(?:film_id|\w*rating_id)":)(\d+)/) do
-      "#{Regexp.last_match(1)}#{ids.fetch(Regexp.last_match(2).to_i)}"
-    end
   end
 end

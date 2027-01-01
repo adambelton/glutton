@@ -1,5 +1,5 @@
 module Ratings
-  class RatingEvidenceJudgment < ApplicationRecord
+  class RatingQualityJudgment < ApplicationRecord
     module Kinds
       JOURNAL = "journal".freeze
       PROFILE = "profile".freeze

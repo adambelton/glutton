@@ -9,9 +9,9 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
   include RatingsEvidenceStub
   self.use_transactional_tests = false
 
-  RATING_JOB = Ratings::AssessRatingQualitiesJob
+  RATING_JOB = Ratings::ScoreRatingQualitiesJob
   PROFILE_JOB = Ratings::RefreshTasteProfileJob
-  RATING_TASK = "ratings:reconcile_quality_assessment_policies"
+  RATING_TASK = "ratings:reconcile_quality_scoring_policies"
   PROFILE_TASK = "ratings:reconcile_glutton_profile_policies"
 
   setup do
@@ -47,6 +47,28 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     Rake.application = @rake_application
   end
 
+  test "processing reconciliation establishes missing inference once through the existing job" do
+    2.times { |index| add_evidence(@user, notes: "Quiet film #{index}") }
+    evidence = Ratings::TasteProfiling::RefreshTasteProfile::JournalEvidence.capture(user_id: @user.id)
+    profile = Ratings::TasteProfile.create!(user: @user)
+    references = evidence.notes.map { |note| note.slice("film_id", "rating_id", "film_title", "film_release_date") }
+    observed = profile.revisions.create!(profile: "Earlier conclusions.", journal_references: references)
+    Ratings::TasteProfileRefreshRequest.find_by!(user: @user).acknowledge!
+    calls = use_profile_provider
+    reconcile = Ratings::TasteProfiling::ReconcileProfilePolicies
+    assert_empty profile_jobs
+    assert_no_difference "Ratings::TasteProfileRefreshRequest.count" do
+      assert_equal({ eligible: 1, enqueued: 1 }, reconcile.enqueue!(scope: "processing"))
+      assert_nil perform_profile_job.unhandled_error
+      assert_equal({ eligible: 0, enqueued: 0 }, reconcile.enqueue!(scope: "processing"))
+    end
+    assert_equal [ 2 ], calls
+    assert_nil profile.inferences.sole.basis_revision
+    assert_equal profile.syntheses.sole, profile.current_revision.taste_profile_synthesis
+    assert_equal observed, profile.revisions.order(:id).first
+    assert_equal profile.current_revision, Ratings::RatingQualityScoringRequest.find_by!(user: @user).taste_profile_revision
+  end
+
   test "commands independently queue eligible work and safely repeat" do
     rating = rating_under_previous_policy("Film to reconcile")
     publish_profile_under_previous_policy
@@ -72,7 +94,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     rating = rating_under_previous_policy("Concurrent film")
     publish_profile_under_previous_policy
 
-    ratings = concurrently { Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!(scope: "journal") }
+    ratings = concurrently { Ratings::QualityScoring::EnqueueRatingQualityScoring.enqueue!(scope: "journal") }
     assert_equal [ 1, 1 ], ratings.pluck(:eligible)
     assert_equal [ 0, 1 ], ratings.pluck(:enqueued).sort
     assert_equal [ rating.id ], rating_jobs.sole.serialized_params.fetch("arguments")
@@ -190,6 +212,27 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     assert_empty Ratings::TasteProfileRefreshRequest.where(user: [ @user, other_viewer ])
   end
 
+  test "concurrent Profile producers converge on one committed inference, synthesis and publication" do
+    add_evidence(@user, notes: "An uneasy wait.")
+    add_evidence(@user, notes: "Tension built slowly.")
+    arrived = Queue.new
+    finish = Queue.new
+    revisions = concurrently do
+      install_profile_transport(&profile_responder(lambda do |**|
+        arrived << true
+        2.times { finish << true } if arrived.size == 2
+        Timeout.timeout(5) { finish.pop }
+        { "model" => "stub", "profile" => "", "summary" => "", "conclusions" => [],
+          "usage" => { "input" => 12, "output" => 3 } }
+      end))
+      Ratings::TasteProfiling::RefreshTasteProfile.call(user_id: @user.id)
+    end
+    profile = Ratings::TasteProfile.find_by!(user: @user)
+    assert_equal [ profile.revisions.sole ], revisions.uniq
+    assert_equal profile.inferences.sole, profile.syntheses.sole.taste_profile_inference
+    assert_equal 1, Ratings::RatingQualityScoringRequest.where(user: @user).count
+  end
+
   test "overlapping scoring entry points reuse the first accepted result" do
     rating = rating_under_previous_policy("Concurrent scoring")
     provider_started, release_provider, second_pid = Queue.new, Queue.new, Queue.new
@@ -271,7 +314,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     RATING_JOB.queue_adapter = adapter
 
     assert_no_difference -> { rating_jobs.count } do
-      assert_raises(ActiveJob::EnqueueError) { Ratings::QualityScoring::EnqueueRatingQualityReassessments.enqueue!(scope: "journal") }
+      assert_raises(ActiveJob::EnqueueError) { Ratings::QualityScoring::EnqueueRatingQualityScoring.enqueue!(scope: "journal") }
     end
     assert_equal previous, rating.rating_quality_assessments.sole
 
@@ -368,7 +411,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
         "usage" => { "input" => 10, "output" => 2 } }
     end)
     with_profile_transport(responder) do
-      stub_const(Ratings::TasteProfiling::TasteProfileSpecialist, :INSTRUCTIONS, "Previous synthesis policy") do
+      stub_const(Ratings::TasteProfiling::RefreshTasteProfile::TasteProfileSpecialist, :VERSION, "1") do
         PROFILE_JOB.enqueue!(user_id: viewer.id)
         assert_nil perform_profile_job.unhandled_error
         @setup_profile_jobs << profile_jobs.sole.id

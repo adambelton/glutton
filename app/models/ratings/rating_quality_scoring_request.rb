@@ -1,5 +1,5 @@
 module Ratings
-  class RatingQualityReassessmentRequest < ApplicationRecord
+  class RatingQualityScoringRequest < ApplicationRecord
     belongs_to :user, class_name: "Identity::User"
     belongs_to :taste_profile_revision
 

@@ -50,7 +50,7 @@ class Registry::QualityAssignmentCompatibilityTest < ActiveSupport::TestCase
     first = obtain
     Registry::FilmQualityJudgment.create!(film: @film, input: first.input,
       model: first.model, inference_policy_version: first.inference_policy_version,
-      support: { @quality.id.to_s => 0.05 }, provenance: first.provenance.merge("business_operation_id" => SecureRandom.uuid))
+      probabilities: { @quality.id.to_s => 0.05 }, provenance: first.provenance.merge("business_operation_id" => SecureRandom.uuid))
     assert_equal first, obtain
     assert_equal [ @quality ], assign(film_id: @film.id, client: @client).fetch(:film_quality_set).qualities
     assert_equal 1, @client.requests.size

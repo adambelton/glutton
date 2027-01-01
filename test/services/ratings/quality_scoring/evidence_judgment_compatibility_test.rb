@@ -28,6 +28,6 @@ class Ratings::EvidenceJudgmentCompatibilityTest < ActiveSupport::TestCase
     assert_equal [ "glutton_profile", "reinforces" ], assessment.resolved_evidence_for(profile_id)
     assert_equal [ 5, 3 ], set.rating_qualities.order(:quality_id).pluck(:score)
     assert_equal 0, http.max_retries
-    rating.rating_evidence_judgments.each { |batch| assert_operator batch.provenance.fetch("calculated_cost_usd"), :>, 0 }
+    rating.rating_quality_judgments.each { |batch| assert_operator batch.provenance.fetch("calculated_cost_usd"), :>, 0 }
   end
 end

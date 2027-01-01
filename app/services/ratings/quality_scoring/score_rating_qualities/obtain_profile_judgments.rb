@@ -1,8 +1,8 @@
 module Ratings
   module QualityScoring
     class ScoreRatingQualities
-      class CheckProfileEvidence
-        include EvidenceQuestions
+      class ObtainProfileJudgments
+        include EvidenceJudgmentRequests
 
         def initialize(rating:, revision:)
           @rating, @revision = rating, revision
@@ -26,8 +26,8 @@ module Ratings
             next winners if winners.size == qualities.size
 
             input = { "reaction" => @rating.reaction, "qualities" => missing, "questions" => questions }
-            batch = @rating.rating_evidence_judgments.create!(rating_film: @rating.rating_film,
-              taste_profile_revision: @revision, kind: RatingEvidenceJudgment::Kinds::PROFILE, input:, **result)
+            batch = @rating.rating_quality_judgments.create!(rating_film: @rating.rating_film,
+              taste_profile_revision: @revision, kind: RatingQualityJudgment::Kinds::PROFILE, input:, **result)
             missing.keys.index_with(batch).merge(winners)
           end
         end
@@ -36,7 +36,7 @@ module Ratings
 
         def compatible_groups(qualities, groups)
           resolved = {}
-          RatingEvidenceJudgment.where(kind: RatingEvidenceJudgment::Kinds::PROFILE, rating_film_id: @rating.rating_film_id,
+          RatingQualityJudgment.where(kind: RatingQualityJudgment::Kinds::PROFILE, rating_film_id: @rating.rating_film_id,
             taste_profile_revision: @revision, model: @model, inference_policy_version: @policy.fetch("version")).order(:id).each do |batch|
             next unless batch.input.fetch("reaction") == @rating.reaction
 

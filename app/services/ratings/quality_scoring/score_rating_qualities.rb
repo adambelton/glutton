@@ -1,7 +1,7 @@
 module Ratings
   module QualityScoring
     class ScoreRatingQualities
-      OPERATION_NAME = "assess-rating-qualities".freeze
+      OPERATION_NAME = "score-rating-qualities".freeze
       private_constant :OPERATION_NAME
 
       def self.call(rating_id:, context: nil)
@@ -42,8 +42,8 @@ module Ratings
         set = ActivityMonitoring.operation(OPERATION_NAME, rating_id: rating.id, business_operation_id: operation_id,
           note_count: rating.notes.present? ? 1 : 0, quality_count: definitions.size, expected_failure: method(:expected_outcome)) do |operation|
           assessment = AssessRatingQualities.new(rating:, film_quality_set: lineage.film.current_film_quality_set,
-            definitions:, revision:, journal_check: CheckJournalEvidence.new(rating:),
-            profile_check: CheckProfileEvidence.new(rating:, revision:)).call(context: @context, operation_id:)
+            definitions:, revision:, obtain_journal_judgment: ObtainJournalJudgment.new(rating:),
+            obtain_profile_judgments: ObtainProfileJudgments.new(rating:, revision:)).call(context: @context, operation_id:)
           operation.record_metadata(rating_quality_assessment_id: assessment.id)
           accepted = AcceptRatingQualityScores.call(rating:, assessment:, expected_head:, scoring_version:)
           operation.record_metadata(rating_quality_set_id: accepted.id) if accepted.present?

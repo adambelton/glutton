@@ -3,11 +3,11 @@ require Rails.root.join("test/support/ratings_evidence_stub")
 
 require Rails.root.join("test/support/taste_profile_transport_stub")
 
-class Ratings::ReassessRatingQualitiesJobTest < ActiveSupport::TestCase
+class Ratings::ScoreRatingQualitiesForUserJobTest < ActiveSupport::TestCase
   include TasteProfileTransportStub
   include RatingsEvidenceStub
-  Job = Ratings::ReassessRatingQualitiesJob
-  Request = Ratings::RatingQualityReassessmentRequest
+  Job = Ratings::ScoreRatingQualitiesForUserJob
+  Request = Ratings::RatingQualityScoringRequest
 
   setup do
     @adapter = Job.queue_adapter
