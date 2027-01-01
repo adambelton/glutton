@@ -9,11 +9,11 @@ module Ratings
           # Single-rating and profile-publication jobs can score the same rating.
           # A session lock serializes them without a transaction around provider I/O.
           key = ActiveRecord::Relation::QueryAttribute.new("lock_key", "ratings.quality_scoring:#{rating_id}", ActiveRecord::Type::String.new)
-          connection.exec_query("SELECT pg_advisory_lock(hashtextextended($1, 0))::text", "Rating assessment lock", [ key ])
+          connection.exec_query("SELECT pg_advisory_lock(hashtextextended($1, 0))::text", "Rating scoring lock", [ key ])
           begin
             Rating.uncached { new(rating_id:, context:).call }
           ensure
-            connection.exec_query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", "Rating assessment unlock", [ key ])
+            connection.exec_query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", "Rating scoring unlock", [ key ])
           end
         end
       end

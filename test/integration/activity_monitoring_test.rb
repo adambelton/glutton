@@ -241,6 +241,43 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     assert_empty Array(delivery.events)
   end
 
+  test "a removed film reports removal on both attribution and its enclosing job" do
+    ActivityMonitoring.operation("assignment job") do
+      Registry::AssignInitialFilmQualitiesJob.perform_now(film_id: -1)
+    end
+
+    @provider.force_flush
+    assignment, job = @exporter.finished_spans
+    assert_equal job.span_id, assignment.parent_span_id
+    [ assignment, job ].each do |span|
+      assert_equal ActivityMonitoring::BusinessOutcomes::REMOVED.to_s, span.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
+      assert_equal OpenTelemetry::Trace::Status::UNSET, span.status.code
+    end
+  end
+
+  test "a technical fault during attribution still reports an error" do
+    film = Registry::Film.create!(title: "Failed lookup")
+    failure = -> { raise ActiveRecord::StatementInvalid, "Database unavailable" }
+    Registry::Film.set_callback(:find, :after, failure)
+    assert_raises(ActiveRecord::StatementInvalid) do
+      Registry::AssignInitialFilmQualitiesJob.perform_now(film_id: film.id)
+    end
+    @provider.force_flush
+    assert_equal OpenTelemetry::Trace::Status::ERROR, @exporter.finished_spans.sole.status.code
+  ensure
+    Registry::Film.skip_callback(:find, :after, failure) if failure
+  end
+
+  test "an unready film remains a failed attribution" do
+    film = Registry::Film.create!(title: "No source evidence")
+    error = assert_raises(Registry::Errors::AssignmentFailed) do
+      Registry::AssignInitialFilmQualitiesJob.perform_now(film_id: film.id)
+    end
+    assert_equal :unready_film, error.reason
+    @provider.force_flush
+    assert_equal OpenTelemetry::Trace::Status::ERROR, @exporter.finished_spans.sole.status.code
+  end
+
   test "business metadata targets its operation through nested native instrumentation" do
     native_tracer = @provider.tracer(ActivityMonitoring::Scopes::RUBY_LLM)
     ActivityMonitoring.operation("outer", rating_id: 91) do |outer|

@@ -21,8 +21,8 @@ module Ratings
           comparison_at: @since..).find_by(id: score_set_id)
         return unless set.present?
 
-        film_id = set.rating.rating_film_id
-        RatingQualityChanges.between(previous_scores_by_film([ film_id ]).fetch(film_id, []), set.rating_qualities.includes(:quality))
+        rating_film_id = set.rating.rating_film_id
+        RatingQualityChanges.between(previous_scores_by_rating_film([ rating_film_id ]).fetch(rating_film_id, []), set.rating_qualities.includes(:quality))
       end
 
       private
@@ -35,16 +35,16 @@ module Ratings
           .includes(:rating, rating_qualities: :quality).order(id: :desc).to_a
         return [] if recent.empty?
 
-        previous = previous_scores_by_film(recent.map { |set| set.rating.rating_film_id })
+        previous = previous_scores_by_rating_film(recent.map { |set| set.rating.rating_film_id })
         recent.map do |set|
           changes = RatingQualityChanges.between(previous.fetch(set.rating.rating_film_id, []), set.rating_qualities)
           { rating_id: set.rating_id, score_set_id: set.id, changes: }
         end
       end
 
-      def previous_scores_by_film(film_ids)
+      def previous_scores_by_rating_film(rating_film_ids)
         previous = RatingQualitySet.joins(:rating)
-          .where(ratings: { rating_film_id: film_ids }, comparison_at: ...@since)
+          .where(ratings: { rating_film_id: rating_film_ids }, comparison_at: ...@since)
           .select("DISTINCT ON (ratings.rating_film_id) rating_quality_sets.id")
           .order("ratings.rating_film_id, ratings.id DESC, rating_quality_sets.id DESC")
         RatingQuality.where(rating_quality_set_id: previous).includes(:rating, :quality)

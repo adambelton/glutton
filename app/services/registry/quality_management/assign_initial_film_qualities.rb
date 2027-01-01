@@ -4,7 +4,8 @@ module Registry
       extend Monitoring::Instrumentation
       instrument_operations :call, expected_failure: ->(error) do
         if error.is_a?(Errors::AssignmentFailed)
-          { stale_inputs: ActivityMonitoring::BusinessOutcomes::SUPERSEDED,
+          { film_missing: ActivityMonitoring::BusinessOutcomes::REMOVED,
+            stale_inputs: ActivityMonitoring::BusinessOutcomes::SUPERSEDED,
             already_assigned: ActivityMonitoring::BusinessOutcomes::ALREADY_ASSIGNED }[error.reason]
         end
       end
@@ -34,7 +35,9 @@ module Registry
           acceptance_version:)
         { film: set&.film || film, film_quality_set: set, film_qualities: set&.film_qualities.to_a,
           film_quality_assessment: assessment }
-      rescue ActiveRecord::RecordNotFound
+      rescue ActiveRecord::RecordNotFound => error
+        raise unless error.model == Film.name
+
         raise Errors::AssignmentFailed.new(reason: :film_missing), cause: nil
       end
     end

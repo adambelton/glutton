@@ -62,12 +62,12 @@ module Ratings
     end
 
     def change_status(recorded, changes)
-      case @entry.assessment_state
+      case @entry.scoring_state
       when :processing then :processing
       when :failed then :failed
       else
         return :changed if changes.any?
-        return :none if recorded.assessed || @entry.assessment_state == :complete
+        return :none if recorded.has_score_set || @entry.scoring_state == :complete
 
         :unscored
       end

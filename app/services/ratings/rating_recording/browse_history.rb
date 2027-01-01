@@ -5,7 +5,7 @@ module Ratings
       PREVIEW_SIZE = 3
       FILTERS = %w[all ratings dismissals].freeze
       Page = Data.define(:entries, :number, :total_pages, :filter, :rated_count, :dismissed_count)
-      Entry = Data.define(:film, :value, :has_notes, :action, :occurred_at, :rating_id, :profile_changes, :assessment_state)
+      Entry = Data.define(:film, :value, :has_notes, :action, :occurred_at, :rating_id, :profile_changes, :scoring_state)
 
       def self.find_film(user_id:, film_id:)
         owned = RatingFilm.where(user_id:, film_id:)
@@ -62,11 +62,11 @@ module Ratings
           []
         end
         movements = QualityScoring::RatingQualityChanges.for_ratings(user_id:, rating_ids:)
-        assessment_states = QualityScoring::ScoringJobs.states_for(rating_ids)
+        scoring_states = QualityScoring::ScoringJobs.states_for(rating_ids)
         rows.map do |row|
           rating_id = (row.fetch("activity_id") if row.fetch("value").present?)
           Entry.new(film: films.fetch(row.fetch("film_id")), value: row.fetch("value"), has_notes: row.fetch("has_notes"),
-            action: row.fetch("action"), occurred_at: row.fetch("occurred_at"), rating_id:, profile_changes: movements[rating_id], assessment_state: assessment_states[rating_id])
+            action: row.fetch("action"), occurred_at: row.fetch("occurred_at"), rating_id:, profile_changes: movements[rating_id], scoring_state: scoring_states[rating_id])
         end
       end
       private_class_method :history_scope, :history_rows, :entries_for

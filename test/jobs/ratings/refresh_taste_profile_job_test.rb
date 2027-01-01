@@ -1,4 +1,5 @@
 require "test_helper"
+require_relative "../../support/capturing_activity_exporter"
 require Rails.root.join("test/support/taste_profile_transport_stub")
 require "opentelemetry/instrumentation/active_job/handlers"
 
@@ -176,44 +177,50 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
   end
 
-  test "failed inference keeps provider content out of logs, job records and spans" do
+  test "malformed output stays out of logs, job records and spans" do
+    assert_private_failure(:unexpected_failure) do |marker|
+      body = profile_response(synthesis).merge("output" => marker)
+      install_profile_transport { [ 200, body ] }
+    end
+  end
+
+  test "a null in a nested explanation fails before JSONB storage" do
+    assert_private_failure(:unstorable_response) do |marker|
+      install_provider do |input|
+        text = "You enjoy slow builds."
+        synthesis.merge("profile" => text, "summary" => text, "conclusions" => [
+          { "anchor" => text, "claim" => text, "explanation" => "#{marker}\0", "citations" => profile_citations(input) }
+        ])
+      end
+    end
+  end
+
+  test "response metadata must also be representable in JSONB" do
+    assert_private_failure(:unstorable_response) do |marker|
+      install_provider { synthesis.merge("model" => "#{marker}\0") }
+    end
+  end
+
+  test "unexpected native failure stays out of logs, job records and spans" do
+    assert_private_failure(:unexpected_failure) do |marker|
+      install_profile_transport { raise RuntimeError, marker }
+    end
+  end
+
+  test "local result handling errors remain diagnosable after generation" do
     viewer = Identity::UserGuest.create!
     2.times { add_profile_evidence(viewer) }
+    install_provider { synthesis }
     dispatch
-    failed_job = jobs.sole
-
-    marker = "SYNTHETIC_PRIVATE_PROFILE_OUTPUT_72f19"
-    body = profile_response(synthesis).merge("output" => marker)
-    install_profile_transport { [ 200, body ] }
-    log = StringIO.new
-    logger = ActiveSupport::Logger.new(log)
-    previous_llm_logger = RubyLLM.config.logger
-    RubyLLM.config.logger = logger
-    Rails.logger.broadcast_to(logger)
-    previous_provider = OpenTelemetry.tracer_provider
-    previous_tracer = ActivityMonitoring.operation_tracer
-    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
-    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
-    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
-    OpenTelemetry.tracer_provider = provider
-    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
-
+    refresh = Ratings::TasteProfiling::RefreshTasteProfile
+    specialist = refresh::TasteProfileSpecialist
+    original = specialist.method(:parse_result)
+    specialist.define_singleton_method(:parse_result) { |_| raise KeyError, "Missing local result setting" }
     error = perform_refresh.unhandled_error
-    assert error
-    assert failed_job.reload.error.present?
-    refute_includes failed_job.error, marker
-    refute_includes log.string, marker
-    spans = exporter.finished_spans
-    assert spans.any? { |span| span.name.start_with?("chat ") }
-    assert_equal OpenTelemetry::Trace::Status::ERROR, spans.find { |span| span.name == "refresh taste profile" }.status.code
-    refute_includes spans.map { |span| [ span.attributes, span.events, span.status.description ] }.inspect, marker
-    assert_nil Ratings::TasteProfileRefreshRequest.find_by!(user: viewer).processing_job_id
+    assert_instance_of KeyError, error
+    assert_equal "Missing local result setting", error.message
   ensure
-    OpenTelemetry.tracer_provider = previous_provider if previous_provider
-    ActivityMonitoring.operation_tracer = previous_tracer if provider
-    provider&.shutdown
-    Rails.logger.stop_broadcasting_to(logger) if logger
-    RubyLLM.config.logger = previous_llm_logger if logger
+    specialist.define_singleton_method(:parse_result, original) if original
   end
 
   test "manual refresh queues immediately without manufacturing pending evidence" do
@@ -347,6 +354,62 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
   end
 
   private
+
+  def assert_private_failure(reason)
+    viewer = Identity::UserGuest.create!
+    add_profile_evidence(viewer)
+    Job.perform_now(viewer.id, manual: false)
+    profile = Ratings::TasteProfile.find_by!(user: viewer)
+    previous = profile.current_revision
+    add_profile_evidence(viewer)
+    pending = Ratings::TasteProfileRefreshRequest.find_by!(user: viewer)
+    generation = pending.generation
+    dispatch
+    failed_job = jobs.sole
+    marker = "SYNTHETIC_PRIVATE_PROFILE_OUTPUT_72f19"
+    yield marker
+
+    log = StringIO.new
+    logger = ActiveSupport::Logger.new(log)
+    previous_llm_logger = RubyLLM.config.logger
+    # Keep native logging at its configured level. Transport debug includes raw exceptions.
+    RubyLLM.config.logger = ActiveSupport::Logger.new(log, level: RubyLLM.config.log_level)
+    Rails.logger.broadcast_to(logger)
+    previous_provider = OpenTelemetry.tracer_provider
+    previous_tracer = ActivityMonitoring.operation_tracer
+    exporter = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
+    provider = OpenTelemetry::SDK::Trace::TracerProvider.new
+    provider.add_span_processor(OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(exporter))
+    OpenTelemetry.tracer_provider = provider
+    ActivityMonitoring.operation_tracer = provider.tracer(ActivityMonitoring::Scopes::OPERATIONS)
+
+    error = perform_refresh.unhandled_error
+    assert_equal reason, error.reason
+    refute error.domain_rejection?
+    assert_nil error.cause
+    assert failed_job.reload.error.present?
+    refute_includes failed_job.error, marker
+    execution = failed_job.executions.sole
+    assert_predicate execution.error, :present?
+    refute_includes execution.error, marker
+    refute_includes log.string, marker
+    spans = exporter.finished_spans
+    assert spans.any? { |span| span.name.start_with?("chat ") }
+    assert_equal OpenTelemetry::Trace::Status::ERROR, spans.find { |span| span.name == "refresh taste profile" }.status.code
+    capture = CapturingActivityExporter.new(endpoint: "http://localhost:4318/v1/traces", compression: "none")
+    assert_equal OpenTelemetry::SDK::Trace::Export::SUCCESS, capture.export(spans)
+    refute_includes capture.wire_payload, marker
+    assert_equal previous, profile.reload.revisions.sole
+    assert_empty profile.inferences
+    assert_equal generation, pending.reload.generation
+    assert_nil pending.processing_job_id
+  ensure
+    OpenTelemetry.tracer_provider = previous_provider if previous_provider
+    ActivityMonitoring.operation_tracer = previous_tracer if provider
+    provider&.shutdown
+    Rails.logger.stop_broadcasting_to(logger) if logger
+    RubyLLM.config.logger = previous_llm_logger if logger
+  end
 
   def superuser
     Identity::UserRegistered.create!(email_address: "refresh@example.test", password: "a long test password",

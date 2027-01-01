@@ -1,7 +1,7 @@
 module Ratings
   module QualityScoring
     class RatingQualityChanges
-      ChangeSet = Data.define(:assessed, :changes)
+      ChangeSet = Data.define(:has_score_set, :changes)
 
       def self.for_rating(user_id:, rating_id:)
         for_ratings(user_id:, rating_ids: [ rating_id ])[rating_id]&.changes
@@ -16,7 +16,7 @@ module Ratings
 
         snapshots.to_h do |rating_id, initial, previous|
           changes = initial.present? ? between(scores.fetch(previous, []), scores.fetch(initial, [])) : []
-          [ rating_id, ChangeSet.new(assessed: initial.present?, changes:) ]
+          [ rating_id, ChangeSet.new(has_score_set: initial.present?, changes:) ]
         end
       end
 

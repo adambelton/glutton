@@ -233,9 +233,9 @@ Maintain the distinction between direct evidence and inferred attribution. Reint
 
 ### 6.3 Save-time assessment, profile building and reassessment
 
-Saving a rating durably schedules a rating quality assessment. A journal change also requests a Glutton Profile assessment. Viewers can continue rating while either workflow runs.
+Saving a rating durably schedules quality scoring. A journal change also requests a Glutton Profile refresh. Viewers can continue rating while either workflow runs.
 
-The rating quality assessment checks the film’s journal and applies the published Glutton Profile to unresolved qualities. The overall rating supplies the baseline. The Glutton Profile assessment looks for preferences across the viewer’s original journals, and publishing a new revision requests reassessment of current rating quality scores. This lets a viewer who adds journals after rating many films benefit from profile evidence on those earlier ratings.
+The rating quality assessment checks the film’s journal and applies the published Glutton Profile to unresolved qualities. The overall rating supplies the baseline. The Glutton Profile specialist looks for preferences across the viewer’s original journals, and publishing a new revision requests reassessment of current rating quality scores. This lets a viewer who adds journals after rating many films benefit from profile evidence on those earlier ratings.
 
 Reassessment supersedes the previous score set and retains the evidence and policies that produced it. Recommendations reflect the latest applied rating quality scores. Inferred scores stay outside profile synthesis. See the [Ratings scoring design](ratings_scoring_design.md) and [assessment rerun guide](assessment_reruns.md) for current triggers, evidence reuse and recovery.
 

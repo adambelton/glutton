@@ -4,7 +4,7 @@ Registry and Ratings use RubyLLM 2.2.3's native TypeSafe transport, typed questi
 
 ## Registry entry points
 
-`AssignInitialFilmQualities` runs one judgment for an eligible film. The assessment limits the size of its evidence packet, then stores the effective state and questions with the result and policy. `LoadFilm` imports and invokes the same assignment. `LoadFilms` validates the film list and count before starting. The estimate on the completed assessment uses native cost, with the exact Jev price registered globally.
+`AssignInitialFilmQualities` calls `ObtainFilmQualityJudgment` for an eligible film. On a compatibility miss the inference operation bounds the request and validates the response. `FilmQualityJudgment` records effective state, questions, probabilities, policy and usage. The assessment owns selection. `LoadFilm` imports and invokes the same assignment. `LoadFilms` validates the film list and count before starting. The estimate on the completed judgment uses native cost, with the exact Jev price registered globally.
 
 ## Ratings entry points
 

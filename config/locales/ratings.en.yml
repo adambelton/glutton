@@ -143,14 +143,18 @@ en:
       ratings/rating_quality_set: Rating quality set
       ratings/rating_quality: Rating quality
       ratings/taste_profile_inference: Taste profile inference
-      ratings/taste_profile_synthesis: Taste profile synthesis
+      ratings/taste_profile_revision: Taste profile revision
     attributes:
-      ratings/taste_profile_synthesis:
-        user: User
-        output: Synthesis output
+      ratings/taste_profile_inference:
+        taste_profile: Taste profile
+        evidence: Journal evidence
+        result: Inference result
+        inference_policy_version: Inference policy version
+      ratings/taste_profile_revision:
+        taste_profile: Taste profile
         taste_profile_inference: Taste profile inference
         processing_policy_version: Processing policy version
-        citation_evidence: Citation evidence
+        journal_references: Journal references
       ratings/rating_quality_assessment:
         rating: Rating
         film_quality_set: Film quality set

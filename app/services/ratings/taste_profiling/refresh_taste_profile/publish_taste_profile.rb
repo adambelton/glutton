@@ -24,7 +24,7 @@ module Ratings
 
             profile ||= TasteProfile.create!(user:)
             revision = profile.publish_revision!(synthesis:)
-            RatingQualityScoringRequest.mark_pending!(user:, revision:)
+            RatingQualityScoringRequest.mark_pending!(revision:)
             ScoreRatingQualitiesForUserJob.enqueue!(user_id:, profile_revision_id: revision.id)
             revision
           end

@@ -10,7 +10,7 @@ en:
         model: Model
         inference_policy_version: Inference policy version
         input: Judgment input
-        support: Quality support
+        probabilities: Quality probabilities
       registry/film_quality_set:
         film: Film
         film_quality_assessment: Film quality assessment

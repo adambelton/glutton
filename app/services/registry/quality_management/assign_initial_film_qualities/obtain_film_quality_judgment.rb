@@ -62,14 +62,14 @@ module Registry
           @started_at = Time.current.utc.iso8601
           request = { "model" => @model, "state" => input.fetch("state"), "questions" => input.fetch("questions") }
           if JSON.generate(request).bytesize > MAXIMUM_EVIDENCE_BYTES
-            raise Errors::AssignmentFailed.new(reason: :too_large, request_sent: false)
+            raise Errors::AssignmentFailed.new(reason: :too_large)
           end
 
           questions = input.fetch("questions")
           native_questions = questions.transform_values { |question| question.merge("type" => :probability) }
           judgment = request_judgment(native_questions, context:)
           unless Foundation::AI::Compatibility::SystemOneResponse.valid?(judgment, questions:, model: @model)
-            raise Errors::AssignmentFailed.new(reason: :invalid_response, request_sent: true)
+            raise Errors::AssignmentFailed.new(reason: :invalid_response)
           end
 
           probabilities = @definitions.to_h do |definition|
@@ -84,7 +84,7 @@ module Registry
           FilmQualityJudge.judge(input.fetch("state"), questions:, context:)
         rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, RubyLLM::Error => error
           reason = Foundation::AI::Compatibility::SystemOneResponse.failure_reason(error)
-          raise Errors::AssignmentFailed.new(reason:, request_sent: reason != :configuration), cause: nil
+          raise Errors::AssignmentFailed.new(reason:), cause: nil
         rescue StandardError
           # Native errors can include provider content. Never forward that text to GoodJob.
           raise Errors::AssignmentFailed.new(reason: :unexpected_failure), cause: nil
