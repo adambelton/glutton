@@ -30,7 +30,7 @@ module Ratings
               current.verify_membership!
               current
             elsif current_rating.current_rating_quality_set_id == expected_head
-              current_rating.apply_quality_assessment!(assessment: candidate, expected_head:, scoring_version:)
+              current_rating.accept_quality_set!(assessment: candidate, expected_head:, scoring_version:)
             end
           end
         end

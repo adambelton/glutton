@@ -4,14 +4,14 @@ module Ratings
       class AssessRatingQualities
         VERSION = "1".freeze
 
-        def initialize(rating:, film_quality_set:, definitions:, revision:, journal_check:, profile_check:)
+        def initialize(rating:, film_quality_set:, definitions:, revision:, obtain_journal_judgment:, obtain_profile_judgments:)
           @rating, @film_quality_set, @definitions = rating, film_quality_set, definitions
-          @revision, @journal_check, @profile_check = revision, journal_check, profile_check
+          @revision, @obtain_journal_judgment, @obtain_profile_judgments = revision, obtain_journal_judgment, obtain_profile_judgments
           @version = VERSION
         end
 
         def call(context:, operation_id:)
-          journal = @journal_check.call(qualities: @definitions, context:, operation_id:) if @rating.notes.present?
+          journal = @obtain_journal_judgment.call(qualities: @definitions, context:, operation_id:) if @rating.notes.present?
           basis = { rating: @rating, film_quality_set: @film_quality_set, journal_judgment: journal,
             composition_policy_version: @version, definitions: @definitions }
 
@@ -19,14 +19,14 @@ module Ratings
           # can resolve the required Profile groups without repeating interpretation.
           prior = compatible(basis)
           journal_decisions = if prior.present?
-            prior.decisions.fetch(RatingEvidenceJudgment::Kinds::JOURNAL)
+            prior.decisions.fetch(RatingQualityJudgment::Kinds::JOURNAL)
           else
             @definitions.keys.index_with { |id| InterpretQualityEvidence.call(journal.answers_for(id)) if journal.present? }
           end
           unresolved = @definitions.select { |id, _| journal_decisions.fetch(id).nil? }
           revision = @revision if unresolved.present?
           groups = if revision&.profile.present?
-            @profile_check.call(qualities: unresolved, context:, operation_id:)
+            @obtain_profile_judgments.call(qualities: unresolved, context:, operation_id:)
           else
             {}
           end
@@ -38,8 +38,8 @@ module Ratings
           profile_decisions = groups.to_h { |id, batch| [ id, InterpretQualityEvidence.call(batch.answers_for(id)) ] }
           @rating.rating_film.with_lock do
             Rating.uncached { compatible(dependencies) } || RatingQualityAssessment.create!(**dependencies,
-              decisions: { RatingEvidenceJudgment::Kinds::JOURNAL => journal_decisions,
-                RatingEvidenceJudgment::Kinds::PROFILE => profile_decisions })
+              decisions: { RatingQualityJudgment::Kinds::JOURNAL => journal_decisions,
+                RatingQualityJudgment::Kinds::PROFILE => profile_decisions })
           end
         end
 

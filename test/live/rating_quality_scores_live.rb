@@ -42,7 +42,7 @@ class RatingQualityScoresLiveTest < ActiveSupport::TestCase
     pass = actual == expectation
     puts "#{pass ? 'PASS' : 'MISS'} #{id} expected #{expectation.inspect}, got #{actual.inspect}"
     { id:, pass:, expectation:, actual:, decisions: set.rating_quality_assessment.decisions,
-      evidence: submitted.rating_evidence_judgments.pluck(:input, :probabilities) }
+      evidence: submitted.rating_quality_judgments.pluck(:input, :probabilities) }
   rescue Ratings::Errors::QualityAssessmentFailed => error
     puts "ERROR #{id} #{error.reason}"
     { id:, pass: false, expectation:, error: error.reason }

@@ -62,7 +62,7 @@ module Ratings
           []
         end
         movements = QualityScoring::RatingQualityChanges.for_ratings(user_id:, rating_ids:)
-        assessment_states = QualityScoring::AssessmentJobs.states_for(rating_ids)
+        assessment_states = QualityScoring::ScoringJobs.states_for(rating_ids)
         rows.map do |row|
           rating_id = (row.fetch("activity_id") if row.fetch("value").present?)
           Entry.new(film: films.fetch(row.fetch("film_id")), value: row.fetch("value"), has_notes: row.fetch("has_notes"),

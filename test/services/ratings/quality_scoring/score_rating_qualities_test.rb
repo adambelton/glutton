@@ -142,7 +142,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       assert_includes batch.answers_for(@quality.id), "additional_context"
       missing = "quality_#{@quality.id}_additional_context"
       assert_raises(ActiveRecord::RecordInvalid) do
-        rating.rating_evidence_judgments.create!(kind: "profile", rating_film: @rating_film,
+        rating.rating_quality_judgments.create!(kind: "profile", rating_film: @rating_film,
           taste_profile_revision: batch.taste_profile_revision, model: batch.model, inference_policy_version: "2",
           input: batch.input.merge("questions" => requested.except(missing)), provenance: batch.provenance,
           probabilities: batch.probabilities.except(missing))
@@ -158,7 +158,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     add_profile_evidence(@user)
     publish_profile
     first = assess(rating, ratings_http { |questions:, **| response(questions) })
-    assert_equal 2, rating.rating_evidence_judgments.count
+    assert_equal 2, rating.rating_quality_judgments.count
     stub_const(Ratings::RatingQualityScores, :VERSION, "2") do
       rescored = assess(rating, no_call_http)
       assert_equal first.rating_quality_assessment, rescored.rating_quality_assessment
@@ -172,7 +172,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
         assert_equal recomposed, rating.reload.current_rating_quality_set
       end
     end
-    assert_equal 2, rating.rating_evidence_judgments.count
+    assert_equal 2, rating.rating_quality_judgments.count
     assert_equal 2, rating.rating_quality_assessments.count
     assert_equal 3, rating.rating_quality_sets.count
     assert_equal 6, rating.rating_quality_sets.sum { |set| set.rating_qualities.count }
@@ -187,7 +187,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     publish_profile
     assert_equal first, assess(rating, no_call_http)
     assert_nil first.rating_quality_assessment.taste_profile_revision_id
-    assert_equal 1, rating.rating_evidence_judgments.count
+    assert_equal 1, rating.rating_quality_judgments.count
     assert_equal 1, rating.rating_quality_assessments.count
     assert_equal 1, rating.rating_quality_sets.count
   end
@@ -455,7 +455,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       spans = capture_scoring_spans do
         assert_equal :timeout, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, failed) }.reason
       end
-      operation = spans.find { |span| span.name == "assess-rating-qualities" }
+      operation = spans.find { |span| span.name == "score-rating-qualities" }
       assert_equal OpenTelemetry::Trace::Status::ERROR, operation.status.code
       assert_equal "Ratings::Errors::QualityAssessmentFailed", operation.attributes.fetch("error.type")
     end
@@ -469,8 +469,8 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       assert_equal first, assess(rating, no_call_http)
       stub_const(Ratings::RatingQualityScores, :VERSION, "2") { replacement = assess(rating, no_call_http) }
     end
-    operations = spans.select { |span| span.name == "assess-rating-qualities" }.map(&:attributes)
-    assert_equal %w[assessed already_assessed assessed], operations.pluck("outcome")
+    operations = spans.select { |span| span.name == "score-rating-qualities" }.map(&:attributes)
+    assert_equal %w[scored already_scored scored], operations.pluck("outcome")
     assert_equal [ first.id, first.id, replacement.id ], operations.pluck("rating_quality_set.id")
     assert_equal [ first.rating_quality_assessment_id ], operations.pluck("rating_quality_assessment.id").uniq
     refute_equal first, replacement
@@ -494,7 +494,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       error = assert_raises(KeyError) { assess(rating, ratings_http { |questions:, **| response(questions) }) }
       assert_equal "local validation bug", error.message
     end
-    assert_empty rating.rating_evidence_judgments
+    assert_empty rating.rating_quality_judgments
   end
 
   test "a revision while the provider runs prevents the old assessment from applying" do
@@ -508,7 +508,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     spans = capture_scoring_spans do
       assert_equal :stale_rating, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, http) }.reason
     end
-    operation = spans.find { |span| span.name == "assess-rating-qualities" }
+    operation = spans.find { |span| span.name == "score-rating-qualities" }
     assert_equal "superseded", operation.attributes.fetch("outcome")
     assert_equal OpenTelemetry::Trace::Status::UNSET, operation.status.code
     refute operation.attributes.key?("error.type")
@@ -531,7 +531,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     actual = assess(rating, http)
     assert_equal winner, actual
     assert_equal winner, rating.rating_quality_sets.sole
-    assert_equal 1, rating.rating_evidence_judgments.count
+    assert_equal 1, rating.rating_quality_judgments.count
     assert_equal({ @quality.id => 2, @other_quality.id => 2 }, winner.rating_qualities.pluck(:quality_id, :score).to_h)
   end
 
@@ -561,7 +561,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     http = Http.new { |payload| response(payload.fetch("questions")) }
     set = nil
     spans = capture_scoring_spans { set = assess(rating, http) }
-    root = spans.find { |span| span.name == "assess-rating-qualities" }
+    root = spans.find { |span| span.name == "score-rating-qualities" }
     judgments = spans.select { |span| span.name.start_with?("judgment ") }
     assert_equal 2, judgments.size
     judgments.each do |generation|

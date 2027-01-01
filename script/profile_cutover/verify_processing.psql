@@ -1,0 +1,6 @@
+\set ON_ERROR_STOP on
+SELECT count(*) AS synthesis_differences FROM original_syntheses a FULL JOIN taste_profile_syntheses s USING(id)
+ LEFT JOIN taste_profile_revisions r ON r.taste_profile_synthesis_id=s.id AND r.taste_profile_id=s.taste_profile_id
+ WHERE a.id IS NULL OR s.id IS NULL OR a.revision_id IS DISTINCT FROM r.id
+ OR a.body IS DISTINCT FROM sha256(convert_to(to_jsonb(s)::text,'UTF8'))
+ OR a.notes IS DISTINCT FROM sha256(convert_to(r.notes::text,'UTF8'));

@@ -21,7 +21,7 @@ class Registry::FilmQualityJudgeCompatibilityTest < ActiveSupport::TestCase
     judgment = assessment.film_quality_judgment
     assert_equal JSON.parse(request.body), judgment.input.slice("questions", "state").merge("model" => judgment.model)
     expected = @legacy.fetch("outcome")
-    assert_equal expected.fetch("support"), judgment.support
+    assert_equal expected.fetch("support"), judgment.probabilities
     assert_equal expected.fetch("selected_quality_ids"), assessment.selected_quality_ids
     decisions = expected.fetch("selection_decisions").map { |d| d.slice("quality_id", "quality_category_id", "rank", "reason") }
     assert_equal decisions, assessment.output.fetch("selection_decisions")

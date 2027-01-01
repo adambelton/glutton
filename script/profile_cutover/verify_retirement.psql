@@ -1,0 +1,7 @@
+\set ON_ERROR_STOP on
+SELECT count(*) AS unexpected_synthesis_tables FROM pg_class
+ WHERE relnamespace='public'::regnamespace AND relname='taste_profile_syntheses';
+SELECT count(*) AS fabricated_origins FROM taste_profile_revisions
+ WHERE taste_profile_inference_id IS NOT NULL OR processing_policy_version IS NOT NULL;
+SELECT count(*) AS retired_columns FROM information_schema.columns WHERE table_schema='public'
+ AND table_name='taste_profile_revisions' AND column_name IN ('notes','taste_profile_synthesis_id');

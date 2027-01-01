@@ -17,7 +17,7 @@ Open [localhost:3000](http://localhost:3000). `bin/dev` builds styles and starts
 
 Rails replays all migrations when `db:prepare` creates a database and applies pending migrations to an existing one. This installs PostgreSQL objects defined in migrations, including the Community report and notification source triggers. Schema dumps are disabled. Use `RAILS_ENV=test bin/rails db:prepare` to set up or update the test database on its own. To discard that test database and rebuild it from migrations, use `RAILS_ENV=test bin/rails db:migrate:reset`.
 
-For a populated pre-4C database, stop local services and follow the [separate Ratings observation and retirement gates](operations/ratings_scoring_cutover.md#two-migration-gates) before ordinary setup. A populated upgrade requires explicit retirement. Keep development isolated from `RAILS_ENV=test bin/ci`.
+For a populated pre-4C database, stop local services and follow the [separate Ratings observation and retirement gates](operations/ratings_scoring_cutover.md#two-migration-gates) before ordinary setup. A populated upgrade requires explicit retirement. For a populated pre-4D database, follow the [Profile observation and retirement procedure](operations/profile_cutover.md#migration-and-verification-gates) after 4C. Keep development isolated from `RAILS_ENV=test bin/ci`.
 
 Use `bin/ci` for style, security, autoloading, Rails tests and the Capybara system suite. GitHub Actions runs the same checks on pull requests and pushes to main. Dependency audits use network access. The `/up` endpoint checks whether Rails boots. Synthetic AI regression tests exercise RubyLLM without live provider calls. [Provider and telemetry settings](ai_configuration.md)
 
@@ -233,7 +233,7 @@ result = Registry::QualityManagement::AssignInitialFilmQualities.call(film_id: f
 result.fetch(:film_qualities)
 result.fetch(:film_quality_set) # nil when no quality was selected
 assessment = result.fetch(:film_quality_assessment)
-assessment.film_quality_judgment.support
+assessment.film_quality_judgment.probabilities
 assessment.selected_quality_ids # derived from selection decisions
 ```
 

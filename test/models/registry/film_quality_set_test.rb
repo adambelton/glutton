@@ -57,7 +57,7 @@ class Registry::FilmQualitySetTest < ActiveSupport::TestCase
     assert_equal current.film_quality_assessment_id, evaluation.first
     assert_equal "jev-1.14.0", evaluation[3]
     assert_equal "1", evaluation[4].fetch("version")
-    assert_equal @both.film_quality_judgment.support, evaluation[7]
+    assert_equal @both.film_quality_judgment.probabilities, evaluation[7]
     assert_equal [ @one.id ], evaluation[8]
     assert_equal [ [ current.film_qualities.sole.id, @one.id, current.film_quality_assessment_id ] ], JSON.parse(rows.assoc("film").last).last
   end

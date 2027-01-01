@@ -1,6 +1,6 @@
 module Ratings
   module QualityScoring
-    class EnqueueRatingQualityReassessments
+    class EnqueueRatingQualityScoring
       BATCH_SIZE = 50
 
       def self.enqueue!(scope:)
@@ -24,9 +24,9 @@ module Ratings
             next unless candidates.exists?(rating.id)
 
             counts[:eligible] += 1
-            next if AssessmentJobs.unfinished_for?(rating.id)
+            next if ScoringJobs.unfinished_for?(rating.id)
 
-            AssessRatingQualitiesJob.enqueue!(rating.id)
+            ScoreRatingQualitiesJob.enqueue!(rating.id)
             counts[:enqueued] += 1
           end
         end

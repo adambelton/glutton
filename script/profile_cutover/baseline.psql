@@ -1,0 +1,52 @@
+-- Keep this session across gates. The views follow PostgreSQL object identities.
+\set ON_ERROR_STOP on
+CREATE TEMP VIEW stable_rows AS
+SELECT 'rating' kind, id, sha256(convert_to(to_jsonb(t)::text,'UTF8')) digest FROM ratings t
+UNION ALL SELECT 'rating sets',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM rating_quality_sets t
+UNION ALL SELECT 'scores',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM rating_qualities t
+UNION ALL SELECT 'assessments',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM rating_quality_assessments t
+UNION ALL SELECT 'judgments',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM rating_evidence_judgments t
+UNION ALL SELECT 'films',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM films t
+UNION ALL SELECT 'film sets',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM film_quality_sets t
+UNION ALL SELECT 'attributions',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM film_qualities t
+UNION ALL SELECT 'film judgments',id,sha256(convert_to(to_jsonb(ROW(t.*))::text,'UTF8')) FROM film_quality_judgments t
+UNION ALL SELECT 'parents',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM taste_profiles t
+UNION ALL SELECT 'revisions',id,sha256(convert_to(jsonb_build_array(taste_profile_id,profile,annotations,created_at,updated_at)::text,'UTF8')) FROM taste_profile_revisions
+UNION ALL SELECT 'refresh requests',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM taste_profile_refresh_requests t
+UNION ALL SELECT 'scoring requests',id,sha256(convert_to(to_jsonb(t)::text,'UTF8')) FROM rating_quality_reassessment_requests t;
+CREATE TEMP TABLE original_rows AS TABLE stable_rows;
+CREATE TEMP TABLE original_syntheses AS
+ SELECT s.id, r.id revision_id, sha256(convert_to(to_jsonb(s)::text,'UTF8')) body,
+   sha256(convert_to((SELECT COALESCE(jsonb_agg(jsonb_build_object(
+          'film_id',n->'film_id','rating_id',n->'rating_id',
+          'film_title',n->'film_title','film_release_date',n->'film_release_date') ORDER BY position),'[]'::jsonb)
+        FROM jsonb_array_elements(s.output->'evidence') WITH ORDINALITY AS notes(n,position))::text,'UTF8')) evidence,
+   sha256(convert_to(s.output->>'summary','UTF8')) summary,
+   sha256(convert_to(r.notes::text,'UTF8')) notes
+ FROM taste_profile_syntheses s FULL JOIN taste_profile_revisions r
+ ON (r.taste_profile_id,r.taste_profile_synthesis_id)=(s.taste_profile_id,s.id);
+SELECT count(*) AS missing_publications_or_origins FROM original_syntheses WHERE id IS NULL OR revision_id IS NULL;
+CREATE TEMP TABLE original_executions AS
+ SELECT id,sha256(convert_to(to_jsonb(e)::text,'UTF8')) digest FROM good_job_executions e;
+-- Derive expected labels independently of the migration. Hash every other field too.
+CREATE TEMP TABLE expected_jobs AS
+WITH targets AS (
+ SELECT j.*, CASE job_class
+   WHEN 'Ratings::AssessRatingQualitiesJob' THEN 'Ratings::ScoreRatingQualitiesJob'
+   WHEN 'Ratings::ReassessRatingQualitiesJob' THEN 'Ratings::ScoreRatingQualitiesForUserJob'
+   ELSE job_class END AS target
+ FROM good_jobs j
+), expected AS (
+ SELECT id, (to_jsonb(t)-'target') || CASE WHEN finished_at IS NULL AND queue_name='ratings_assessment'
+ THEN jsonb_build_object('queue_name','ratings','job_class',target,
+   'serialized_params',jsonb_set(jsonb_set(serialized_params,'{job_class}',to_jsonb(target)),'{queue_name}','"ratings"'),
+   'concurrency_key',CASE WHEN concurrency_key=job_class THEN target ELSE concurrency_key END,
+   'labels',CASE WHEN labels IS NOT NULL THEN ARRAY(
+       SELECT replace(replace(l,'ratings-reassessment:','ratings-scoring-user:'),'ratings-assessment:','ratings-scoring:')
+       FROM unnest(labels) l) END)
+ ELSE '{}'::jsonb END AS payload FROM targets t
+)
+SELECT id,sha256(convert_to(payload::text,'UTF8')) digest FROM expected;
+SELECT kind,count(*) FROM original_rows GROUP BY 1 ORDER BY 1;
+SELECT (SELECT count(*) FROM original_syntheses) syntheses,
+ (SELECT count(*) FROM expected_jobs) jobs,(SELECT count(*) FROM original_executions) executions;

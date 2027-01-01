@@ -42,13 +42,13 @@ module Registry
 
         def selection_decisions
           reasons = FilmQualityAssessment::SelectionReasons
-          support = @judgment.support
+          probabilities = @judgment.probabilities
           @categories.flat_map do |category|
             ranked = @definitions.select { |definition| definition.fetch("quality_category_id") == category.fetch("id") }
-              .sort_by { |definition| [ -support.fetch(definition.fetch("id").to_s), definition.fetch("id") ] }
+              .sort_by { |definition| [ -probabilities.fetch(definition.fetch("id").to_s), definition.fetch("id") ] }
             ranked.each_with_index.map do |definition, index|
               quality_id = definition.fetch("id")
-              supported = support.fetch(quality_id.to_s) >= MINIMUM_SUPPORT
+              supported = probabilities.fetch(quality_id.to_s) >= MINIMUM_SUPPORT
               selected = supported && index < category.fetch("maximum_qualities")
               { "quality_id" => quality_id, "quality_category_id" => category.fetch("id"),
                 "rank" => index + 1,

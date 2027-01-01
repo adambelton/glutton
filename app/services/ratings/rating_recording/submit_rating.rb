@@ -14,7 +14,7 @@ module Ratings
 
           rating = rating_film.submit_rating!(value:, notes:)
           rating.publish_event!
-          AssessRatingQualitiesJob.enqueue!(rating.id)
+          ScoreRatingQualitiesJob.enqueue!(rating.id)
           rating
         end
       end

@@ -10,7 +10,7 @@ module Ratings
       end
 
       def call(rating_ids:)
-        AssessmentJobs.current_work_for(user_id: @user_id, since: @since)
+        ScoringJobs.current_work_for(user_id: @user_id, since: @since)
           .merge(quality_change_groups: quality_change_groups(rating_ids))
       end
 

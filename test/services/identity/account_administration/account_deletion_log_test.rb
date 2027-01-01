@@ -120,20 +120,20 @@ class AccountDeletionLogTest < ActiveSupport::TestCase
     stub_const(score::AssessRatingQualities, :VERSION, "2") do
       pending = score::AssessRatingQualities.new(rating:, film_quality_set: film.current_film_quality_set,
         definitions: rating.rating_film.accepted_quality_definitions, revision:,
-        journal_check: score::CheckJournalEvidence.new(rating:),
-        profile_check: score::CheckProfileEvidence.new(rating:, revision:)).call(context: nil, operation_id: SecureRandom.uuid)
+        obtain_journal_judgment: score::ObtainJournalJudgment.new(rating:),
+        obtain_profile_judgments: score::ObtainProfileJudgments.new(rating:, revision:)).call(context: nil, operation_id: SecureRandom.uuid)
       assert_empty pending.rating_quality_sets
     end
     assert_equal 2, rating.rating_quality_sets.count
     assert_equal 3, rating.rating_quality_assessments.count
-    assert_equal 2, rating.rating_evidence_judgments.count
+    assert_equal 2, rating.rating_quality_judgments.count
     member_ids = rating.rating_quality_sets.flat_map { |set| set.rating_qualities.ids }
     assert_equal 2, member_ids.size
     yield
     refute Ratings::TasteProfileRevision.exists?(revision.id)
     refute Ratings::RatingQuality.exists?(id: member_ids)
     refute Ratings::RatingQualitySet.exists?(rating_id: rating.id)
-    refute Ratings::RatingEvidenceJudgment.exists?(rating_id: rating.id)
+    refute Ratings::RatingQualityJudgment.exists?(rating_id: rating.id)
     refute Ratings::RatingQualityAssessment.exists?(rating_id: rating.id)
     assert_equal retained, other.reload.current_rating_quality_set
     assert_equal [ -2 ], retained.rating_qualities.pluck(:score)

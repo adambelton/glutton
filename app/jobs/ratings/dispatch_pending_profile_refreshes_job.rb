@@ -1,6 +1,6 @@
 module Ratings
   class DispatchPendingProfileRefreshesJob < ApplicationJob
-    queue_as :ratings_assessment
+    queue_as :ratings
 
     def perform
       TasteProfiling::DispatchPendingProfileRefreshes.enqueue!

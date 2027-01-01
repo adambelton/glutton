@@ -46,7 +46,7 @@ class Ratings::ScoreRatingQualitiesPersistenceTest < ActiveSupport::TestCase
     assert_equal 2, http.requests.size
 
     assert_equal previous, rating.reload.current_rating_quality_set
-    assert_equal 2, rating.rating_evidence_judgments.count
+    assert_equal 2, rating.rating_quality_judgments.count
     assert_equal [ prior_score.id, prior_score.score_source, prior_score.score ],
       rating.rating_qualities.sole.values_at(:id, :score_source, :score)
     retry_http = ratings_http do |questions:, state:, **|
@@ -67,16 +67,16 @@ class Ratings::ScoreRatingQualitiesPersistenceTest < ActiveSupport::TestCase
     begin
       connection.add_check_constraint(:rating_quality_assessments, "rating_id <> #{rating.id}", name: "reject_composition")
       assert_raises(ActiveRecord::StatementInvalid) do
-        with_typesafe_http(http) { Ratings::AssessRatingQualitiesJob.perform_now(rating.id) }
+        with_typesafe_http(http) { Ratings::ScoreRatingQualitiesJob.perform_now(rating.id) }
       end
-      assert_equal 2, rating.rating_evidence_judgments.count
+      assert_equal 2, rating.rating_quality_judgments.count
       assert_empty rating.rating_quality_assessments
       assert_empty rating.rating_quality_sets
     ensure
       connection.remove_check_constraint(:rating_quality_assessments, name: "reject_composition", if_exists: true)
     end
 
-    with_typesafe_http(http) { Ratings::AssessRatingQualitiesJob.perform_now(rating.id) }
+    with_typesafe_http(http) { Ratings::ScoreRatingQualitiesJob.perform_now(rating.id) }
     assert_equal 2, http.requests.size
     assert_equal 1, rating.rating_quality_sets.count
   end

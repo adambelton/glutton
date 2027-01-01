@@ -10,7 +10,7 @@ class ReportWorkerHealthJob < ApplicationJob
       pending = {
         job: GoodJob::Job.unfinished.where(scheduled_at: ..cutoff).minimum(:scheduled_at),
         profile_refresh: Ratings::TasteProfileRefreshRequest.where(created_at: ..cutoff).minimum(:created_at),
-        reassessment: Ratings::RatingQualityReassessmentRequest.where(created_at: ..cutoff).minimum(:created_at),
+        scoring: Ratings::RatingQualityScoringRequest.where(created_at: ..cutoff).minimum(:created_at),
         event_delivery: DomainEvents::EventDelivery.due.where(next_attempt_at: ..cutoff).minimum(:next_attempt_at)
       }.compact
       pending.transform_values { |oldest| (now - oldest).to_i }

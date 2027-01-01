@@ -7,7 +7,7 @@ module Ratings
         model "jev-1.14.0", provider: :typesafe, assume_model_exists: true
 
         def self.question_policy
-          JSON.parse(File.read(File.join(__dir__, "check_journal_evidence_v#{VERSION}.json"))).merge("version" => VERSION)
+          JSON.parse(File.read(File.join(__dir__, "journal_evidence_questions_v#{VERSION}.json"))).merge("version" => VERSION)
         end
       end
     end

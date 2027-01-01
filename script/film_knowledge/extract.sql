@@ -39,7 +39,7 @@ UNION ALL
 SELECT 'evaluation', jsonb_build_array(a.id, s.film_id, a.created_at, j.model,
   jsonb_build_object('version', j.inference_policy_version, 'questions', j.input->'questions',
                      'evidence_policy', j.input #> '{state,evidence_policy}'),
-  a.output->'minimum_support', '{}'::jsonb, j.support, selection.ids, a.output->'categories',
+  a.output->'minimum_support', '{}'::jsonb, j.probabilities, selection.ids, a.output->'categories',
   selection.definitions,
   CASE WHEN source.wikipedia IS DISTINCT FROM f.wikipedia_context THEN source.wikipedia END,
   source.wikipedia->>'revision_id', 'completed', j.input #>> '{state,film_title}', NULL

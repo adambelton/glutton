@@ -1,16 +1,16 @@
 module Ratings
-  class AssessRatingQualitiesJob < ApplicationJob
+  class ScoreRatingQualitiesJob < ApplicationJob
     include GoodJob::ActiveJobExtensions::Concurrency
     include GoodJob::ActiveJobExtensions::InterruptErrors
 
-    queue_as :ratings_assessment
+    queue_as :ratings
     self.enqueue_after_transaction_commit = false
 
     good_job_concurrency_rule perform_limit: 1, apply_label: true,
-      label: -> { "ratings-assessment:#{arguments.first}" }
+      label: -> { "ratings-scoring:#{arguments.first}" }
 
     def self.enqueue!(rating_id)
-      perform_later(rating_id) || raise(ActiveJob::EnqueueError, "Could not enqueue Ratings quality assessment")
+      perform_later(rating_id) || raise(ActiveJob::EnqueueError, "Could not enqueue Ratings quality scoring")
     end
 
     def perform(rating_id)

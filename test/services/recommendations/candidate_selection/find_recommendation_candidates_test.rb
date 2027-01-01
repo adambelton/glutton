@@ -89,13 +89,8 @@ class Recommendations::FindRecommendationCandidatesTest < ActiveSupport::TestCas
     assert_equal 82, before_publication.match_percentage
 
     profile = Ratings::TasteProfile.create!(user: @user)
-    profile_assessment = Ratings::TasteProfileSynthesis.create!(taste_profile: profile, input: [], output: {
-      evidence: [ { rating_id: rating.id, film_id: evidence.id, film_title: evidence.title, film_release_date: nil, text: rating.notes } ],
-      profile: "Enjoys quiet scenes.",
-      synthesis: { provider: "fixture", model: "fixture", usage: { input: 0, output: 0 } },
-      trace_id: nil
-    })
-    revision = profile.publish_revision!(synthesis: profile_assessment)
+    revision = profile.revisions.create!(profile: "Enjoys quiet scenes.",
+      journal_references: [ { rating_id: rating.id, film_id: evidence.id, film_title: evidence.title, film_release_date: nil } ])
     newest = score_with(rating, http)
     assert_equal revision.id, newest.rating_quality_assessment.taste_profile_revision_id
 

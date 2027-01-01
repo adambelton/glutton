@@ -18,7 +18,7 @@ module Admin
           summary { t("registry.view_evidence", id: assessment.id) }
           div(class: "evidence-content") do
             p(class: "muted") { t("registry.historical_evidence") }
-            support = judgment.support.fetch(quality_id)
+            support = judgment.probabilities.fetch(quality_id)
             p { t("registry.support", value: (support * 100).round) }
             render SourceContext.new(context: assessment.wikipedia_context, paragraphs: [], prefix:, empty_message_key: "registry.no_paragraph_evidence")
           end

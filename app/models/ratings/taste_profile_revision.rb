@@ -1,28 +1,23 @@
 module Ratings
   class TasteProfileRevision < ApplicationRecord
     belongs_to :taste_profile
-    belongs_to :taste_profile_synthesis
-
-    def summary
-      TasteProfileSynthesis.where(id: taste_profile_synthesis_id).pick(Arel.sql("output->>'summary'"))
-    end
+    belongs_to :taste_profile_inference, optional: true
 
     def insufficient_evidence?
-      profile.empty? && notes.present?
+      profile.empty? && journal_references.present?
     end
 
-    def incremental_synthesis_basis
-      return if profile.blank?
-
-      output = taste_profile_synthesis.output
-      { revision_id: id, profile:, evidence: output.fetch("evidence"), annotations: }
+    def cleared?
+      processing_policy_version.present? && taste_profile_inference_id.nil?
     end
 
-    def synthesis_policy_outdated?(prompt)
-      return false if notes.pluck("film_id").uniq.size < TasteProfile::MINIMUM_SUPPORTING_FILMS
+    # A resubmission creates a new rating. Resolve the accepted IDs, never the latest.
+    def evidence
+      return [] if journal_references.empty?
 
-      synthesis = taste_profile_synthesis.output["synthesis"]
-      synthesis.present? && synthesis["prompt"]&.slice("instructions", "schema") != prompt.slice("instructions", "schema")
+      texts = Rating.joins(:rating_film).where(id: journal_references.pluck("rating_id"),
+        rating_films: { user_id: taste_profile.user_id }).pluck(:id, :notes).to_h
+      journal_references.map { |note| note.merge("text" => texts.fetch(note.fetch("rating_id"))) }
     end
 
     def readonly?

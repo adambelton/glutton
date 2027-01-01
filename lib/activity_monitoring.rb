@@ -22,9 +22,9 @@ module ActivityMonitoring
   end
 
   module BusinessOutcomes
-    ALREADY_ASSESSED = :already_assessed
+    ALREADY_SCORED = :already_scored
     ALREADY_ASSIGNED = :already_assigned
-    ASSESSED = :assessed
+    SCORED = :scored
     DUPLICATE = :duplicate
     NO_QUALITIES = :no_qualities
     OPENED_EXISTING = :opened_existing
@@ -66,10 +66,10 @@ module ActivityMonitoring
     RATINGS_NOTE_COUNT = "ratings.notes.count".freeze
     RATINGS_QUALITY_COUNT = "ratings.qualities.count".freeze
     PROFILE_REFRESH_GENERATION = "profile_refresh.generation".freeze
-    TASTE_PROFILE_SYNTHESIS_ID = "taste_profile_synthesis.id".freeze
+    TASTE_PROFILE_INFERENCE_ID = "taste_profile_inference.id".freeze
     WORKER_WAIT_SECONDS = {
       job: "wait.job.seconds", profile_refresh: "wait.profile_refresh.seconds",
-      reassessment: "wait.reassessment.seconds", event_delivery: "wait.event_delivery.seconds"
+      scoring: "wait.scoring.seconds", event_delivery: "wait.event_delivery.seconds"
     }.freeze
 
     DOMAIN = "glutton.domain".freeze
@@ -112,7 +112,8 @@ module ActivityMonitoring
     film_quality_assessment_id: Attributes::FILM_QUALITY_ASSESSMENT_ID,
     rating_quality_set_id: Attributes::RATING_QUALITY_SET_ID,
     rating_quality_assessment_id: Attributes::RATING_QUALITY_ASSESSMENT_ID,
-    profile_revision_id: Attributes::PROFILE_REVISION_ID, profile_synthesis_id: Attributes::TASTE_PROFILE_SYNTHESIS_ID,
+    profile_inference_id: Attributes::TASTE_PROFILE_INFERENCE_ID,
+    profile_revision_id: Attributes::PROFILE_REVISION_ID,
     profile_refresh_generation: Attributes::PROFILE_REFRESH_GENERATION,
     business_operation_id: Attributes::AI_BUSINESS_OPERATION_ID, note_count: Attributes::RATINGS_NOTE_COUNT,
     quality_count: Attributes::RATINGS_QUALITY_COUNT, event_id: Attributes::EVENT_ID,
@@ -254,8 +255,8 @@ module ActivityMonitoring
       record_outcome(BusinessOutcomes::ALREADY_ASSIGNED)
     end
 
-    def already_assessed
-      record_outcome(BusinessOutcomes::ALREADY_ASSESSED)
+    def already_scored
+      record_outcome(BusinessOutcomes::ALREADY_SCORED)
     end
 
     def superseded

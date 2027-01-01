@@ -1,0 +1,38 @@
+\set ON_ERROR_STOP on
+SELECT count(*) AS business_or_request_differences FROM original_rows a FULL JOIN stable_rows b USING(kind,id)
+ WHERE a.digest IS DISTINCT FROM b.digest;
+SELECT count(*) AS job_differences FROM expected_jobs a FULL JOIN good_jobs b USING(id)
+ WHERE a.id IS NULL OR b.id IS NULL OR a.digest <> sha256(convert_to(to_jsonb(b)::text,'UTF8'));
+SELECT count(*) AS execution_differences FROM original_executions a FULL JOIN good_job_executions b USING(id)
+ WHERE a.id IS NULL OR b.id IS NULL OR a.digest <> sha256(convert_to(to_jsonb(b)::text,'UTF8'));
+SELECT count(*) AS unexpected_inferences FROM taste_profile_inferences;
+SELECT count(*) AS ownership_errors FROM rating_quality_scoring_requests q
+ LEFT JOIN taste_profile_revisions r ON r.id=q.taste_profile_revision_id
+ LEFT JOIN taste_profiles p ON p.id=r.taste_profile_id WHERE q.user_id IS DISTINCT FROM p.user_id;
+SELECT count(*) AS unmatched_jobs FROM rating_quality_scoring_requests q
+ WHERE NOT EXISTS (SELECT FROM good_jobs j WHERE j.finished_at IS NULL AND j.job_class='Ratings::ScoreRatingQualitiesForUserJob'
+   AND j.serialized_params->'arguments'=jsonb_build_array(q.user_id,q.taste_profile_revision_id));
+SELECT count(*) AS unexpected_objects FROM pg_class WHERE relnamespace='public'::regnamespace
+  AND relname ~ 'rating_evidence_judgments|rating_quality_reassess';
+SELECT pg_get_serial_sequence('rating_quality_judgments','id'),pg_get_serial_sequence('rating_quality_scoring_requests','id');
+SELECT count(*) AS invalid_constraints FROM pg_constraint WHERE NOT convalidated
+ AND conrelid::regclass::text ~ '^(rating_|taste_profile|film_quality)';
+SELECT count(*) AS publication_differences FROM original_syntheses a FULL JOIN taste_profile_revisions r ON r.id=a.revision_id
+ WHERE a.id IS NULL OR r.id IS NULL OR (a.evidence,a.summary,a.notes) IS DISTINCT FROM
+   (sha256(convert_to(r.journal_references::text,'UTF8')),sha256(convert_to(r.summary,'UTF8')),
+    sha256(convert_to((SELECT COALESCE(jsonb_agg(jsonb_build_object('film_id',n->'film_id','text',journal.notes)
+      ORDER BY position),'[]'::jsonb) FROM jsonb_array_elements(r.journal_references) WITH ORDINALITY AS notes(n,position)
+      LEFT JOIN ratings journal ON journal.id=(n->>'rating_id')::bigint)::text,'UTF8')));
+SELECT count(*) AS evidence_reference_errors FROM taste_profile_revisions v JOIN taste_profiles p ON p.id=v.taste_profile_id
+ CROSS JOIN LATERAL jsonb_array_elements(v.journal_references) n
+ LEFT JOIN ratings r ON r.id=(n->>'rating_id')::bigint LEFT JOIN rating_films f ON f.id=r.rating_film_id
+ WHERE (f.film_id,f.user_id) IS DISTINCT FROM ((n->>'film_id')::bigint,p.user_id);
+SELECT count(*) AS invalid_citations FROM taste_profile_revisions v
+ CROSS JOIN LATERAL jsonb_array_elements(v.annotations) a
+ CROSS JOIN LATERAL jsonb_array_elements(a->'citations') c
+ LEFT JOIN LATERAL jsonb_array_elements(v.journal_references) n ON n->'rating_id'=c->'rating_id'
+ LEFT JOIN ratings journal ON journal.id=(n->>'rating_id')::bigint
+ WHERE (n IS NOT NULL AND (c->>'start_offset')::int >= 0
+   AND (c->>'end_offset')::int > (c->>'start_offset')::int
+   AND (c->>'end_offset')::int <= char_length(journal.notes)
+   AND (a->>'end_offset')::int BETWEEN 1 AND char_length(v.profile)) IS NOT TRUE;
