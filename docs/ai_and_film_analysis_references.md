@@ -1,6 +1,6 @@
 # AI and Film Analysis reference index
 
-Start with the [implementation roadmap](implementation_plan.md#ai-standardisation-and-film-analysis). Increments 1A through 3C are complete. The [artefact specification](ai_artefact_implementation_plan.md) and [cutover design](ai_artefact_cutover_design.md) govern the planned work through 4E.
+Start with the [implementation roadmap](implementation_plan.md#ai-standardisation-and-film-analysis). Increments 1A through 5 are complete. The [artefact specification and closeout](ai_artefact_implementation_plan.md#8-slice-4e--cross-workload-verification-and-closeout) and [cutover design](ai_artefact_cutover_design.md) preserve the agreed contracts and release evidence. Increment 6 covers AI evaluation. Film Analysis follows separately in Increment 7.
 
 ## Maintained repository references
 
@@ -16,7 +16,7 @@ Start with the [implementation roadmap](implementation_plan.md#ai-standardisatio
 | [TypeSafe System One API](https://docs.typesafe.ai/api/system-one.md) | Upstream judgment protocol. Glutton's domain rules and privacy policy are maintained in its own documentation and code. |
 | [Langfuse OpenTelemetry](https://langfuse.com/integrations/native/opentelemetry) | Upstream reference for the retired exporter. [Operational history](operations/third_party_services.md#retired-langfuse-integration) |
 
-The read-only **Glutton AI architecture assessment** at `0de7f149` supplied the lifecycle and persistence baseline. The subsequent **Glutton AI terminology compatibility assessment** identified the foreign keys, score-source trigger, snapshot dependencies, serialized job interfaces and RubyLLM contracts. The actionable findings and decisions are now in the two repository proposals. Earlier architectural recommendations remain background where the agreed direction differs.
+The read-only **Glutton AI architecture assessment** at `0de7f149` supplied the lifecycle and persistence baseline. The subsequent **Glutton AI terminology compatibility assessment** identified the foreign keys, score-source trigger, snapshot dependencies, serialized job interfaces and RubyLLM contracts. The actionable findings and decisions are preserved in the artefact specification and cutover design. Earlier architectural recommendations remain background where the agreed direction differs.
 
 ## Private Film Analysis archive
 
