@@ -28,9 +28,8 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     original = Ratings::TasteProfiling::ViewTasteProfile.inspect_saved(user_id: @viewer.id).fetch(:claims).sole
     assert_equal [ @first.id, "Saved title", Date.new(1981, 1, 1), "silences" ],
       original.fetch(:citations).sole.values_at(:rating_id, :title, :release_date, :quote)
-    assert_nil observed.taste_profile_synthesis
+    assert_nil observed.taste_profile_inference
     assert_empty parent.inferences
-    assert_empty parent.syntheses
     assert_empty @calls
 
     unavailable_queue = Class.new do
@@ -43,12 +42,12 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     end
     assert_equal observed, parent.current_revision
     assert_empty Request.all
-    candidate = parent.syntheses.sole
+    candidate = parent.inferences.sole
     first = refresh
-    assert_equal candidate, first.taste_profile_synthesis
+    assert_equal candidate, first.taste_profile_inference
     assert_nil @calls.sole.fetch("previous_profile")
     assert_equal [ @first.id, @second.id ], @calls.sole.fetch("note_changes").pluck("after_rating_id")
-    assert_nil first.taste_profile_synthesis.taste_profile_inference.basis_revision_id
+    assert_nil first.taste_profile_inference.basis_inference_id
     assert_equal first, Request.sole.taste_profile_revision
     assert_equal observed, parent.revisions.order(:id).first
     @first.rating_film.revise_rating!(previous_rating_id: @first.id, value: "pretty_good", notes: @first.notes)
@@ -56,29 +55,26 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
       assert_equal first, refresh
       assert_equal first, Refresh.call(user_id: @viewer.id, explicit: true)
     end
-    assert_equal [ 1, 1, 1, 2 ], [ @calls.size, parent.inferences.count, parent.syntheses.count, parent.revisions.count ]
+    assert_equal [ 1, 1, 2 ], [ @calls.size, parent.inferences.count, parent.revisions.count ]
     assert_equal @first.notes, observed.reload.evidence.first.fetch("text")
     add_profile_evidence(@viewer, notes: "A slow build worked.")
     next_revision = refresh
     assert_equal 2, @calls.size
     assert_equal first.profile, @calls.last.dig("previous_profile", "narrative")
     assert_equal 1, @calls.last.fetch("note_changes").size
-    assert_equal first, next_revision.taste_profile_synthesis.taste_profile_inference.basis_revision
+    assert_equal first.taste_profile_inference, next_revision.taste_profile_inference.basis_inference
   end
 
-  test "only a summary transformed by interpretation needs a stored override" do
+  test "publication normalises the preview while retaining the original specialist summary" do
     first = refresh
-    assert_nil first.taste_profile_synthesis.normalized_summary
-    assert_nil first.taste_profile_synthesis.citation_evidence
-    assert_equal first.summary, first.taste_profile_synthesis.taste_profile_inference.result.fetch("summary")
+    assert_equal first.summary, first.taste_profile_inference.result.fetch("summary")
     add_profile_evidence(@viewer)
     install_profile_transport(&profile_responder(lambda do |input:, **|
       answer(input:).merge("summary" => "  Edited preview.  ")
     end))
     changed = refresh
     assert_equal "Edited preview.", changed.summary
-    assert_equal changed.summary, changed.taste_profile_synthesis.normalized_summary
-    assert_equal "  Edited preview.  ", changed.taste_profile_synthesis.taste_profile_inference.result.fetch("summary")
+    assert_equal "  Edited preview.  ", changed.taste_profile_inference.result.fetch("summary")
   end
 
   test "an explicitly admitted identical submission keeps originating references and independent rating scoring" do
@@ -92,7 +88,7 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
       assert_equal original, refresh
       assert_equal original, Refresh.call(user_id: @viewer.id, explicit: true)
     end
-    assert_equal [ 1, 1, 1, 1 ], [ @calls.size, profile.inferences.count, profile.syntheses.count, profile.revisions.count ]
+    assert_equal [ 1, 1, 1 ], [ @calls.size, profile.inferences.count, profile.revisions.count ]
     assert_equal old_citations, profile.current_revision.annotations.sole.fetch("citations")
     assert_includes old_citations.pluck("rating_id"), @first.id
     assert_equal pending, Request.sole
@@ -102,9 +98,11 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     basis = refresh
     add_profile_evidence(@viewer, notes: "The long takes were eerie.")
     current = refresh
-    inference = current.taste_profile_synthesis.taste_profile_inference
-    assert_equal basis, inference.basis_revision
+    inference = current.taste_profile_inference
+    assert_equal basis.taste_profile_inference, inference.basis_inference
     assert_equal 1, @calls.last.fetch("note_changes").size
+    original_evidence = Refresh::JournalEvidence.capture(user_id: @viewer.id)
+    previous = Refresh::BuildTasteProfileSynthesis.new(inference:, evidence: original_evidence).call
     replacement = @first.rating_film.revise_rating!(previous_rating_id: @first.id, value: "pretty_good", notes: @first.notes)
     Ratings::TasteProfileRefreshRequest.find_by!(user: @viewer).acknowledge!
 
@@ -122,16 +120,16 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
       end
       replacement_revision = profile.current_revision
       assert_equal 2, @calls.size
-      assert_equal inference, replacement_revision.taste_profile_synthesis.taste_profile_inference
-      assert_equal "2", replacement_revision.taste_profile_synthesis.processing_policy_version
-      replacement_revision.taste_profile_synthesis.citation_evidence.each do |reference|
-        assert_empty reference.keys - %w[rating_id film_id film_release_date]
+      assert_equal inference, replacement_revision.taste_profile_inference
+      assert_equal "2", replacement_revision.processing_policy_version
+      replacement_revision.journal_references.each do |reference|
+        assert_empty reference.keys - %w[rating_id film_id film_title film_release_date]
       end
       assert_includes replacement_revision.annotations.sole.fetch("citations").pluck("rating_id"), replacement.id
       assert_includes current.annotations.sole.fetch("citations").pluck("rating_id"), @first.id
       assert_equal 3, profile.revisions.count
       assert_equal 0, reconcile.enqueue!(scope: "processing").fetch(:eligible)
-      assert_stale(current.taste_profile_synthesis)
+      assert_stale(previous, original_evidence)
     end
   end
 
@@ -151,7 +149,34 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     assert_equal :stale_inputs, error.reason
     assert_equal original, profile.current_revision
     assert_equal 2, profile.inferences.count
-    assert_equal 2, profile.syntheses.count
+  end
+
+  test "an admitted increment supplies changed film context even for a previously cited unchanged journal" do
+    add_profile_evidence(@viewer, notes: "I liked the stillness.")
+    original = refresh
+    change_source(@first.rating_film.film, title: "Corrected title")
+    assert_equal original, refresh
+    added = add_profile_evidence(@viewer, notes: "The silence worked.")
+    updated = refresh
+
+    assert_equal original.taste_profile_inference, updated.taste_profile_inference.basis_inference
+    changes = @calls.last.fetch("note_changes").index_by { |change| change.fetch("after_rating_id") }
+    assert_equal [ @first.id, added.id ], changes.keys.sort
+    assert_equal [ "Corrected title", @first.notes, @first.notes ], changes.fetch(@first.id).values_at("film_title", "before", "after")
+    assert_equal 2, @calls.size
+  end
+
+  test "a better matching historical inference takes precedence over a more recent edit" do
+    original = refresh
+    edit = @first.rating_film.revise_rating!(previous_rating_id: @first.id, value: @first.value, notes: "The ending dragged.")
+    refresh
+    @first.rating_film.revise_rating!(previous_rating_id: edit.id, value: @first.value, notes: @first.notes)
+    added = add_profile_evidence(@viewer, notes: "The long pauses worked.")
+    updated = refresh
+
+    assert_equal original.taste_profile_inference, updated.taste_profile_inference.basis_inference
+    assert_equal [ added.id ], @calls.last.fetch("note_changes").pluck("after_rating_id")
+    assert_equal 3, @calls.size
   end
 
   test "release date changes do not invalidate a running result" do
@@ -167,18 +192,20 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
 
   test "a live candidate advances past an intervening head and old evidence cannot regress it" do
     original = refresh
+    original_evidence = Refresh::JournalEvidence.capture(user_id: @viewer.id)
+    previous = Refresh::BuildTasteProfileSynthesis.new(inference: original.taste_profile_inference, evidence: original_evidence).call
     add_profile_evidence(@viewer, notes: "Another note.")
     evidence = Refresh::JournalEvidence.capture(user_id: @viewer.id)
-    inference = Refresh::ObtainTasteProfileInference.new(user_id: @viewer.id, evidence:, revision: original)
+    inference = Refresh::ObtainTasteProfileInference.new(user_id: @viewer.id, evidence:)
       .call(business_operation_id: SecureRandom.uuid, context: nil)
-    candidate = Refresh::BuildTasteProfileSynthesis.new(user_id: @viewer.id, inference:, evidence:).call
+    candidate = Refresh::BuildTasteProfileSynthesis.new(inference:, evidence:).call
     intervening = stub_const(Refresh::BuildTasteProfileSynthesis, :VERSION, "old") { refresh }
     refute_equal original, intervening
     assert_enqueued_jobs 1, only: Scoring do
-      latest = Refresh::PublishTasteProfile.call(user_id: @viewer.id, synthesis: candidate)
-      assert_equal candidate, latest.taste_profile_synthesis
-      assert_equal latest, Refresh::PublishTasteProfile.call(user_id: @viewer.id, synthesis: candidate)
-      assert_stale(original.taste_profile_synthesis)
+      latest = Refresh::PublishTasteProfile.call(user_id: @viewer.id, synthesis: candidate, evidence:)
+      assert_equal inference, latest.taste_profile_inference
+      assert_equal latest, Refresh::PublishTasteProfile.call(user_id: @viewer.id, synthesis: candidate, evidence:)
+      assert_stale(previous, original_evidence)
       assert_equal latest, profile.current_revision
     end
   end
@@ -196,7 +223,7 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     end
     assert_equal original, profile.current_revision
     assert_equal original, Request.sole.taste_profile_revision
-    candidate = profile.syntheses.where.missing(:revision).sole
+    candidate = profile.inferences.where.not(id: original.taste_profile_inference_id).sole
     unavailable_queue = Class.new do
       def self.enqueue!(**)
         raise ActiveJob::EnqueueError
@@ -208,32 +235,32 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     assert_equal original, profile.current_revision
     assert_equal original, Request.sole.taste_profile_revision
     assert_enqueued_jobs 1, only: Scoring do
-      assert_equal candidate, refresh.taste_profile_synthesis
+      assert_equal candidate, refresh.taste_profile_inference
     end
     assert_equal 2, @calls.size
-    assert_equal 2, profile.syntheses.count
   end
 
   test "same-profile storage links and publication reject a different viewer" do
     other = Identity::UserGuest.create!
     other_profile = Ratings::TasteProfile.create!(user: other)
     current = refresh
-    synthesis = current.taste_profile_synthesis
-    inference = synthesis.taste_profile_inference
+    inference = current.taste_profile_inference
+    evidence = Refresh::JournalEvidence.capture(user_id: @viewer.id)
+    synthesis = Refresh::BuildTasteProfileSynthesis.new(evidence:, inference:).call
     assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
-      Refresh::PublishTasteProfile.call(user_id: other.id, synthesis:)
+      Refresh::PublishTasteProfile.call(user_id: other.id, synthesis:, evidence:)
     end
 
     # Storage contract only. Both composite keys reject otherwise valid foreign IDs.
     assert_raises(ActiveRecord::InvalidForeignKey) do
       Ratings::TasteProfile.transaction(requires_new: true) do
-        other_profile.syntheses.create!(taste_profile_inference: inference, processing_policy_version: "1",
-          annotations: [])
+        other_profile.revisions.create!(taste_profile_inference: inference, processing_policy_version: "1",
+          annotations: [], journal_references: current.journal_references, profile: current.profile, summary: current.summary)
       end
     end
     assert_raises(ActiveRecord::InvalidForeignKey) do
       Ratings::TasteProfile.transaction(requires_new: true) do
-        other_profile.inferences.create!(basis_revision: current, inference_policy_version: "2",
+        other_profile.inferences.create!(basis_inference: inference, inference_policy_version: "2",
           evidence: inference.evidence, result: inference.result, model: inference.model,
           provenance: inference.provenance.merge("basis" => {}))
       end
@@ -249,8 +276,7 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     third = refresh
 
     assert_equal 2, @calls.size
-    assert_equal first.taste_profile_synthesis.taste_profile_inference, third.taste_profile_synthesis.taste_profile_inference
-    refute_equal first.taste_profile_synthesis, third.taste_profile_synthesis
+    assert_equal first.taste_profile_inference, third.taste_profile_inference
     assert_equal [ first.id, second.id, third.id ], profile.revisions.order(:id).ids
     assert_includes third.annotations.sole.fetch("citations").pluck("rating_id"), restored.id
     assert_includes first.annotations.sole.fetch("citations").pluck("rating_id"), @first.id
@@ -258,18 +284,80 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
 
   test "a competing synthesis with different conclusions cannot displace equivalent accepted coverage" do
     current = refresh
-    inference = current.taste_profile_synthesis.taste_profile_inference
+    inference = current.taste_profile_inference
     other = profile.inferences.create!(evidence: inference.evidence, model: inference.model,
       inference_policy_version: inference.inference_policy_version, provenance: inference.provenance.merge("business_operation_id" => SecureRandom.uuid),
       result: inference.result.merge("summary" => "Another valid summary."))
     evidence = Refresh::JournalEvidence.capture(user_id: @viewer.id)
-    conflicting = Refresh::BuildTasteProfileSynthesis.new(user_id: @viewer.id, inference: other, evidence:).call
+    conflicting = Refresh::BuildTasteProfileSynthesis.new(inference: other, evidence:).call
     assert_no_enqueued_jobs only: Scoring do
-      assert_stale(conflicting)
+      assert_stale(conflicting, evidence)
       assert_equal current, Refresh.call(user_id: @viewer.id, explicit: true)
     end
     assert_equal current, profile.revisions.sole
     assert_equal 1, @calls.size
+  end
+
+  test "valid unpublished inference supplies narrative and exact quotes after failed synthesis or publication" do
+    broken = Class.new(Refresh::BuildTasteProfileSynthesis) do
+      def call
+        raise IOError, "injected processing failure"
+      end
+    end
+    stub_const(Refresh, :BuildTasteProfileSynthesis, broken) { assert_raises(IOError) { refresh } }
+    first = profile.inferences.sole
+    assert_nil profile.current_revision
+    added = add_profile_evidence(@viewer, notes: "Dread grew gradually.")
+    failure = Class.new do
+      def self.enqueue!(**)
+        raise ActiveJob::EnqueueError
+      end
+    end
+    stub_const(Ratings, :ScoreRatingQualitiesForUserJob, failure) { assert_raises(ActiveJob::EnqueueError) { refresh } }
+    second = profile.inferences.find_by!(basis_inference: first)
+    assert_nil profile.current_revision
+    assert_equal [ added.id ], @calls.last.fetch("note_changes").pluck("after_rating_id")
+    assert_equal first.result.fetch("profile"), @calls.last.dig("previous_profile", "narrative")
+    claim = @calls.last.dig("previous_profile", "claims").sole
+    assert_equal first.result.fetch("conclusions").sole.slice("claim", "explanation"), claim.except("supporting_notes")
+    assert_equal [ [ @first.notes ], [ @second.notes ] ], claim.fetch("supporting_notes").pluck("quotes")
+    assert_equal claim.fetch("supporting_notes").pluck("quotes"), claim.fetch("supporting_notes").pluck("retained_quotes")
+
+    last = add_profile_evidence(@viewer, notes: "The silence lingered.")
+    accepted = refresh
+    assert_equal second, accepted.taste_profile_inference.basis_inference
+    assert_equal [ last.id ], @calls.last.fetch("note_changes").pluck("after_rating_id")
+    assert_equal 3, @calls.size
+    assert_equal accepted, profile.revisions.sole
+  end
+
+  test "a cleared evidence set cannot supply old conclusions when journals return with new text" do
+    original = refresh
+    removed = @second.rating_film.revise_rating!(previous_rating_id: @second.id, value: @second.value, notes: nil)
+    assert refresh.cleared?
+    assert_equal 1, @calls.size
+    @second.rating_film.revise_rating!(previous_rating_id: removed.id, value: @second.value, notes: "A different reaction.")
+    current = refresh
+    assert_nil current.taste_profile_inference.basis_inference
+    assert_nil @calls.last.fetch("previous_profile")
+    assert_equal 2, @calls.last.fetch("note_changes").size
+    assert_equal original.profile, original.reload.profile
+  end
+
+  test "invalid specialist evidence cannot become the next incremental basis" do
+    install_profile_transport(&profile_responder(lambda do |input:, **|
+      response = answer(input:)
+      response.fetch("conclusions").sole.fetch("citations").first["quote"] = "Not in the journal"
+      response
+    end))
+    error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) { refresh }
+    assert error.domain_rejection?
+    assert_empty Ratings::TasteProfileInference.all
+    install_profile_transport(&profile_responder(method(:answer)))
+    add_profile_evidence(@viewer, notes: "More evidence.")
+    assert_nil refresh.taste_profile_inference.basis_inference
+    assert_nil @calls.last.fetch("previous_profile")
+    assert_equal 3, @calls.last.fetch("note_changes").size
   end
 
   test "a new inference policy rebuilds unchanged journals once and later uses the new conclusions" do
@@ -280,15 +368,15 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
       rebuilt = Refresh.call(user_id: @viewer.id, explicit: true)
       assert_nil @calls.last.fetch("previous_profile")
       assert_equal [ @first.id, @second.id ], @calls.last.fetch("note_changes").pluck("after_rating_id")
-      inference = rebuilt.taste_profile_synthesis.taste_profile_inference
+      inference = rebuilt.taste_profile_inference
       assert_equal "3", inference.inference_policy_version
-      assert_nil inference.basis_revision
+      assert_nil inference.basis_inference
       assert_equal rebuilt, refresh
       assert_equal 2, @calls.size
 
       added = add_profile_evidence(@viewer, notes: "A new journal.")
       increment = refresh
-      assert_equal rebuilt, increment.taste_profile_synthesis.taste_profile_inference.basis_revision
+      assert_equal rebuilt.taste_profile_inference, increment.taste_profile_inference.basis_inference
       assert_equal rebuilt.profile, @calls.last.dig("previous_profile", "narrative")
       assert_equal [ added.id ], @calls.last.fetch("note_changes").pluck("after_rating_id")
       assert_equal 3, @calls.size
@@ -299,14 +387,14 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     original = refresh
     add_profile_evidence(@viewer, notes: "Another note.")
     evidence = Refresh::JournalEvidence.capture(user_id: @viewer.id)
-    inference = Refresh::ObtainTasteProfileInference.new(user_id: @viewer.id, evidence:, revision: original)
+    inference = Refresh::ObtainTasteProfileInference.new(user_id: @viewer.id, evidence:)
       .call(business_operation_id: SecureRandom.uuid, context: nil)
-    candidate = Refresh::BuildTasteProfileSynthesis.new(user_id: @viewer.id, inference:, evidence:).call
+    candidate = Refresh::BuildTasteProfileSynthesis.new(inference:, evidence:).call
     stub_const(Refresh::TasteProfileSpecialist, :VERSION, "3") do
-      assert_stale(candidate)
+      assert_stale(candidate, evidence)
       assert_equal original, profile.current_revision
-      rebuilt = refresh.taste_profile_synthesis.taste_profile_inference
-      assert_nil rebuilt.basis_revision
+      rebuilt = refresh.taste_profile_inference
+      assert_nil rebuilt.basis_inference
       assert_nil @calls.last.fetch("previous_profile")
       assert_equal 3, @calls.last.fetch("note_changes").size
     end
@@ -318,9 +406,9 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     film.refresh_tmdb!(tmdb_data: { title:, release_date: date, tmdb_metadata: { "details" => {} } })
   end
 
-  def assert_stale(synthesis)
+  def assert_stale(synthesis, evidence)
     error = assert_raises(Ratings::Errors::TasteProfileRefreshFailed) do
-      Refresh::PublishTasteProfile.call(user_id: @viewer.id, synthesis:)
+      Refresh::PublishTasteProfile.call(user_id: @viewer.id, synthesis:, evidence:)
     end
     assert_equal :stale_inputs, error.reason
   end

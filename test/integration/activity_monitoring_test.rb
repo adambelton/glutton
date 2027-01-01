@@ -249,7 +249,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
           ActivityMonitoring.record_activity(ActivityMonitoring::Activities::OPEN_FILM_DEBRIEF)
           ActivityMonitoring.record_metadata(profile_revision_id: 92)
           ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::ASSESSED)
-          outer.record_metadata(profile_synthesis_id: 93)
+          outer.record_metadata(profile_inference_id: 93)
         end
       end
       ActivityMonitoring.record_outcome(ActivityMonitoring::BusinessOutcomes::PUBLISHED)
@@ -260,7 +260,7 @@ class ActivityMonitoringTest < ActionDispatch::IntegrationTest
     assert_equal outer.span_id, inner.parent_span_id
     assert_equal inner.span_id, native.parent_span_id
     assert_equal "published", outer.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
-    assert_equal 93, outer.attributes.fetch(ActivityMonitoring::Attributes::TASTE_PROFILE_SYNTHESIS_ID)
+    assert_equal 93, outer.attributes.fetch(ActivityMonitoring::Attributes::TASTE_PROFILE_INFERENCE_ID)
     assert_equal "assessed", inner.attributes.fetch(ActivityMonitoring::Attributes::OUTCOME)
     assert_equal "open film debrief", inner.attributes.fetch(ActivityMonitoring::Attributes::OPERATION)
     assert_equal 92, inner.attributes.fetch(ActivityMonitoring::Attributes::PROFILE_REVISION_ID)

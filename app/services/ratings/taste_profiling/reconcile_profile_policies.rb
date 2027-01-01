@@ -10,10 +10,9 @@ module Ratings
         TasteProfile.includes(:user).find_each do |profile|
           revision = profile.current_revision
           next unless profile.user&.active? && revision.present?
-          synthesis = revision.taste_profile_synthesis
-          inference = synthesis&.taste_profile_inference
+          inference = revision.taste_profile_inference
           next unless (scope != "processing" && !revision.cleared? && !RefreshTasteProfile::ObtainTasteProfileInference.current_policy?(inference)) ||
-            (scope != "inference" && !RefreshTasteProfile::BuildTasteProfileSynthesis.current_policy?(synthesis))
+            (scope != "inference" && !RefreshTasteProfile::BuildTasteProfileSynthesis.current_policy?(revision))
 
           eligible_user_ids.add(profile.user_id)
           enqueued += 1 if RefreshTasteProfileJob.enqueue!(user_id: profile.user_id) == :queued

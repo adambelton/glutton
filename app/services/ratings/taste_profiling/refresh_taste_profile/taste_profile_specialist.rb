@@ -2,6 +2,9 @@ module Ratings
   module TasteProfiling
     class RefreshTasteProfile
       class TasteProfileSpecialist < RubyLLM::Agent
+        MINIMUM_SUPPORTING_FILMS = 2
+        MAXIMUM_PROFILE_LENGTH = 6_000
+        MAXIMUM_SUMMARY_LENGTH = 500
         VERSION = "2".freeze
         INSTRUCTIONS = File.read(File.join(__dir__, "taste_profile_prompt_v#{VERSION}.txt")).freeze
         SCHEMA = JSON.parse(File.read(File.join(__dir__, "taste_profile_schema_v#{VERSION}.json"))).freeze

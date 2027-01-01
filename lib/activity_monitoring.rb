@@ -67,7 +67,6 @@ module ActivityMonitoring
     RATINGS_QUALITY_COUNT = "ratings.qualities.count".freeze
     PROFILE_REFRESH_GENERATION = "profile_refresh.generation".freeze
     TASTE_PROFILE_INFERENCE_ID = "taste_profile_inference.id".freeze
-    TASTE_PROFILE_SYNTHESIS_ID = "taste_profile_synthesis.id".freeze
     WORKER_WAIT_SECONDS = {
       job: "wait.job.seconds", profile_refresh: "wait.profile_refresh.seconds",
       scoring: "wait.scoring.seconds", event_delivery: "wait.event_delivery.seconds"
@@ -114,7 +113,7 @@ module ActivityMonitoring
     rating_quality_set_id: Attributes::RATING_QUALITY_SET_ID,
     rating_quality_assessment_id: Attributes::RATING_QUALITY_ASSESSMENT_ID,
     profile_inference_id: Attributes::TASTE_PROFILE_INFERENCE_ID,
-    profile_revision_id: Attributes::PROFILE_REVISION_ID, profile_synthesis_id: Attributes::TASTE_PROFILE_SYNTHESIS_ID,
+    profile_revision_id: Attributes::PROFILE_REVISION_ID,
     profile_refresh_generation: Attributes::PROFILE_REFRESH_GENERATION,
     business_operation_id: Attributes::AI_BUSINESS_OPERATION_ID, note_count: Attributes::RATINGS_NOTE_COUNT,
     quality_count: Attributes::RATINGS_QUALITY_COUNT, event_id: Attributes::EVENT_ID,

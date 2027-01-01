@@ -89,7 +89,7 @@ class TasteProfileLiveTest < ActiveSupport::TestCase
     assert_empty refresh(context).profile
     assert_equal 2, limit.calls
     [ initial, replacement ].each do |revision|
-      synthesis = revision.taste_profile_synthesis.taste_profile_inference.provenance
+      synthesis = revision.taste_profile_inference.provenance
       assert_operator synthesis.dig("usage", "input"), :>, 0
       assert synthesis.fetch("model").present?
       assert synthesis.key?("estimated_cost_usd")

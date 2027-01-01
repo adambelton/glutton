@@ -13,14 +13,13 @@ class RetireTasteProfileProcessingHistoryTest < ActiveSupport::TestCase
       retire("20261231163000")
       assert_equal expected, @db.select_rows("SELECT id,profile,annotations,created_at,updated_at FROM taste_profile_revisions ORDER BY id")
       assert_equal 3, @db.select_value(<<~SQL)
-        SELECT count(*) FROM taste_profile_revisions WHERE taste_profile_synthesis_id IS NULL
+        SELECT count(*) FROM taste_profile_revisions WHERE taste_profile_inference_id IS NULL AND processing_policy_version IS NULL
           AND journal_references = '[{"film_id":3,"rating_id":4,"film_title":"Original","film_release_date":null}]'
       SQL
-      assert_equal 0, @db.select_value("SELECT count(*) FROM taste_profile_syntheses")
+      refute @db.table_exists?(:taste_profile_syntheses)
       assert_equal 0, @db.select_value("SELECT count(*) FROM taste_profile_inferences")
       refute @db.column_exists?(:taste_profile_revisions, :notes)
-      refute @db.column_exists?(:taste_profile_syntheses, :output)
-      refute @db.column_exists?(:taste_profile_syntheses, :input)
+      refute @db.column_exists?(:taste_profile_revisions, :taste_profile_synthesis_id)
       @db.execute("DELETE FROM taste_profiles WHERE id=2")
       @db.execute("SET CONSTRAINTS ALL IMMEDIATE")
       assert_equal 0, @db.select_value("SELECT count(*) FROM taste_profile_revisions")

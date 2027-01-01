@@ -21,13 +21,15 @@ The maintainer chose to preserve accepted business history and retire all supers
 
 | Layer | Information retained |
 | --- | --- |
-| `taste_profile_inferences` | Complete technically valid result, exact journals and source context, effective policy and model, usage and optional same-owner basis and change manifest. |
-| `taste_profile_syntheses` | Processing version, validated annotations and citation ranges. Store `normalized_summary` only for changed text. Use the inference for unmodified content and evidence. A remap stores compact references for the same films. A deterministic clearing stores its own evidence and no inference. |
-| `taste_profile_revisions` | Accepted display content and original journal references. Observed publications have no synthesis FK. All new publications retain their unique same-Profile synthesis link. A generated empty result retains inference lineage. A cleared Profile has insufficient journal coverage. |
+| `taste_profile_inferences` | Complete specialist result after schema and domain validation, exact journals and source context, policy, model, usage and optional earlier same-owner `basis_inference_id` and change manifest. |
+| `taste_profile_syntheses` | Retire the entire legacy table and old revision FK at the authorised gate. `BuildTasteProfileSynthesis` now derives publication fields in memory. |
+| `taste_profile_revisions` | Accepted display content and original journal references. New publications record `processing_policy_version` and link directly to the same-owner `taste_profile_inference_id` when generated, including no-pattern results. Clearing has only the version. Observations have neither. |
+
+**Failure recovery.** An invalid specialist response, including an unsupported citation, creates no successful inference. Investigate the rejection before retry. If projection or publication fails, retain the committed inference and prior publication. Retry through the existing job, allowing the producer to resolve compatibility and the projection to recompute offsets. Verify one accepted revision and one scoring request for an advance. An equivalent replay has neither effect.
 
 The direct owner FK replaces reliance on deletion through the synthesis. Both scoring references to revisions are checked at transaction commit, allowing account deletion to finish both cascade paths. Missing submissions, incorrect owners, ambiguous empty cases or changed text must stop retirement. The old comparison notes are derivable in order. No reader requires the old request, response, prompt digest or source paragraphs for display.
 
-**Inference cost after cutover.** The first legitimate invocation without a compatible baseline uses all eligible journals and carries forward no conclusions. Below two films clear deterministically. Incremental context is valid only within the same inference policy and model. With 20 journals processed under v2 and a new journal, v2 can extend previous conclusions. A change to v3 rebuilds from all 21. A processing-only change can reuse a compatible inference even after its original basis has ceased to be current. Budget for first calls on an explicitly authorised reconciliation. Migration, deployment and observing absent provenance enqueue nothing.
+**Inference cost after cutover.** The first legitimate invocation without a compatible baseline uses all eligible journals and carries forward no conclusions. Below two films clear deterministically. Incremental context is compatible only within the same inference policy and model. With 20 journals processed under v2 and a new journal, v2 can extend previous conclusions. A change to v3 rebuilds from all 21. A processing-only change can reuse a compatible inference even after an intervening publication. An unpublished inference can supply context after a failure. Budget for first calls on an explicitly authorised reconciliation. Migration, deployment and observing absent provenance enqueue nothing.
 
 ## Authorisation and isolation
 
@@ -65,13 +67,13 @@ The local development source predated 4C. An isolated restore advanced through b
 
 | Local step | Result |
 | --- | --- |
-| Custom dump, checksum and independent restore | 2.498 s dump, SHA-256 matched, 2.505 s restore |
-| Naming and observation | 0.613 s elapsed, original links and processing bodies intact |
-| Retirement without flag | Refused in 0.536 s, version unchanged at `20261231162000`, no differences |
-| Authorised isolated retirement | 0.628 s elapsed, zero processing rows or fabricated links |
-| SQL controls | About one second per comparison, zero differences across 220,614 business and request rows, 15,609 expected jobs and 15,602 unchanged executions |
-| Deletion replay and duplicate replay | 0.041 s combined with constraints checked before rolling back. Only the selected account’s data disappeared, including linked scoring records. |
+| Custom dump, checksum and independent restore | 2.435 s dump, SHA-256 matched, 2.450 s restore |
+| Naming and observation | 0.568 s elapsed, original links and processing bodies intact |
+| Retirement without flag | Refused in 0.533 s, version unchanged at `20261231162000`, no differences |
+| Authorised isolated retirement | 0.618 s elapsed, zero processing rows or fabricated links |
+| SQL controls | About one second per comparison, zero differences across 220,614 business and request rows, 15,625 expected jobs and 15,618 unchanged executions |
+| Deletion replay and duplicate replay | 0.059 s combined with constraints checked before rolling back. Only the selected account’s data disappeared, including linked scoring records. |
 
 Matched 1,627 ratings, 4,364 sets, 106,543 scores, all revision identities, timestamps, narratives, annotations, summary states, offsets and 183 original journal references. Twenty-seven summaries were absent. All ten owners’ current saved Profiles, claim counts and previews matched. All nine pending Ratings jobs deserialised. With synthetic absent ratings, a rolled-back GoodJob run surfaced the interrupted attempt and completed both scheduled deliveries when due. Completed jobs stayed unchanged. [Naming tests](../../test/migrations/normalize_quality_scoring_names_test.rb) check exact keys and numeric precision. [Retirement tests](../../test/migrations/retire_taste_profile_processing_history_test.rb) reject ownership and projection drift. [Workflow tests](../../test/services/ratings/taste_profiling/profile_artefacts_test.rb) exercise the first baseline, subsequent increments, policy changes and recovery.
 
-The separately authorised development upgrade verified a fresh backup against 96 table and sequence controls, applied both 4C and 4D gates and checked all ten current reader projections on each side of 4D retirement. The local results do not establish hosted timing, recovery access or production readiness. Take a new verified recovery copy for a future production window.
+The separately authorised development upgrade verified a fresh backup against 96 table and sequence controls, applied both 4C and 4D gates and checked all ten current reader projections on each side of 4D retirement. The final schema was also rehearsed on a restored development copy before replacing the empty provisional processing tables locally. All 35 publications and current readers matched. The local results do not establish hosted timing, recovery access or production readiness. Take a new verified recovery copy for a future production window.

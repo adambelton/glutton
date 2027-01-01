@@ -33,7 +33,7 @@ flowchart TD
     Compare -->|Yes| Evidence{"Notes cover at least two films?"}
     Evidence -->|Yes| Inference["Resolve compatible inference or call the native Specialist"]
     Evidence -->|No| Empty["Prepare an empty profile"]
-    Inference --> Process["Resolve or build the validated synthesis"]
+    Inference --> Process["Derive publication fields in memory"]
     Empty --> Process
     Process --> Accept{"Advances current coverage?"}
     Accept -->|Yes| Publish["Publish the new profile revision"]
@@ -62,7 +62,7 @@ The first command illustrates journal scope. Choose exactly one approved populat
 
 ### Glutton Profile assessment
 
-Optionally set `PROFILE_SCOPE=inference` or `PROFILE_SCOPE=processing` on the Profile command to select an approved policy family. The default `all` covers both. All modes include outstanding journal requests once per active viewer. Review this work in the budget. No policy command creates journal requests. A changed inference prompt or response schema makes a saved profile whose last synthesis combined notes from at least two films eligible for policy reconciliation. This also covers profiles whose synthesis found no recurring preference. The individual worker rebuilds from current journals without carrying forward prior conclusions when the inference policy changed. A processing change lets the worker reuse compatible inference and validate the citations again. It publishes an empty revision without a model request if the current evidence is now below the two-film minimum. Publication triggers rating quality scoring through the usual path.
+Optionally set `PROFILE_SCOPE=inference` or `PROFILE_SCOPE=processing` on the Profile command to select an approved policy family. The default `all` covers both. All modes include outstanding journal requests once per active viewer. Review this work in the budget. No policy command creates journal requests. A changed inference prompt or response schema makes a saved profile whose last revision reflects notes from at least two films eligible for policy reconciliation. This also covers profiles whose synthesis found no recurring preference. The individual worker rebuilds from current journals without carrying forward prior conclusions when the inference policy changed. A processing change lets the worker reuse compatible inference and recompute the citation ranges. It publishes an empty revision without a model request if the current evidence is now below the two-film minimum. Publication triggers rating quality scoring through the usual path.
 
 ### Rating quality assessment
 
@@ -79,7 +79,7 @@ These queries do not inspect policy versions or predict journal precedence. Ever
 
 ### Artefact reconciliation
 
-An observed Profile without processing provenance takes the same path as a superseded inference policy. On the first eligible refresh with sufficient evidence, budget for a fresh inference over **all current journals**, even if none changed or the authorised scope is processing only. No earlier conclusions enter that request. A later refresh can use incremental context from a compatible policy. A synthesis-only change reuses compatible inference regardless of which revision was its basis. Missing lineage and catalogue updates alone never dispatch a refresh. The [4D runbook](operations/profile_cutover.md) covers old failed job recovery.
+An observed Profile without processing provenance takes the same path as a superseded inference policy. On the first eligible refresh with sufficient evidence, budget for a fresh inference over **all current journals**, even if none changed or the authorised scope is processing only. No earlier conclusions enter that request. A later refresh can use incremental context from a compatible policy. A synthesis-only change reuses compatible inference including an unpublished result. Retry recomputes the projection. An invalid specialist result creates no inference. Missing lineage and catalogue updates alone never dispatch a refresh. The [4D runbook](operations/profile_cutover.md) covers old failed job recovery.
 
 After a baseline exists, a Profile refresh admitted with fully compatible policy and relevant journal evidence keeps its published revision and original citations, even when a rating ID has changed. If a journal request was captured, acknowledge only that generation after successful publication or a valid no-op. GoodJob attempts can fail while the domain request stays pending and an independently persisted compatible inference remains reusable. Explicit policy-only work continues through GoodJob without creating a journal request. [Work management and recovery](ai_artefact_cutover_design.md#work-management-and-recovery)
 
@@ -126,6 +126,6 @@ Run these in the intended environment with [AI configuration](ai_configuration.m
 
 ## Evidence and prompt checks
 
-Use `RatingQualityAssessment`, `TasteProfileInference`, `TasteProfileSynthesis` and `FilmQualityAssessment` to see what was assessed. Follow a film assessment to its judgment and a rating assessment to its journal judgment and Profile origins. Observed sets lack inference evidence. GoodJob shows job delivery and failures. Follow the business operation UUID to the operation and its native inference spans in Honeycomb. Earlier records can have historical Foundation attempt details. [AI model services design](ai_model_services_design.md)
+Use `RatingQualityAssessment`, `TasteProfileInference`, `TasteProfileRevision` and `FilmQualityAssessment` to see what was assessed. Follow a film assessment to its judgment and a rating assessment to its journal judgment and Profile origins. Observed sets lack inference evidence. GoodJob shows job delivery and failures. Follow the business operation UUID to the operation and its native inference spans in Honeycomb. Earlier records can have historical Foundation attempt details. [AI model services design](ai_model_services_design.md)
 
 The [synthetic rating-quality benchmark](development.md#rating-quality-prompt-benchmark) exercises candidate questions using synthetic notes. It checks expected scores and evidence sources without updating saved rating scores. The [synthetic profile synthesis harness](development.md#profile-synthesis-live-verification) verifies the native OpenAI path with explicit approval. Recommendation ranking uses saved quality scores and runs without a model call. [AI configuration](ai_configuration.md) · [Recommendation scoring](recommendations_design.md#current-match-and-admission)

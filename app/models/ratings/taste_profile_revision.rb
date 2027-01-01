@@ -1,14 +1,14 @@
 module Ratings
   class TasteProfileRevision < ApplicationRecord
     belongs_to :taste_profile
-    belongs_to :taste_profile_synthesis, optional: true
+    belongs_to :taste_profile_inference, optional: true
 
     def insufficient_evidence?
       profile.empty? && journal_references.present?
     end
 
     def cleared?
-      profile.empty? && journal_references.pluck("film_id").uniq.size < TasteProfile::MINIMUM_SUPPORTING_FILMS
+      profile.empty? && !TasteProfiling::RefreshTasteProfile::JournalEvidence.new(journal_references).sufficient?
     end
 
     # A resubmission creates a new rating. Resolve the accepted IDs, never the latest.

@@ -23,11 +23,12 @@ module Ratings
         end
 
         def sufficient?
-          notes.pluck("film_id").uniq.size >= TasteProfile::MINIMUM_SUPPORTING_FILMS
+          notes.pluck("film_id").uniq.size >= TasteProfileSpecialist::MINIMUM_SUPPORTING_FILMS
         end
 
-        def unchanged?(synthesis)
-          comparison(synthesis&.evidence || []).changes.empty?
+        def unchanged?(revision)
+          comparison = NoteComparison.new(previous_notes: revision&.evidence || [], current_notes: notes) { |note| note.fetch("text") }
+          comparison.changes.empty?
         end
 
         def equivalent?(other)
@@ -35,7 +36,27 @@ module Ratings
         end
 
         def comparison(previous)
-          NoteComparison.new(previous_notes: previous, current_notes: notes)
+          NoteComparison.new(previous_notes: previous, current_notes: notes) { |note| inference_input(note) }
+        end
+
+        def journal_references
+          notes.map { |note| note.slice("rating_id", "film_id", "film_title", "film_release_date") }
+        end
+
+        def last_removals(user_id:)
+          Rating.joins(:rating_film).where(rating_films: { user_id: }, notes: nil)
+            .group("rating_films.film_id").maximum("ratings.id")
+        end
+
+        def continuous_films(previous, last_removals)
+          @current ||= notes.index_by { |note| note.fetch("film_id") }
+          previous.select do |note|
+            film_id = note.fetch("film_id")
+            current = @current[film_id]
+            current.present? && note.fetch("rating_id") > last_removals.fetch(film_id, 0) &&
+              note.fetch("rating_id") <= current.fetch("rating_id") &&
+              source(note) == source(current)
+          end
         end
 
         def valid_references?(user_id:)
@@ -52,10 +73,16 @@ module Ratings
 
         private
 
+        def source(note)
+          note.values_at("film_title", "source_paragraphs", "source_revision_id", "source_revision_url")
+        end
+
         def semantic_inputs(rows)
-          rows.to_h do |note|
-            [ note.fetch("film_id"), note.values_at("text", "film_title", "source_paragraphs", "source_revision_id", "source_revision_url") ]
-          end
+          rows.to_h { |note| [ note.fetch("film_id"), inference_input(note) ] }
+        end
+
+        def inference_input(note)
+          [ note.fetch("text"), source(note) ]
         end
       end
     end

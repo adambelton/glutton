@@ -20,20 +20,18 @@ module Ratings
         business_operation_id = SecureRandom.uuid
         ActivityMonitoring.operation(OPERATION_NAME, related:, user_id: @user_id,
           business_operation_id:, note_count: evidence.notes.size, expected_failure: method(:expected_outcome)) do |operation|
-          previous = revision&.taste_profile_synthesis
-          if evidence.unchanged?(previous) && (revision.nil? || (!@explicit && current_policy?(previous)))
+          if evidence.unchanged?(revision) && (revision.nil? || (!@explicit && current_policy?(revision)))
             operation.record_outcome(ActivityMonitoring::BusinessOutcomes::UNCHANGED)
             next revision
           end
 
           if evidence.sufficient?
-            inference = ObtainTasteProfileInference.new(user_id: @user_id, evidence:, revision:)
+            inference = ObtainTasteProfileInference.new(user_id: @user_id, evidence:)
               .call(business_operation_id:, context: @context)
             operation.record_metadata(profile_inference_id: inference.id)
           end
-          synthesis = BuildTasteProfileSynthesis.new(user_id: @user_id, evidence:, inference:).call
-          operation.record_metadata(profile_synthesis_id: synthesis.id)
-          accepted = PublishTasteProfile.call(user_id: @user_id, synthesis:)
+          synthesis = BuildTasteProfileSynthesis.new(evidence:, inference:).call
+          accepted = PublishTasteProfile.call(user_id: @user_id, evidence:, synthesis:)
           operation.record_metadata(profile_revision_id: accepted.id)
           outcome = if accepted == revision
             ActivityMonitoring::BusinessOutcomes::UNCHANGED
@@ -49,9 +47,9 @@ module Ratings
 
       private
 
-      def current_policy?(synthesis)
-        BuildTasteProfileSynthesis.current_policy?(synthesis) &&
-          (synthesis.taste_profile_inference_id.nil? || ObtainTasteProfileInference.current_policy?(synthesis.taste_profile_inference))
+      def current_policy?(revision)
+        BuildTasteProfileSynthesis.current_policy?(revision) &&
+          (revision.taste_profile_inference_id.nil? || ObtainTasteProfileInference.current_policy?(revision.taste_profile_inference))
       end
 
       def expected_outcome(error)

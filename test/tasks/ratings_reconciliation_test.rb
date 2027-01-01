@@ -63,8 +63,8 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
       assert_equal({ eligible: 0, enqueued: 0 }, reconcile.enqueue!(scope: "processing"))
     end
     assert_equal [ 2 ], calls
-    assert_nil profile.inferences.sole.basis_revision
-    assert_equal profile.syntheses.sole, profile.current_revision.taste_profile_synthesis
+    assert_nil profile.inferences.sole.basis_inference
+    assert_equal profile.inferences.sole, profile.current_revision.taste_profile_inference
     assert_equal observed, profile.revisions.order(:id).first
     assert_equal profile.current_revision, Ratings::RatingQualityScoringRequest.find_by!(user: @user).taste_profile_revision
   end
@@ -229,7 +229,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     end
     profile = Ratings::TasteProfile.find_by!(user: @user)
     assert_equal [ profile.revisions.sole ], revisions.uniq
-    assert_equal profile.inferences.sole, profile.syntheses.sole.taste_profile_inference
+    assert_equal profile.inferences.sole, profile.current_revision.taste_profile_inference
     assert_equal 1, Ratings::RatingQualityScoringRequest.where(user: @user).count
   end
 

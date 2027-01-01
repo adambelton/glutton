@@ -9,63 +9,70 @@ module Ratings
             inference.model == TasteProfileSpecialist.model.fetch(:model)
         end
 
-        def initialize(user_id:, evidence:, revision:)
-          @user_id, @evidence, @revision = user_id, evidence, revision
+        def initialize(user_id:, evidence:)
+          @user_id, @evidence = user_id, evidence
           @version = TasteProfileSpecialist::VERSION
           @model = TasteProfileSpecialist.model.fetch(:model)
         end
 
         def call(business_operation_id:, context:)
+          unless @evidence.sufficient? && @evidence.valid_references?(user_id: @user_id)
+            raise Errors::TasteProfileRefreshFailed.new(reason: :stale_inputs)
+          end
+
           profile = TasteProfile.find_by(user_id: @user_id)
           existing = compatible(profile)
           return existing if existing.present?
 
-          unless @evidence.valid_references?(user_id: @user_id) &&
-              (@revision.nil? || @revision.taste_profile_id == profile&.id)
-            raise Errors::TasteProfileRefreshFailed.new(reason: :stale_inputs)
-          end
-
+          @basis = incremental_basis(profile)
           prepare_request
           result, provenance = request_synthesis(context:)
+          validate_result!(result)
           provenance["business_operation_id"] = business_operation_id
           provenance["trace_id"] = ActivityMonitoring.operation_correlation_id
-          provenance["basis"] = recorded_synthesis_basis if @previous_profile_basis.present?
+          provenance["basis"] = recorded_changes if @basis.present?
 
           TasteProfile.with_active_owner(@user_id) do |user, profile|
             profile ||= TasteProfile.create!(user:)
             winner = compatible(profile)
             next winner if winner.present?
 
-            basis = profile.revisions.find(@previous_profile_basis.fetch(:revision_id)) if @previous_profile_basis.present?
-            profile.inferences.create!(basis_revision: basis, evidence: @evidence.notes,
+            profile.inferences.create!(basis_inference: @basis, evidence: @evidence.notes,
               model: @model, inference_policy_version: @version, result:, provenance:)
           end
         end
 
         private
 
+        def candidates(profile)
+          profile.inferences.where(inference_policy_version: @version, model: @model)
+        end
+
         def compatible(profile)
           return unless profile.present?
 
-          candidates = profile.inferences.where(inference_policy_version: @version, model: @model)
-          preferred = profile.current_revision&.taste_profile_synthesis&.taste_profile_inference_id
-          if preferred.present?
-            published = candidates.find_by(id: preferred)
-            return published if published.present? && @evidence.equivalent?(published.evidence)
-          end
+          candidates(profile).find_each(batch_size: 5).detect { |candidate| @evidence.equivalent?(candidate.evidence) }
+        end
 
-          # Source snapshots can be large. Scan older compatible work in stable ID order.
-          candidates.where.not(id: preferred).find_each(batch_size: 5).detect { |candidate| @evidence.equivalent?(candidate.evidence) }
+        def incremental_basis(profile)
+          return unless profile.present?
+
+          # Rank by useful evidence, independently of completion or publication order.
+          removals = @evidence.last_removals(user_id: @user_id)
+          best = candidates(profile).find_each(batch_size: 5).max_by do |candidate|
+            shared = @evidence.continuous_films(candidate.evidence, removals)
+            same_text = @evidence.comparison(shared).retained.size
+            [ shared.size, same_text, -candidate.evidence.size, candidate.id ]
+          end
+          return unless best.present? && best.result.fetch("profile").present?
+          return if @evidence.continuous_films(best.evidence, removals).size < TasteProfileSpecialist::MINIMUM_SUPPORTING_FILMS
+
+          best
         end
 
         def prepare_request
-          previous = @revision&.taste_profile_synthesis
-          if @revision&.profile.present? && self.class.current_policy?(previous&.taste_profile_inference)
-            @previous_profile_basis = { revision_id: @revision.id, profile: @revision.profile,
-              evidence: previous.evidence, annotations: @revision.annotations }
-          end
-          @changes = @evidence.comparison(@previous_profile_basis&.fetch(:evidence) || [])
-          @prior_claims = @previous_profile_basis.present? ? prior_claims : []
+          @changes = @evidence.comparison(@basis&.evidence || [])
+          @prior_claims = @basis.present? ? prior_claims : []
           @note_changes = @changes.changes.map { |before, after| note_change(before, after) }
           cited = @prior_claims.flat_map { |claim| claim.fetch("supporting_notes").pluck("current_rating_id") }.to_set
           @changes.retained.each_value do |note|
@@ -74,26 +81,24 @@ module Ratings
         end
 
         def synthesis_input
-          previous_profile = { "narrative" => @previous_profile_basis.fetch(:profile), "claims" => @prior_claims } if @previous_profile_basis.present?
+          previous_profile = { "narrative" => @basis.result.fetch("profile"), "claims" => @prior_claims } if @basis.present?
           { "previous_profile" => previous_profile, "note_changes" => @note_changes }
         end
 
         def prior_claims
-          evidence = @previous_profile_basis.fetch(:evidence).index_by { |note| note.fetch("rating_id") }
-          @previous_profile_basis.fetch(:annotations).map do |annotation|
-            supporting_notes = annotation.fetch("citations").group_by { |citation| citation.fetch("rating_id") }.map do |id, citations|
+          evidence = @basis.evidence.index_by { |note| note.fetch("rating_id") }
+          @basis.result.fetch("conclusions").map do |conclusion|
+            supporting_notes = conclusion.fetch("citations").uniq.group_by { |citation| citation.fetch("rating_id") }.map do |id, citations|
               prior_support(evidence.fetch(id), citations)
             end
-            annotation.slice("claim", "explanation").merge("supporting_notes" => supporting_notes)
+            conclusion.slice("claim", "explanation").transform_values(&:strip).merge("supporting_notes" => supporting_notes)
           end
         end
 
         def prior_support(previous_note, citations)
           id = previous_note.fetch("rating_id")
           current_note = @changes.current_notes_by_film[previous_note.fetch("film_id")]
-          quotes = citations.map do |citation|
-            previous_note.fetch("text")[citation.fetch("start_offset")...citation.fetch("end_offset")]
-          end
+          quotes = citations.pluck("quote")
           support = {
             "film_title" => previous_note.fetch("film_title"), "previous_rating_id" => id,
             "current_rating_id" => current_note&.fetch("rating_id"), "quotes" => quotes,
@@ -117,11 +122,46 @@ module Ratings
           change
         end
 
-        def recorded_synthesis_basis
+        def recorded_changes
           {
             "note_changes" => @note_changes.map { |change| change.slice("before_rating_id", "after_rating_id") },
             "retained_rating_ids" => @changes.retained.transform_values { |note| note.fetch("rating_id") }
           }
+        end
+
+        def validate_result!(result)
+          profile, summary, conclusions = result.values_at("profile", "summary", "conclusions")
+          return if profile.empty? && summary.empty? && conclusions.empty?
+
+          preview = summary.strip
+          reject_result unless profile.present? && profile.length <= TasteProfileSpecialist::MAXIMUM_PROFILE_LENGTH &&
+            preview.present? && preview.length <= TasteProfileSpecialist::MAXIMUM_SUMMARY_LENGTH &&
+            !preview.match?(/\R/) && conclusions.any?
+
+          prior_ids = @prior_claims.flat_map { |claim| claim.fetch("supporting_notes").pluck("current_rating_id") }
+          eligible = @evidence.notes.index_by { |note| note.fetch("rating_id") }
+            .slice(*@note_changes.pluck("after_rating_id"), *prior_ids)
+          previous_end = 0
+          conclusions.each do |conclusion|
+            anchor, claim, explanation, citations = conclusion.values_at("anchor", "claim", "explanation", "citations")
+            reject_result unless anchor.present? && claim.present? && explanation.present?
+            start = profile.index(anchor)
+            reject_result unless start && start >= previous_end && profile.index(anchor, start + 1).nil?
+
+            previous_end = start + anchor.length
+            films = citations.map do |citation|
+              note = eligible[citation.fetch("rating_id")]
+              quote = citation.fetch("quote")
+              reject_result unless note.present? && quote.present? && JournalEvidence.unique_quote_start(note.fetch("text"), quote)
+
+              note.fetch("film_id")
+            end
+            reject_result unless films.uniq.size >= TasteProfileSpecialist::MINIMUM_SUPPORTING_FILMS
+          end
+        end
+
+        def reject_result
+          raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response, domain_rejection: true)
         end
 
         def request_synthesis(context:)

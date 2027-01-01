@@ -126,10 +126,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     assert_equal OpenTelemetry::Trace::Status::UNSET, operation.status.code
     assert_equal OpenTelemetry::Trace::Status::ERROR, worker.status.code
 
-    # A corrected processor can reuse a valid result. This particular quote
-    # cannot be recovered without correcting the evidence.
-    assert_equal 1, Ratings::TasteProfile.find_by!(user: viewer).inferences.count
-    first.rating_film.revise_rating!(previous_rating_id: first.id, value: first.value, notes: "The withheld soundtrack")
+    refute Ratings::TasteProfile.exists?(user: viewer)
     install_provider { synthesis }
     travel 15.minutes
     dispatch
@@ -156,18 +153,17 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
       ])
     end
     refresh = Ratings::TasteProfiling::RefreshTasteProfile
-    faulty_processor = Class.new(refresh::JournalEvidence) do
-      def self.unique_quote_start(*)
-        nil
+    faulty_processor = Class.new(refresh::BuildTasteProfileSynthesis) do
+      def call
+        raise IOError, "Injected processing failure"
       end
     end
     dispatch
-    stub_const(refresh, :JournalEvidence, faulty_processor) do
-      assert perform_refresh.unhandled_error.domain_rejection?
+    stub_const(refresh, :BuildTasteProfileSynthesis, faulty_processor) do
+      assert_instance_of IOError, perform_refresh.unhandled_error
     end
     profile = Ratings::TasteProfile.find_by!(user: viewer)
     inference = profile.inferences.sole
-    assert_empty profile.syntheses
     assert_nil profile.current_revision
     assert_nil Ratings::TasteProfiling::ViewTasteProfile.summary_preview(user_id: viewer.id).fetch(:summary)
     assert_nil Ratings::TasteProfiling::ViewTasteProfile.inspect_saved(user_id: viewer.id).fetch(:profile)
@@ -176,7 +172,7 @@ class Ratings::RefreshTasteProfileJobTest < ActiveSupport::TestCase
     dispatch
     assert_nil perform_refresh(jobs.unfinished).unhandled_error
     assert_equal 1, calls
-    assert_equal inference, profile.revisions.sole.taste_profile_synthesis.taste_profile_inference
+    assert_equal inference, profile.revisions.sole.taste_profile_inference
     refute Ratings::TasteProfileRefreshRequest.exists?(user: viewer)
   end
 

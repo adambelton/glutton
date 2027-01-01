@@ -35,7 +35,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
       refute_equal revision, cleared
       assert_empty cleared.profile
       assert cleared.cleared?
-      assert_nil cleared.taste_profile_synthesis.taste_profile_inference
+      assert_nil cleared.taste_profile_inference
     end
   end
 
@@ -68,9 +68,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     assert_equal OpenTelemetry::Trace::Status::ERROR, failed.status.code
     refute failed.attributes.key?(ActivityMonitoring::Attributes::OUTCOME)
     refute_includes exporter.finished_spans.map(&:attributes).inspect, "Missing quotation"
-    profile = Ratings::TasteProfile.find_by!(user: @owner)
-    assert_nil profile.current_revision
-    assert_equal 1, profile.inferences.count
+    refute Ratings::TasteProfile.exists?(user: @owner)
   ensure
     ActivityMonitoring.operation_tracer = previous_tracer
     provider&.shutdown
@@ -85,13 +83,13 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
 
     profile = Ratings::TasteProfile.find_by!(user: @owner)
     assert_nil profile.current_revision
-    assert_equal profile.inferences.sole, profile.syntheses.sole.taste_profile_inference
+    assert_equal 1, profile.inferences.count
     refute Ratings::RatingQualityScoringRequest.exists?(user: @owner)
   ensure
     Ratings::TasteProfileRevision.skip_callback(:create, :after, failure, raise: false)
   end
 
-  test "deletion replay removes the published synthesis and retained technical history" do
+  test "deletion replay removes the published revision and inference history" do
     password = "a long test passphrase"
     account = Identity::UserRegistered.create!(email_address: "profile-erasure@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current)
@@ -104,12 +102,11 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     content = Foundation::AI::ExecutionContent.create!(execution:, input: { "historical" => "synthetic" })
     revision = refresh_with_profile_transport(user_id: account.id, responder: ->(*) { [ 200, empty_response ] })
     assert_equal execution, Foundation::AI::Execution.where(user: account).sole
-    inference_id = revision.taste_profile_synthesis.taste_profile_inference_id
+    inference_id = revision.taste_profile_inference_id
     log = Struct.new(:account_ids).new([ account.deletion_replay_id ])
 
     assert_equal 1, Identity::AccountAdministration::ReplayAccountDeletions.new(deletion_log: log).call
     refute Ratings::TasteProfileInference.exists?(inference_id)
-    refute Ratings::TasteProfileSynthesis.exists?(revision.taste_profile_synthesis_id)
     refute Ratings::TasteProfileRevision.exists?(revision.id)
     refute Foundation::AI::Execution.exists?(execution.id)
     refute Foundation::AI::ExecutionAttempt.exists?(attempt.id)
@@ -118,7 +115,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     Identity::User.find_by(id: account.id)&.destroy_with_activity! if account.present?
   end
 
-  test "restore replay deletes unpublished inference and synthesis and prevents later acceptance" do
+  test "restore replay deletes unpublished inference and prevents later acceptance" do
     password = "a long test passphrase"
     viewer = Identity::UserRegistered.create!(email_address: "unpublished-erasure@example.test", password:,
       password_confirmation: password, email_confirmed_at: Time.current)
@@ -126,35 +123,35 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     refresh = Ratings::TasteProfiling::RefreshTasteProfile
     evidence = refresh::JournalEvidence.capture(user_id: viewer.id)
     inference = with_profile_transport(->(*) { [ 200, empty_response ] }) do
-      refresh::ObtainTasteProfileInference.new(user_id: viewer.id, revision: nil, evidence:)
+      refresh::ObtainTasteProfileInference.new(user_id: viewer.id, evidence:)
         .call(business_operation_id: SecureRandom.uuid, context: nil)
     end
-    synthesis = refresh::BuildTasteProfileSynthesis.new(user_id: viewer.id, inference:, evidence:).call
-    assert_nil synthesis.taste_profile.current_revision
+    synthesis = refresh::BuildTasteProfileSynthesis.new(inference:, evidence:).call
+    assert_nil inference.taste_profile.current_revision
     log = Struct.new(:account_ids).new([ viewer.deletion_replay_id ])
     replay = Identity::AccountAdministration::ReplayAccountDeletions.new(deletion_log: log)
     assert_equal 1, replay.call
     assert_equal 0, replay.call
     refute Ratings::TasteProfileInference.exists?(inference.id)
-    refute Ratings::TasteProfileSynthesis.exists?(synthesis.id)
     refute Ratings::TasteProfile.exists?(inference.taste_profile_id)
-    assert_raises(Identity::Errors::Unavailable) { refresh::PublishTasteProfile.call(user_id: viewer.id, synthesis:) }
+    assert_raises(Identity::Errors::Unavailable) { refresh::PublishTasteProfile.call(user_id: viewer.id, synthesis:, evidence:) }
     assert_equal 2, Ratings::Rating.current_for_user(@owner.id).count
   ensure
     Identity::User.find_by(id: viewer.id)&.destroy_with_activity! if viewer.present?
   end
 
-  test "owner deletion between commits prevents synthesis and removes unaccepted inference" do
+  test "owner deletion between commits prevents publication and removes unaccepted inference" do
     refresh = Ratings::TasteProfiling::RefreshTasteProfile
     evidence = refresh::JournalEvidence.capture(user_id: @owner.id)
     inference = with_profile_transport(->(*) { [ 200, empty_response ] }) do
-      refresh::ObtainTasteProfileInference.new(user_id: @owner.id, revision: nil, evidence:)
+      refresh::ObtainTasteProfileInference.new(user_id: @owner.id, evidence:)
         .call(business_operation_id: SecureRandom.uuid, context: nil)
     end
     @owner.destroy_with_activity!
     refute Ratings::TasteProfileInference.exists?(inference.id)
     assert_raises(Identity::Errors::Unavailable) do
-      refresh::BuildTasteProfileSynthesis.new(user_id: @owner.id, evidence:, inference:).call
+      synthesis = refresh::BuildTasteProfileSynthesis.new(evidence:, inference:).call
+      refresh::PublishTasteProfile.call(user_id: @owner.id, evidence:, synthesis:)
     end
     refute Ratings::TasteProfile.exists?(inference.taste_profile_id)
   end
@@ -196,17 +193,17 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
     assert_equal [ "Bearer isolated-profile-key" ], boundary
     request = requests.sole
     assert_equal @legacy.fetch("request").fetch("instructions"), request.fetch("instructions")
-    inference = revision.taste_profile_synthesis.taste_profile_inference
+    inference = revision.taste_profile_inference
     assert_equal request.fetch("model"), inference.model
     assert_equal [ false, [ "reasoning.encrypted_content" ], false, 3_200 ],
       request.values_at("stream", "include", "store", "max_output_tokens")
     assert_equal true, request.dig("text", "format", "strict")
     assert_equal [ "low", 3_200, 4_000_000 ],
-      revision.taste_profile_synthesis.taste_profile_inference.provenance.dig("settings").values_at(
+      revision.taste_profile_inference.provenance.dig("settings").values_at(
         "effort", "max_output_tokens", "maximum_request_bytes")
     assert_equal @ratings.map(&:id), profile_input(request).fetch("note_changes").pluck("after_rating_id")
-    assert_equal({ "input" => 100, "output" => 20 }, revision.taste_profile_synthesis.taste_profile_inference.provenance.dig("usage"))
-    assert_in_delta 0.0001715, revision.taste_profile_synthesis.taste_profile_inference.provenance.dig("estimated_cost_usd"), 0.000000001
+    assert_equal({ "input" => 100, "output" => 20 }, revision.taste_profile_inference.provenance.dig("usage"))
+    assert_in_delta 0.0001715, revision.taste_profile_inference.provenance.dig("estimated_cost_usd"), 0.000000001
   end
 
   test "explicit missing credentials cannot use the global profile key" do
@@ -238,7 +235,7 @@ class Ratings::ProfileSynthesisExecutionTest < ActiveSupport::TestCase
 
   test "unknown returned pricing preserves the validated usage and remains unknown" do
     revision = refresh_with_profile_transport(user_id: @owner.id, responder: ->(*) { [ 200, empty_response(model: "unpriced-model") ] })
-    provenance = revision.taste_profile_synthesis.taste_profile_inference.provenance
+    provenance = revision.taste_profile_inference.provenance
     assert_equal({ "input" => 12, "output" => 4 }, provenance.fetch("usage"))
     assert_nil provenance.fetch("estimated_cost_usd")
   end

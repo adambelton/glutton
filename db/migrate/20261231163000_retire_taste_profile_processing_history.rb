@@ -14,32 +14,22 @@ class RetireTasteProfileProcessingHistory < ActiveRecord::Migration[8.1]
 
     # Replace the old cascading link. Revisions now belong directly to the Profile.
     remove_foreign_key :taste_profile_revisions, :taste_profile_syntheses
-    change_column_null :taste_profile_revisions, :taste_profile_synthesis_id, true
-    execute "UPDATE taste_profile_revisions SET taste_profile_synthesis_id = NULL"
-    remove_column :taste_profile_revisions, :notes
-    execute "DELETE FROM taste_profile_syntheses"
-    remove_columns :taste_profile_syntheses, :input, :output
+    remove_columns :taste_profile_revisions, :taste_profile_synthesis_id, :notes
+    drop_table :taste_profile_syntheses
 
-    change_table :taste_profile_syntheses do |t|
+    change_table :taste_profile_revisions do |t|
       t.bigint :taste_profile_inference_id
-      t.string :processing_policy_version, null: false
-      t.text :normalized_summary
-      t.jsonb :annotations, null: false
-      t.jsonb :citation_evidence
-      t.index [ :taste_profile_id, :taste_profile_inference_id, :processing_policy_version ],
-        name: :profile_synthesis_candidates
-      t.check_constraint <<~SQL, name: :profile_synthesis_shape
-        processing_policy_version <> '' AND jsonb_typeof(annotations) = 'array'
-        AND (citation_evidence IS NULL OR jsonb_typeof(citation_evidence) = 'array')
-        AND (taste_profile_inference_id IS NOT NULL OR
-          (citation_evidence IS NOT NULL AND jsonb_array_length(citation_evidence) < 2
-           AND normalized_summary IS NULL AND annotations = '[]'::jsonb))
+      t.string :processing_policy_version
+      t.index [ :taste_profile_id, :taste_profile_inference_id ], name: :profile_revision_inference
+      t.check_constraint <<~SQL, name: :profile_revision_origin
+        (processing_policy_version IS NULL AND taste_profile_inference_id IS NULL)
+        OR (processing_policy_version IS NOT NULL AND processing_policy_version <> '' AND summary IS NOT NULL
+          AND (taste_profile_inference_id IS NOT NULL OR
+            (jsonb_array_length(journal_references) < 2 AND profile = '' AND summary = '' AND annotations = '[]'::jsonb)))
       SQL
     end
-    add_foreign_key :taste_profile_syntheses, :taste_profile_inferences,
+    add_foreign_key :taste_profile_revisions, :taste_profile_inferences,
       column: [ :taste_profile_id, :taste_profile_inference_id ], primary_key: [ :taste_profile_id, :id ]
-    add_foreign_key :taste_profile_revisions, :taste_profile_syntheses,
-      column: [ :taste_profile_id, :taste_profile_synthesis_id ], primary_key: [ :taste_profile_id, :id ]
   end
 
   def down
