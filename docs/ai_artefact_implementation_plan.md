@@ -1,6 +1,9 @@
 # Glutton — AI artefact persistence and lifecycle implementation plan
 
-**Status** Approved architectural specification. Slices 4A–4D completed. Slice 4E awaits maintainer review and acceptance of verification evidence for Increments 4 and 5.
+**Status** Complete. The maintainer accepted Slices 4A–4E and the verification evidence for original Increments 4 and 5. [Production closeout](#production-verification) · [Decision matrix](#11-decision-traceability-at-completion)
+
+The delivery instructions and gates below preserve the approved baseline for completed work through 4E. Increment 6 is next and Increment 7 remains separate.
+
 **Scope:** Registry film quality attribution, Ratings quality scoring and Glutton Profile synthesis  
 **Baseline:** RubyLLM migration complete through Increment 3C; retirement deployed at `99ca8021`; closeout PR #225 merged. Exploratory report reviewed repository state at `5e9e4fea`. The Slice 4A source inventory used `c6e6c07e` (#225), with the same tree as the exploratory baseline. Final verification incorporates the dependency maintenance merged in #227.
 
@@ -255,7 +258,36 @@ The [Slice 4A cutover design](ai_artefact_cutover_design.md) records repository 
 
 **Mandatory review for 4E and all subsequent AI work.** Map validity, compatibility and acceptance separately for each producer and consumer. Demonstrate invalid output cannot be reused, a valid result can cease to match without being rewritten, and downstream rejection preserves valid work. Exercise recovery with unchanged and changed dependencies. Explain the independent value of each persisted result.
 
-**Purpose:** Prove the complete convention and close original Increments 4 and 5. Do not bundle new feature work.
+### Reviewed implementation
+
+The maintainer accepted [PR #235](https://github.com/adambelton/glutton/pull/235) at [`6cab2163`](https://github.com/adambelton/glutton/commit/6cab2163ae773a5c78f7049ce65d8bff8b26e100). The [squash merge](https://github.com/adambelton/glutton/commit/b6a2571781d0aec7213e6d4a09a11b42111fc42c) at `b6a25717` had the identical Git tree. [Decision matrix and audit dispositions](#11-decision-traceability-at-completion)
+
+- **Local verification.** The focused suite passed 341 tests and 4,716 assertions. Full `RAILS_ENV=test bin/ci` passed all checks including 1,117 Rails tests and 93 browser tests with no failures, errors or skips. The separate SQLite snapshot test passed. [PR Repository checks](https://github.com/adambelton/glutton/actions/runs/53150311637) passed.
+- **Cross-workload verification.** A transactional probe with synthetic transports passed 21 assertions. A Registry assignment fed scoring. Two Profile publications requested viewer scoring. The second reused the journal judgment and refreshed only the Profile judgment. Two accepted sets preserved history with one current contribution. Replaying unchanged work made no additional calls. Recommendation, activity, application and admin readers passed regression checks.
+- **Accepted cutover evidence.** The schema and migration paths were unchanged. The maintainer credited the populated comparisons, retirement gates and recovery verification from the releases below. No additional populated rehearsal was needed. Historical observations retain business meaning without invented processing lineage.
+
+| Production cutover | Verified preservation |
+| --- | --- |
+| [4B Registry](operations/registry_attribution_cutover.md#production-outcome) | 98,346 memberships across 4,826 observed sets. Eleven films remained without a set. |
+| [4C Ratings](operations/ratings_scoring_cutover.md#production-outcome) | 1,990 submissions, 4,727 accepted sets and 115,664 scores. Source corrections preserved numerical contributions. |
+| [4D Profile](operations/profile_cutover.md#production-outcome) | 35 revisions, 183 journal references, 115,664 scores and 98,346 memberships. Legacy Profile processing storage was retired. |
+
+**Accepted limits.** The maintainer accepted the limits of the synthetic tests and operational evidence. The tests demonstrate possible failure paths without establishing a production incident. The prior metadata review found no Profile refresh jobs or executions in the retained seven-day window. Exposure outside that window remains unknown. Keep native transport debug logging disabled for private inputs because raw errors can appear before application handling. Continuity of [managed point-in-time recovery](operations/third_party_services.md#render-managed-backup-incident) remains a separate operational concern.
+
+### Production verification
+
+**Slice 4E and original Increments 4 and 5 closed on 1 January 2027.** [Main Repository checks](https://github.com/adambelton/glutton/actions/runs/53151906529) passed for `b6a25717`. Both production services deployed that revision automatically from `main`. The Render trigger remained `checksPass` on both services. This release introduced no schema, migration, policy or trigger changes. Verification used anonymous reads and ordinary scheduled work. No live inference, production reconciliation or data retirement was initiated.
+
+| Check | Observed result, UTC |
+| --- | --- |
+| Render | Worker `dep-dcrrkf40916s73bvd760` live at 14:38:31 and web `dep-dcrrkf40916s73bvd6pg` live at 14:39:08. Normal database preparation ran. The outgoing worker began shutting down at 14:40:31. The new worker processed the 14:41 sweep. |
+| HTTP and database | Both `/up` and the database-backed landing page returned HTTP 200 on `glutton.watch` and `glutton-production-web.onrender.com`. A TLS read-only connection confirmed migration version `20261231163000`. |
+| Scheduling and backlog | At 14:45 the new worker completed the domain event sweep, worker health check and pending Profile dispatcher. At 14:45:22 no jobs or event deliveries were due and no Profile refresh or scoring requests were pending. All 15 GoodJob executions since web startup finished without error, including work during worker overlap. |
+| Telemetry | From 14:37:48 to 14:45:29, a Honeycomb query filtered by the full deployed SHA in `service.version` showed four HTTP 200 server spans and eleven consumer spans on the new revision. Worker health was `healthy`. The scheduled health trace had no publish or process error. No spans carried `error.type` and no unexpected application errors appeared in Render logs. |
+
+### Original review criteria
+
+These criteria explain the verification scope and the release evidence above.
 
 - Exercise all capability and reconciliation entry points with configured provider stubs and audit ownership across all three workloads: operation produces or retrieves its own compatible artefact; independently persisted valid content survives downstream failure; consumers do not manage cache lookup, provider details or upstream policy compatibility; accepted sets/heads are authoritative and historical versions are retained.
 - Audit policy version authority and inference/interpretation separation, legacy provenance and currentness, answer coverage, exact input relationships, concurrency, locks, normal jobs and idempotent publication. Identify justified domain differences; no generic abstraction for superficially similar code.
@@ -302,17 +334,35 @@ Retain the original validation sequence: independently rebuild Zombieland, World
 
 ## 11. Decision traceability at completion
 
-| Decision | Primary implementation slices | Completion evidence |
+The maintainer accepted the five decisions and supporting evidence for [PR #235](https://github.com/adambelton/glutton/pull/235). The [workload diagrams](ai_artefact_cutover_design.md#explicit-orchestration) show where each operation reads, commits and recovers.
+
+| Decision | What the implementation guarantees | Evidence accepted |
 | --- | --- | --- |
-| D1 Meaningful artefacts | 4B, 4C, 4D | Valid inference persisted and reused independently; Registry/Ratings assessments independently useful; Profile inference and reproducible in-memory synthesis |
-| D2 Idempotent ownership/compatibility | 4A, 4B, 4C, 4D | Policy/input matrix and failure/reuse tests, per-answer coverage, no consumer cache logic, no inferred historical compatibility |
-| D3 Acceptance/supersession | 4B, 4C, 4D | Current vs historical/unaccepted state, coherent sets, atomic replacement/freshness, history and current-state migration |
-| D4 Transactions/recovery | 4B, 4C, 4D | Earlier valid work persists after later inference/processing/write failure, retry avoids redundant inference, transactional business acceptance |
-| D5 Film Analysis extension | 4A, 4E | Roadmap and future contracts aligned with same principles; no speculative shared framework or pilot implementation |
+| D1 — Meaningful artefacts | Registry selection and Ratings composition produce independent decisions worth retaining. Profile inference survives separately. Its inexpensive projection of offsets and publication fields runs in memory. | [Selection recovery](../test/services/registry/quality_management/quality_assignment_recovery_test.rb), [scoring persistence](../test/services/ratings/quality_scoring/score_rating_qualities_persistence_test.rb) and [Profile projection failure](../test/jobs/ratings/refresh_taste_profile_job_test.rb) preserve earlier successes. |
+| D2 — Producer ownership and compatible reuse | Validate the full result before persistence. On invocation match relevant inputs, scope, model and policy. Trust committed answers. A downstream change preserves compatible upstream work. Observed history carries no invented processing versions. | [Ratings scope and policy changes](../test/services/ratings/quality_scoring/score_rating_qualities_test.rb), [Registry compatibility](../test/services/registry/quality_management/quality_assignment_compatibility_test.rb) and [Profile reconstruction](../test/services/ratings/taste_profiling/refresh_taste_profile_test.rb) verify selective reuse and fresh calls. |
+| D3 — Acceptance and supersession | Consumers enforce ownership, business eligibility and freshness under lock. Registry remains initial-only. Ratings replaces the current set and preserves history. Profile publication keeps original citations on equivalent resubmission. | [Competing assignments](../test/services/registry/quality_management/quality_assignment_concurrency_test.rb), [viewer scoring](../test/jobs/ratings/score_rating_qualities_for_user_job_test.rb), the three production comparisons and reader regressions cover current, historical and unaccepted work. |
+| D4 — Transactions and recovery | Commit useful inference and interpretation before business acceptance. Publish set, members and head together, or revision, scoring target and enqueue together. Domain requests track outstanding obligations. GoodJob tracks executions. | Injected write, enqueue and interruption failures left earlier results reusable. [Deletion and restore replay](../test/services/identity/account_administration/account_deletion_log_test.rb) preserved the other viewer’s work. [Reconciliation tests](../test/tasks/ratings_reconciliation_test.rb) exercised explicit admission. |
+| D5 — Film Analysis extension | Each specialist owns validity and compatibility. Consumer acceptance and editorial approval are distinct. Approval attaches to exact versions. New editorial requirements change inputs. Preserve independently valuable work after downstream failure. | [Proposal review](film_analysis_proposal.md#specialist-submissions-and-downstream-decisions) retained eleven responsibilities and separate gates. Readiness applies within an authorised scope and budget. This decision establishes design direction only. |
+
+### Audit dispositions
+
+| Finding | Accepted correction |
+| --- | --- |
+| C1 | Profile inference rejects null characters in nested response text and persisted response metadata before JSONB insertion. Storage incompatibility remains distinct from domain rejection. |
+| C2 | Unexpected failures of native generation become content-free failures without the original cause. Specific mappings remain. Local result handling and persistence failures stay diagnosable. |
+| C3 | The scoring request derives its viewer from the revision’s Profile. A stale acknowledgement cannot remove a replacement. Two-viewer tests cover closure and replay. |
+| A1 | Each Ratings acquisition operation resolves Judge settings when invoked. Baseline scoring needs neither Judge. Complete journal decisions bypass Profile configuration. A required missing policy still fails on replay. |
+| A2 | A missing film reports `removed` on the Registry operation and enclosing job. Readiness and unexpected technical failures still fail. |
+| X1 | Removed unused Registry exception fields `provider_response` and `request_sent`. Native observations remain the source for inference activity. An exception cannot prove billing. |
+| N1 | Aligned model labels, probabilities, history and activity scoring names, rating-film lineage, lock diagnostics, tests and benchmark source constants. Preserved product wording, historical jobs and external formats. |
+| DOC1 | Recorded the completed Profile cutover separately from its local rehearsal and the managed recovery concern. |
+| DOC2 | Corrected [operator recovery](assessment_reruns.md#operator-recovery), inference accounting, projection and retry guidance. Viewer jobs revisit current ratings. Zero matches retain a completed Registry assessment. Failed selection retains only the judgment. |
+
+**Additional decisions.** Ratings matches the entire required question group without repeating probability validation. Consumers have no general duty to detect direct database corruption and must never repair data by inventing answers or calling a model. Each Profile inference deliberately retains the complete owner-scoped journal and context snapshot for historical inputs, citations and independent reconstruction. Only compatible prior inference, including unpublished work, can supply incremental context. A new inference policy starts from all eligible evidence without earlier conclusions. A processing-only change can reuse compatible inference. An equivalent resubmission with unchanged context and policies preserves the revision and original citations without creating another viewer scoring request.
 
 ## 12. Reference material
 
-Use current repository versions when beginning each slice:
+The following references support the approved decisions and their application in future work.
 
 - [Cutover inventory](ai_artefact_cutover_design.md#current-implementation-inventory) — repository evidence carried forward from the exploratory inventory at `5e9e4fea`, with superseded recommendations identified.
 - `docs/ai_architecture_standardisation.md` — original roadmap and forward-only policy contract; update active requirements.
@@ -325,4 +375,4 @@ Use current repository versions when beginning each slice:
 - `docs/product_brief.md` — account/privacy requirements.
 - `docs/task_template.md` and repository guidance — owning task records and normal release process.
 
-This specification and the [approved cutover design](ai_artefact_cutover_design.md) govern Slices 4B–4E. The owning slices verify the physical constraints, concurrency, migration and release evidence against this baseline.
+This specification and the [approved cutover design](ai_artefact_cutover_design.md) record the baseline for the implementation and release evidence. Use the [standing conventions](ai_architecture_standardisation.md#validity-compatibility-and-acceptance) when reviewing new work.

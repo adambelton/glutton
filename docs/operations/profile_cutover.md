@@ -4,7 +4,7 @@
 
 Slice 4D deployed at `f60326a5` after [main CI passed](https://github.com/adambelton/glutton/actions/runs/53139661258). The maintainer confirmed recovery verification, successful retirement of the legacy Profile processing table and restoration of healthy web and worker service. The production comparison preserved **35 Profile revisions, 183 original journal references, 115,664 rating scores and 98,346 Registry memberships**. No production reconciliation was initiated.
 
-The verified release recovery point covers this cutover. Continuity of [managed point-in-time recovery](third_party_services.md#render-managed-backup-incident) remains a separate operational concern. The [populated local rehearsal](#populated-local-rehearsal) used different data. [Slice 4E](../ai_artefact_implementation_plan.md#8-slice-4e--cross-workload-verification-and-closeout) reviews the combined workflows separately.
+The verified release recovery point covers this cutover. Continuity of [managed point-in-time recovery](third_party_services.md#render-managed-backup-incident) remains a separate operational concern. The [populated local rehearsal](#populated-local-rehearsal) used different data. [Slice 4E](../ai_artefact_implementation_plan.md#8-slice-4e--cross-workload-verification-and-closeout) verified the combined workflows separately.
 
 **Historical procedure.** The one-time production gates below are complete. Do not repeat them, apply the retired schema to a running service or start a pre-cutover writer. The planned timings are estimates from before the release.
 

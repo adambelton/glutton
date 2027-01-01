@@ -8,7 +8,7 @@ Glutton uses AI to judge whether sources support film qualities, interpret what 
 
 Linked code and tests describe the implemented contracts. See [Increment 3A verification](#increment-3a-verification) for live model checks and the [Registry cutover](operations/registry_attribution_cutover.md#production-outcome) for production migration and reader checks.
 
-Registry 4B and [Ratings 4C](operations/ratings_scoring_cutover.md#production-outcome) are deployed. [Profile 4D](operations/profile_cutover.md#production-outcome) is deployed too. The 4E corrections below await review. [Specification](ai_artefact_implementation_plan.md) · [Cutover design](ai_artefact_cutover_design.md)
+Registry 4B, [Ratings 4C](operations/ratings_scoring_cutover.md#production-outcome) and [Profile 4D](operations/profile_cutover.md#production-outcome) are deployed. The maintainer accepted the [4E corrections and decision matrix](ai_artefact_implementation_plan.md#11-decision-traceability-at-completion) at `6cab2163`. The identical tree deployed as `b6a25717`. [Production verification](ai_artefact_implementation_plan.md#production-verification) closed Increments 4 and 5. [Specification](ai_artefact_implementation_plan.md) · [Cutover design](ai_artefact_cutover_design.md)
 
 ## 1. What runs and why
 
