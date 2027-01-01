@@ -47,10 +47,10 @@ module Ratings
           operation.record_metadata(rating_quality_assessment_id: assessment.id)
           accepted = AcceptRatingQualityScores.call(rating:, assessment:, expected_head:, scoring_version:)
           operation.record_metadata(rating_quality_set_id: accepted.id) if accepted.present?
-          operation.record_outcome(assessment_outcome(accepted, expected_head))
+          operation.record_outcome(scoring_outcome(accepted, expected_head))
           accepted
         end
-        ActivityMonitoring.record_outcome(assessment_outcome(set, expected_head))
+        ActivityMonitoring.record_outcome(scoring_outcome(set, expected_head))
         set
       end
 
@@ -60,11 +60,11 @@ module Ratings
         ActivityMonitoring::BusinessOutcomes::SUPERSEDED if error.is_a?(Errors::QualityAssessmentFailed) && %i[stale_rating stale_inputs].include?(error.reason)
       end
 
-      def assessment_outcome(set, expected_head)
+      def scoring_outcome(set, expected_head)
         return ActivityMonitoring::BusinessOutcomes::SUPERSEDED unless set.present?
-        return ActivityMonitoring::BusinessOutcomes::ALREADY_ASSESSED if set.id == expected_head
+        return ActivityMonitoring::BusinessOutcomes::ALREADY_SCORED if set.id == expected_head
 
-        ActivityMonitoring::BusinessOutcomes::ASSESSED
+        ActivityMonitoring::BusinessOutcomes::SCORED
       end
     end
   end

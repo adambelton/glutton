@@ -22,9 +22,9 @@ module ActivityMonitoring
   end
 
   module BusinessOutcomes
-    ALREADY_ASSESSED = :already_assessed
+    ALREADY_SCORED = :already_scored
     ALREADY_ASSIGNED = :already_assigned
-    ASSESSED = :assessed
+    SCORED = :scored
     DUPLICATE = :duplicate
     NO_QUALITIES = :no_qualities
     OPENED_EXISTING = :opened_existing
@@ -255,8 +255,8 @@ module ActivityMonitoring
       record_outcome(BusinessOutcomes::ALREADY_ASSIGNED)
     end
 
-    def already_assessed
-      record_outcome(BusinessOutcomes::ALREADY_ASSESSED)
+    def already_scored
+      record_outcome(BusinessOutcomes::ALREADY_SCORED)
     end
 
     def superseded

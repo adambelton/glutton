@@ -8,7 +8,7 @@ module Ratings
     end
 
     def cleared?
-      profile.empty? && !TasteProfiling::RefreshTasteProfile::JournalEvidence.new(journal_references).sufficient?
+      processing_policy_version.present? && taste_profile_inference_id.nil?
     end
 
     # A resubmission creates a new rating. Resolve the accepted IDs, never the latest.

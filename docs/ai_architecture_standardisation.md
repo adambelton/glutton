@@ -70,7 +70,7 @@ Increment 1A mapped the renamed models and associations to the original physical
 
 ### Slice 4D conventions
 
-Jobs name the capability and its scope. A single rating and a viewer’s applicable ratings both use `ScoreRatingQualities`. Scheduled work belongs to GoodJob. Requests identify outstanding journal generations or publication targets. Preserve historical execution names and keep inference acquisition, interpretation and acceptance separate. [Operations, models, policy assets and exceptions](ai_artefact_cutover_design.md#workload-comparison-for-4d)
+Jobs name the capability and its scope. A single rating and a viewer’s applicable ratings both use `ScoreRatingQualities`. Scheduled work belongs to GoodJob. Ratings scoring reports `scored` or `already_scored`. Preserve older telemetry as recorded. Requests identify outstanding journal generations or publication targets. Preserve historical execution names and keep inference acquisition, interpretation and acceptance separate. [Operations, models, policy assets and exceptions](ai_artefact_cutover_design.md#workload-comparison-for-4d)
 
 ## Foundation AI and RubyLLM
 
@@ -103,6 +103,10 @@ Develop Film Analysis instrumentation alongside the workflow. Use the four- and 
 ## Forward-only AI policy versions
 
 Assign a new version to every effective policy change. Released versions are immutable, and versions advance monotonically within each independently versioned policy. The artefact slices establish authoritative versions for the independently owned inference and deterministic policies. Compatibility also depends on exact inputs and coverage. Keep exact input, version and necessary provenance on new artefacts. Observed membership carries no processing history. Use version identifiers for compatibility without adding a parallel fingerprint system. Profile inference v2 and processing v1 have separate ownership. Observed publications retain only business history. Missing lineage alone never schedules work.
+
+**Triggers and processing are separate.** Journal dispatch, authorised manual refresh and policy reconciliation all invoke the same Profile operation. No trigger can bypass producer compatibility. A changed Wikipedia revision schedules nothing, but the next invocation must consider it even with identical journal text. Initial absence of evidence remains a no-op.
+
+**Evidence sufficiency is versioned policy.** `JournalEvidence` applies the specialist’s current minimum to current journals. Keep cardinality thresholds out of storage and historical classification. An inference link identifies generated work, even a no-pattern result. A recorded processing version without inference identifies clearing. An observation lacks both and makes no assertion about its original processing. Synthetic changes to the minimum must preserve all three histories.
 
 **Incremental processing stays within the inference policy.** The producer first resolves a compatible result. On a miss it can carry forward conclusions only if their producing inference meets the current policy, model and evidence requirements. Otherwise it starts with all eligible evidence. A new journal under the same policy can extend a previous result. A changed inference policy requires reconstruction even when that journal arrives at the same time. The identity of the latest publication, downstream interpretation and acceptance versions have no independent effect on inference compatibility. Apply this per specialist in future workflows.
 

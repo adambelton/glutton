@@ -69,6 +69,48 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     assert_equal profile.current_revision, Ratings::RatingQualityScoringRequest.find_by!(user: @user).taste_profile_revision
   end
 
+  test "inference reconciliation can clear two journals and later generate again without reclassifying history" do
+    2.times { |index| add_evidence(@user, notes: "Quiet film #{index}") }
+    refresh = Ratings::TasteProfiling::RefreshTasteProfile
+    specialist = refresh::TasteProfileSpecialist
+    reconcile = Ratings::TasteProfiling::ReconcileProfilePolicies
+    profile = Ratings::TasteProfile.create!(user: @user)
+    references = refresh::JournalEvidence.capture(user_id: @user.id).journal_references
+    observed = profile.revisions.create!(profile: "", summary: "", journal_references: references)
+    calls = use_profile_provider
+    assert_equal 1, reconcile.enqueue!(scope: "inference").fetch(:enqueued)
+    assert_nil perform_profile_job.unhandled_error
+    generated = profile.current_revision
+    assert_empty generated.profile
+    assert_equal "2", generated.taste_profile_inference.inference_policy_version
+    refute Ratings::TasteProfileRefreshRequest.exists?(user: @user)
+
+    stub_const(specialist, :VERSION, "3") do
+      stub_const(specialist, :MINIMUM_SUPPORTING_FILMS, 3) do
+        refute generated.reload.cleared?
+        refute observed.reload.cleared?
+        assert_nil observed.processing_policy_version
+        assert_equal 1, reconcile.enqueue!(scope: "inference").fetch(:enqueued)
+        assert_nil perform_profile_job.unhandled_error
+        assert_equal [ 2 ], calls
+        assert_equal 0, reconcile.enqueue!(scope: "inference").fetch(:eligible)
+      end
+    end
+    cleared = profile.current_revision
+    assert cleared.cleared?
+    assert_nil cleared.taste_profile_inference
+    assert_equal references, cleared.journal_references
+    stub_const(specialist, :VERSION, "4") do
+      assert_equal 1, reconcile.enqueue!(scope: "inference").fetch(:enqueued)
+      assert_nil perform_profile_job.unhandled_error
+      assert_equal "4", profile.current_revision.taste_profile_inference.inference_policy_version
+      assert_equal [ 2, 2 ], calls
+      assert cleared.reload.cleared?
+      refute generated.reload.cleared?
+      assert_nil observed.reload.taste_profile_inference
+    end
+  end
+
   test "commands independently queue eligible work and safely repeat" do
     rating = rating_under_previous_policy("Film to reconcile")
     publish_profile_under_previous_policy
@@ -212,7 +254,7 @@ class RatingsReconciliationTest < ActiveSupport::TestCase
     assert_empty Ratings::TasteProfileRefreshRequest.where(user: [ @user, other_viewer ])
   end
 
-  test "concurrent Profile producers converge on one committed inference, synthesis and publication" do
+  test "concurrent Profile producers converge on one committed inference and publication" do
     add_evidence(@user, notes: "An uneasy wait.")
     add_evidence(@user, notes: "Tension built slowly.")
     arrived = Queue.new

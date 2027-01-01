@@ -4,12 +4,12 @@ module Ratings
       OPERATION_NAME = "refresh taste profile".freeze
       private_constant :OPERATION_NAME
 
-      def self.call(user_id:, context: nil, explicit: false)
-        new(user_id:, context:, explicit:).call
+      def self.call(user_id:, context: nil)
+        new(user_id:, context:).call
       end
 
-      def initialize(user_id:, context:, explicit:)
-        @user_id, @context, @explicit = user_id, context, explicit
+      def initialize(user_id:, context:)
+        @user_id, @context = user_id, context
       end
 
       def call
@@ -20,7 +20,7 @@ module Ratings
         business_operation_id = SecureRandom.uuid
         ActivityMonitoring.operation(OPERATION_NAME, related:, user_id: @user_id,
           business_operation_id:, note_count: evidence.notes.size, expected_failure: method(:expected_outcome)) do |operation|
-          if evidence.unchanged?(revision) && (revision.nil? || (!@explicit && current_policy?(revision)))
+          if revision.nil? && evidence.notes.empty?
             operation.record_outcome(ActivityMonitoring::BusinessOutcomes::UNCHANGED)
             next revision
           end
@@ -46,11 +46,6 @@ module Ratings
       end
 
       private
-
-      def current_policy?(revision)
-        BuildTasteProfileSynthesis.current_policy?(revision) &&
-          (revision.taste_profile_inference_id.nil? || ObtainTasteProfileInference.current_policy?(revision.taste_profile_inference))
-      end
 
       def expected_outcome(error)
         return unless error.is_a?(Errors::TasteProfileRefreshFailed)

@@ -305,7 +305,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal revision, current_revision
   end
 
-  test "unchanged or initially empty evidence does not synthesize" do
+  test "unchanged or initially empty evidence requires no inference" do
     assert_nil refresh { flunk "Empty evidence must skip synthesis" }
     assert_nil taste_profile
     rating = submit([])
@@ -324,7 +324,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     end
   end
 
-  test "a synthesis policy change rebuilds unchanged evidence without carrying prior conclusions forward" do
+  test "an inference policy change rebuilds unchanged evidence without carrying prior conclusions forward" do
     add_profile_evidence(@user)
     submit([ "The ending was unsettling." ])
     specialist = Ratings::TasteProfiling::RefreshTasteProfile::TasteProfileSpecialist
@@ -341,7 +341,7 @@ class Ratings::RefreshTasteProfileTest < ActiveSupport::TestCase
     assert_equal replacement, current_revision
   end
 
-  test "revising only the rating skips synthesis even though notes IDs change" do
+  test "revising only the rating skips inference even though notes IDs change" do
     add_profile_evidence(@user)
     original_rating = submit([ "Quiet dread", "The ending" ])
     revision = refresh { |**| synthesis }

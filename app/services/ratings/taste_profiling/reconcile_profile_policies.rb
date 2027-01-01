@@ -10,8 +10,7 @@ module Ratings
         TasteProfile.includes(:user).find_each do |profile|
           revision = profile.current_revision
           next unless profile.user&.active? && revision.present?
-          inference = revision.taste_profile_inference
-          next unless (scope != "processing" && !revision.cleared? && !RefreshTasteProfile::ObtainTasteProfileInference.current_policy?(inference)) ||
+          next unless (scope != "processing" && inference_due?(profile, revision)) ||
             (scope != "inference" && !RefreshTasteProfile::BuildTasteProfileSynthesis.current_policy?(revision))
 
           eligible_user_ids.add(profile.user_id)
@@ -26,6 +25,16 @@ module Ratings
 
         { eligible: eligible_user_ids.size, enqueued: }
       end
+
+      def self.inference_due?(profile, revision)
+        inference = revision.taste_profile_inference
+        return false if RefreshTasteProfile::ObtainTasteProfileInference.current_policy?(inference)
+
+        # A superseded inference may now require clearing. Without an inference,
+        # use current journals to decide whether a baseline is applicable.
+        inference.present? || RefreshTasteProfile::JournalEvidence.capture(user_id: profile.user_id).sufficient?
+      end
+      private_class_method :inference_due?
     end
   end
 end

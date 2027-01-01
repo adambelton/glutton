@@ -470,7 +470,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       stub_const(Ratings::RatingQualityScores, :VERSION, "2") { replacement = assess(rating, no_call_http) }
     end
     operations = spans.select { |span| span.name == "score-rating-qualities" }.map(&:attributes)
-    assert_equal %w[assessed already_assessed assessed], operations.pluck("outcome")
+    assert_equal %w[scored already_scored scored], operations.pluck("outcome")
     assert_equal [ first.id, first.id, replacement.id ], operations.pluck("rating_quality_set.id")
     assert_equal [ first.rating_quality_assessment_id ], operations.pluck("rating_quality_assessment.id").uniq
     refute_equal first, replacement

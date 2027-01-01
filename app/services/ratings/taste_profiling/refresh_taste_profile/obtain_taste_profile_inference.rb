@@ -26,7 +26,7 @@ module Ratings
 
           @basis = incremental_basis(profile)
           prepare_request
-          result, provenance = request_synthesis(context:)
+          result, provenance = request_inference(context:)
           validate_result!(result)
           provenance["business_operation_id"] = business_operation_id
           provenance["trace_id"] = ActivityMonitoring.operation_correlation_id
@@ -80,7 +80,7 @@ module Ratings
           end
         end
 
-        def synthesis_input
+        def inference_input
           previous_profile = { "narrative" => @basis.result.fetch("profile"), "claims" => @prior_claims } if @basis.present?
           { "previous_profile" => previous_profile, "note_changes" => @note_changes }
         end
@@ -164,8 +164,8 @@ module Ratings
           raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response, domain_rejection: true)
         end
 
-        def request_synthesis(context:)
-          chat = TasteProfileSpecialist.chat(request_context: context).ask_later(JSON.generate(synthesis_input))
+        def request_inference(context:)
+          chat = TasteProfileSpecialist.chat(request_context: context).ask_later(JSON.generate(inference_input))
           if JSON.generate(chat.render).bytesize > MAXIMUM_REQUEST_BYTES
             raise Errors::TasteProfileRefreshFailed.new(reason: :input_limit)
           end

@@ -53,7 +53,6 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     @first.rating_film.revise_rating!(previous_rating_id: @first.id, value: "pretty_good", notes: @first.notes)
     assert_no_enqueued_jobs only: Scoring do
       assert_equal first, refresh
-      assert_equal first, Refresh.call(user_id: @viewer.id, explicit: true)
     end
     assert_equal [ 1, 1, 2 ], [ @calls.size, parent.inferences.count, parent.revisions.count ]
     assert_equal @first.notes, observed.reload.evidence.first.fetch("text")
@@ -77,7 +76,7 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     assert_equal "  Edited preview.  ", changed.taste_profile_inference.result.fetch("summary")
   end
 
-  test "an explicitly admitted identical submission keeps originating references and independent rating scoring" do
+  test "an identical submission keeps originating references and independent rating scoring" do
     original = refresh
     old_citations = original.annotations.sole.fetch("citations")
     pending = Request.sole
@@ -86,7 +85,6 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     assert_enqueued_with(job: Ratings::ScoreRatingQualitiesJob, args: [ replacement.id ])
     assert_no_enqueued_jobs only: Scoring do
       assert_equal original, refresh
-      assert_equal original, Refresh.call(user_id: @viewer.id, explicit: true)
     end
     assert_equal [ 1, 1, 1 ], [ @calls.size, profile.inferences.count, profile.revisions.count ]
     assert_equal old_citations, profile.current_revision.annotations.sole.fetch("citations")
@@ -133,13 +131,24 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     end
   end
 
-  test "changed context invalidates a running publication while ordinary admission ignores context alone" do
+  test "an invoked refresh detects changed film context without any journal changes" do
     film = @first.rating_film.film
     original = refresh
-    change_source(film, title: "Changed title")
-    assert_equal original, refresh
-    assert_equal 1, @calls.size
+    assert_no_enqueued_jobs only: Ratings::RefreshTasteProfileJob do
+      change_source(film, title: "Changed title")
+    end
+    assert_equal original, profile.current_revision
+    replacement = refresh
+    refute_equal original, replacement
+    assert_equal 2, @calls.size
+    assert_includes @calls.last.fetch("note_changes").pluck("film_title"), "Changed title"
+    assert_equal replacement, refresh
+    assert_equal 2, @calls.size
+  end
 
+  test "a change to context during inference prevents stale publication" do
+    original = refresh
+    film = @first.rating_film.film
     add_profile_evidence(@viewer, notes: "The soundtrack faded away.")
     install_profile_transport(&profile_responder(lambda do |input:, **|
       change_source(film, title: "Newer title")
@@ -155,7 +164,6 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     add_profile_evidence(@viewer, notes: "I liked the stillness.")
     original = refresh
     change_source(@first.rating_film.film, title: "Corrected title")
-    assert_equal original, refresh
     added = add_profile_evidence(@viewer, notes: "The silence worked.")
     updated = refresh
 
@@ -186,7 +194,7 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
       answer(input:)
     end))
     original = refresh
-    assert_equal original, Refresh.call(user_id: @viewer.id, explicit: true)
+    assert_equal original, refresh
     assert_equal 1, @calls.size
   end
 
@@ -292,7 +300,7 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     conflicting = Refresh::BuildTasteProfileSynthesis.new(inference: other, evidence:).call
     assert_no_enqueued_jobs only: Scoring do
       assert_stale(conflicting, evidence)
-      assert_equal current, Refresh.call(user_id: @viewer.id, explicit: true)
+      assert_equal current, refresh
     end
     assert_equal current, profile.revisions.sole
     assert_equal 1, @calls.size
@@ -331,6 +339,26 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     assert_equal accepted, profile.revisions.sole
   end
 
+  test "a lower minimum allows a single journal without reclassifying a previous clearing" do
+    @second.rating_film.revise_rating!(previous_rating_id: @second.id, value: @second.value, notes: nil)
+    cleared = refresh
+    assert cleared.cleared?
+    assert_empty @calls
+    specialist = Refresh::TasteProfileSpecialist
+    stub_const(specialist, :VERSION, "3") do
+      stub_const(specialist, :MINIMUM_SUPPORTING_FILMS, 1) do
+        generated = refresh
+        assert_equal 1, generated.taste_profile_inference.evidence.size
+        assert_equal "3", generated.taste_profile_inference.inference_policy_version
+        assert_equal generated, refresh
+        assert_equal 1, @calls.size
+        assert cleared.reload.cleared?
+        refute generated.cleared?
+      end
+    end
+    refute profile.current_revision.cleared?
+  end
+
   test "a cleared evidence set cannot supply old conclusions when journals return with new text" do
     original = refresh
     removed = @second.rating_film.revise_rating!(previous_rating_id: @second.id, value: @second.value, notes: nil)
@@ -365,7 +393,7 @@ class Ratings::ProfileArtefactsTest < ActiveSupport::TestCase
     stub_const(Refresh::TasteProfileSpecialist, :VERSION, "3") do
       assert_equal previous, profile.current_revision
       assert_equal 1, @calls.size
-      rebuilt = Refresh.call(user_id: @viewer.id, explicit: true)
+      rebuilt = refresh
       assert_nil @calls.last.fetch("previous_profile")
       assert_equal [ @first.id, @second.id ], @calls.last.fetch("note_changes").pluck("after_rating_id")
       inference = rebuilt.taste_profile_inference

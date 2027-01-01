@@ -28,16 +28,16 @@ flowchart TD
     Manual["Superuser requests a refresh<br/>of their own profile"] --> Individual
     Policy["Authorised policy reconciliation"] --> Individual
     Refresh --> Individual["Enqueue one refresh job per viewer"]
-    Individual --> Compare{"Changed journal, explicit refresh or relevant policy change?"}
-    Compare -->|No| Keep["Keep the existing profile"]
-    Compare -->|Yes| Evidence{"Notes cover at least two films?"}
+    Individual --> Initial{"No journals and no publication?"}
+    Initial -->|Yes| Stop["No initial work"]
+    Initial -->|No| Evidence{"Sufficient journals under current policy?"}
     Evidence -->|Yes| Inference["Resolve compatible inference or call the native Specialist"]
     Evidence -->|No| Empty["Prepare an empty profile"]
     Inference --> Process["Derive publication fields in memory"]
     Empty --> Process
     Process --> Accept{"Advances current coverage?"}
     Accept -->|Yes| Publish["Publish the new profile revision"]
-    Accept -->|Equivalent| Keep
+    Accept -->|Equivalent| Keep["Keep the existing profile"]
     Publish --> Viewer["Queue ScoreRatingQualitiesForUserJob<br/>One job per viewer and profile revision"]
     Single --> Score["Run a rating quality assessment"]
     Viewer -->|Each current rating| Score
@@ -62,7 +62,7 @@ The first command illustrates journal scope. Choose exactly one approved populat
 
 ### Glutton Profile assessment
 
-Optionally set `PROFILE_SCOPE=inference` or `PROFILE_SCOPE=processing` on the Profile command to select an approved policy family. The default `all` covers both. All modes include outstanding journal requests once per active viewer. Review this work in the budget. No policy command creates journal requests. A changed inference prompt or response schema makes a saved profile whose last revision reflects notes from at least two films eligible for policy reconciliation. This also covers profiles whose synthesis found no recurring preference. The individual worker rebuilds from current journals without carrying forward prior conclusions when the inference policy changed. A processing change lets the worker reuse compatible inference and recompute the citation ranges. It publishes an empty revision without a model request if the current evidence is now below the two-film minimum. Publication triggers rating quality scoring through the usual path.
+Optionally set `PROFILE_SCOPE=inference` or `PROFILE_SCOPE=processing` on the Profile command to select an approved policy family. The default `all` covers both. All modes include outstanding journal requests once per active viewer. Review this work in the budget. No policy command creates journal requests. Inference reconciliation includes superseded inference, even a generated no-pattern result that may now require clearing. Where the current revision has no inference, check current journal sufficiency under the active policy. Observations and deterministic clearing remain distinct regardless of later threshold changes. The job uses the same processing path for every trigger, including changes to relevant film context with unchanged journals. The individual worker rebuilds from current journals without carrying forward prior conclusions when the inference policy changed. A processing change lets the worker reuse compatible inference and recompute the citation ranges. It publishes an empty revision without a model request if the current evidence is now below the applicable minimum (two films in v2). Publication triggers rating quality scoring through the usual path.
 
 ### Rating quality assessment
 

@@ -15,7 +15,7 @@ class CreateTasteProfileInferences < ActiveRecord::Migration[8.1]
       t.index [ :taste_profile_id, :basis_inference_id ]
       t.check_constraint <<~SQL, name: :profile_inference_shape
         inference_policy_version <> '' AND model <> ''
-        AND jsonb_typeof(evidence) = 'array' AND jsonb_array_length(evidence) >= 2
+        AND jsonb_typeof(evidence) = 'array'
         AND jsonb_typeof(result) = 'object' AND result ?& ARRAY['profile','summary','conclusions']
         AND jsonb_typeof(result->'profile') = 'string' AND jsonb_typeof(result->'summary') = 'string'
         AND jsonb_typeof(result->'conclusions') = 'array'

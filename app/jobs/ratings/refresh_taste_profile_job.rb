@@ -23,7 +23,7 @@ module Ratings
         ActivityMonitoring.record_metadata(profile_refresh_generation: request.generation)
         request.begin_processing!(job_id:)
       end
-      TasteProfiling::RefreshTasteProfile.call(user_id:, explicit: manual || request.nil?)
+      TasteProfiling::RefreshTasteProfile.call(user_id:)
       request&.acknowledge!
     rescue Errors::TasteProfileRefreshFailed => error
       raise unless error.reason == :stale_inputs

@@ -26,7 +26,7 @@ module Ratings
           output = body["output"]
           invalid_response unless body["status"] == "completed" && body["error"].nil? &&
             message.model.is_a?(String) && message.model.present? &&
-            output.is_a?(Array) && output.any? && output.all? { |item| synthesis_output?(item) }
+            output.is_a?(Array) && output.any? && output.all? { |item| valid_output_item?(item) }
 
           result = message.parsed
           invalid_response unless matches_schema?(result, SCHEMA)
@@ -54,7 +54,7 @@ module Ratings
           nil
         end
 
-        def self.synthesis_output?(item)
+        def self.valid_output_item?(item)
           return false unless item.is_a?(Hash)
           return true if item["type"] == "reasoning"
           return false unless item["type"] == "message" && item["content"].is_a?(Array)
@@ -78,7 +78,7 @@ module Ratings
           raise Errors::TasteProfileRefreshFailed.new(reason: :invalid_response), cause: nil
         end
 
-        private_class_method :synthesis_output?, :matches_schema?, :invalid_response
+        private_class_method :valid_output_item?, :matches_schema?, :invalid_response
       end
     end
   end

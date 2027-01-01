@@ -25,7 +25,7 @@ class RetireTasteProfileProcessingHistory < ActiveRecord::Migration[8.1]
         (processing_policy_version IS NULL AND taste_profile_inference_id IS NULL)
         OR (processing_policy_version IS NOT NULL AND processing_policy_version <> '' AND summary IS NOT NULL
           AND (taste_profile_inference_id IS NOT NULL OR
-            (jsonb_array_length(journal_references) < 2 AND profile = '' AND summary = '' AND annotations = '[]'::jsonb)))
+            (profile = '' AND summary = '' AND annotations = '[]'::jsonb)))
       SQL
     end
     add_foreign_key :taste_profile_revisions, :taste_profile_inferences,
@@ -55,8 +55,6 @@ class RetireTasteProfileProcessingHistory < ActiveRecord::Migration[8.1]
             SELECT COALESCE(jsonb_agg(jsonb_build_object('film_id',n->'film_id','text',n->'text') ORDER BY position),'[]'::jsonb)
             FROM jsonb_array_elements(s.output->'evidence') WITH ORDINALITY AS notes(n,position)
           )
-          OR (r.profile = '' AND (s.output->'synthesis' = 'null'::jsonb) IS DISTINCT FROM
-            ((SELECT count(DISTINCT n->'film_id') FROM jsonb_array_elements(s.output->'evidence') n) < 2))
       ) OR EXISTS (
         SELECT FROM taste_profile_revisions v JOIN taste_profiles p ON p.id=v.taste_profile_id
         JOIN taste_profile_syntheses s ON s.id=v.taste_profile_synthesis_id
