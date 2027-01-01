@@ -3,8 +3,8 @@ module Ratings
     belongs_to :user, class_name: "Identity::User"
     belongs_to :taste_profile_revision
 
-    def self.mark_pending!(user:, revision:)
-      upsert({ user_id: user.id, taste_profile_revision_id: revision.id }, unique_by: :user_id)
+    def self.mark_pending!(revision:)
+      upsert({ user_id: revision.taste_profile.user_id, taste_profile_revision_id: revision.id }, unique_by: :user_id)
     end
 
     def pending?

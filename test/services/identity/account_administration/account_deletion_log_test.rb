@@ -115,7 +115,15 @@ class AccountDeletionLogTest < ActiveSupport::TestCase
     retained = score.call(rating_id: other.id)
     rating = Ratings::RatingFilm.create!(user: @account, film:).submit_rating!(value: "brilliant", notes: "A journal.")
     assess_with { score.call(rating_id: rating.id) }
+    requests = Ratings::RatingQualityScoringRequest
+    other_revision = publish_rating_profile(other, "Independent Profile.")
+    requests.mark_pending!(revision: other_revision)
+    requests.mark_pending!(revision: publish_rating_profile(rating, "Earlier Profile."))
+    earlier = requests.find_by!(user: @account)
     revision = publish_rating_profile(rating, "A Profile.")
+    requests.mark_pending!(revision:)
+    earlier.acknowledge!
+    assert_equal revision, requests.where(user: @account).sole.taste_profile_revision
     assess_with { score.call(rating_id: rating.id) }
     stub_const(score::AssessRatingQualities, :VERSION, "2") do
       pending = score::AssessRatingQualities.new(rating:, film_quality_set: film.current_film_quality_set,
@@ -130,6 +138,8 @@ class AccountDeletionLogTest < ActiveSupport::TestCase
     member_ids = rating.rating_quality_sets.flat_map { |set| set.rating_qualities.ids }
     assert_equal 2, member_ids.size
     yield
+    refute requests.exists?(user_id: @account.id)
+    assert_equal other_revision, requests.where(user: other.rating_film.user).sole.taste_profile_revision
     refute Ratings::TasteProfileRevision.exists?(revision.id)
     refute Ratings::RatingQuality.exists?(id: member_ids)
     refute Ratings::RatingQualitySet.exists?(rating_id: rating.id)

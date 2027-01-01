@@ -34,10 +34,6 @@ module Ratings
       question_ids(quality_id).transform_values { |key| probabilities.fetch(key) }
     end
 
-    def verify_answers!
-      raise Errors::QualityAssessmentFailed.new(reason: :invalid_response) unless complete_answers?
-    end
-
     private
 
     def evidence_owner

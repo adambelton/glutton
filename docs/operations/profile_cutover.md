@@ -1,6 +1,12 @@
 # Glutton Profile and scoring cutover
 
-**Status** Ready for review. Production remains closed. The maintainer approved the storage design, local development upgrade and read-only production preflight. A production release and irreversible retirement require separate approval. Do not let either service run automatic preparation against this change. No hosted rehearsal, live inference, policy reconciliation or production change is part of implementation.
+## Production outcome
+
+Slice 4D deployed at `f60326a5` after [main CI passed](https://github.com/adambelton/glutton/actions/runs/53139661258). The maintainer confirmed recovery verification, successful retirement of the legacy Profile processing table and restoration of healthy web and worker service. The production comparison preserved **35 Profile revisions, 183 original journal references, 115,664 rating scores and 98,346 Registry memberships**. No production reconciliation was initiated.
+
+The verified release recovery point covers this cutover. Continuity of [managed point-in-time recovery](third_party_services.md#render-managed-backup-incident) remains a separate operational concern. The [populated local rehearsal](#populated-local-rehearsal) used different data. [Slice 4E](../ai_artefact_implementation_plan.md#8-slice-4e--cross-workload-verification-and-closeout) reviews the combined workflows separately.
+
+**Historical procedure.** The one-time production gates below are complete. Do not repeat them, apply the retired schema to a running service or start a pre-cutover writer. The planned timings are estimates from before the release.
 
 ## What changes
 
@@ -22,7 +28,7 @@ The maintainer chose to preserve accepted business history and retire all supers
 | Layer | Information retained |
 | --- | --- |
 | `taste_profile_inferences` | Complete specialist result after schema and domain validation, exact journals and source context, policy, model, usage and optional earlier same-owner `basis_inference_id` and change manifest. |
-| `taste_profile_syntheses` | Retire the entire legacy table and old revision FK at the authorised gate. `BuildTasteProfileSynthesis` now derives publication fields in memory. |
+| `taste_profile_syntheses` | The retirement gate removed the entire legacy table and old revision FK. `BuildTasteProfileSynthesis` now derives publication fields in memory. |
 | `taste_profile_revisions` | Accepted display content and original journal references. New publications record `processing_policy_version` and link directly to the same-owner `taste_profile_inference_id` when generated, including no-pattern results. Clearing has only the version. Observations have neither. |
 
 **Failure recovery.** An invalid specialist response, including an unsupported citation, creates no successful inference. Investigate the rejection before retry. If projection or publication fails, retain the committed inference and prior publication. Retry through the existing job, allowing the producer to resolve compatibility and the projection to recompute offsets. Verify one accepted revision and one scoring request for an advance. An equivalent replay has neither effect.
@@ -34,7 +40,7 @@ The direct owner FK replaces reliance on deletion through the synthesis. Both sc
 ## Authorisation and isolation
 
 1. Follow the [coordinated release procedure](../development.md#coordinated-incompatible-releases). Obtain separate approval for the window, exact reviewed PR and merge, migration executor, retirement, recovery resources and reopening. Require green CI. Budget the critical path with separate allowances for build, main CI, drain, verified recovery and operator decisions. Stop before any step that would consume the recovery reserve.
-2. On future authority only, confirm Glutton workspace and production service/database identities, exact source commits, startup commands, automatic deployment settings, available disk, privileges, direct connections, extensions, sequences, policies, triggers, views, exports, dashboard queries and external consumers. Include the [4C inventory](ratings_scoring_cutover.md#before-scheduling) adapted to the deployed schema. Check GoodJob pauses and queue selectors for names and labels. Stop for unaccounted dependencies, locks, payload variants or uncertain provider outcomes.
+2. Confirm Glutton workspace and production service/database identities, exact source commits, startup commands, automatic deployment settings, available disk, privileges, direct connections, extensions, sequences, policies, triggers, views, exports, dashboard queries and external consumers. Include the [4C inventory](ratings_scoring_cutover.md#before-scheduling) adapted to the deployed schema. Check GoodJob pauses and queue selectors for names and labels. Stop for unaccounted dependencies, locks, payload variants or uncertain provider outcomes.
 3. Freeze other releases. Hold web and worker automatic deployments before merge. Isolate traffic and all producers, cron, manual retries and workers. Drain running jobs, confirm outgoing instances are gone, inspect sessions and classify interrupted attempts before touching DDL. Do not acknowledge a generation, remove a marker or discard a pending job to get through the gate.
 4. Take a **fresh, verified independent logical backup** of the drained state using the [4C snapshot, encrypted archive, restore and comparison procedure](ratings_scoring_cutover.md#independent-logical-backup). Verify private reopening, checksums, matching controls, recovery access, roles, grants, sequences and deletion-log reader. Keep the [managed backup incident](third_party_services.md#render-managed-backup-incident) separate. A prior release archive cannot establish this recovery point.
 

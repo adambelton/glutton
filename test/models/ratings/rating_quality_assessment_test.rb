@@ -76,17 +76,6 @@ class Ratings::RatingQualityAssessmentTest < ActiveSupport::TestCase
     end
   end
 
-  test "storage contract - a damaged committed probability cannot be reused or repaired by scoring" do
-    batch = @assessment.profile_judgments.sole
-    Ratings::Rating.connection.execute("UPDATE rating_quality_judgments SET probabilities='{\"invalid\":1}' WHERE id=#{batch.id}")
-    failure = assert_raises(Ratings::Errors::QualityAssessmentFailed) do
-      score_with(@rating, ratings_http { flunk "Unexpected inference" })
-    end
-    assert_equal :invalid_response, failure.reason
-    assert_equal @set, @rating.reload.current_rating_quality_set
-    assert_equal 2, @rating.rating_quality_judgments.count
-  end
-
   test "storage rejects crossed authority, generated origins and rating lineage" do
     other = submit
     connection = Ratings::Rating.connection

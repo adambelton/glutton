@@ -95,7 +95,7 @@ class Ratings::ScoreRatingQualitiesForUserJobTest < ActiveSupport::TestCase
     assert_equal 1, jobs.count
   end
 
-  test "failure retains pending work and recovery skips ratings that already applied" do
+  test "failure retains pending work and recovery reuses compatible judgments for previously scored ratings" do
     @source.submit_rating!(value: "brilliant", notes: "Original expression")
     revision = publish("Original profile")
     calls = 0

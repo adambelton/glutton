@@ -33,7 +33,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end
 
-    set = assess(rating, http)
+    set = score_with(rating, http)
 
     assert_equal 10, set.rating_quality_assessment.journal_judgment.probabilities.size
     assert_equal 10, requests.sole.fetch(:questions).size
@@ -42,7 +42,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       "contribute to why the viewer liked the film"
     assert_equal rating, set.rating_quality_assessment.journal_judgment.rating
     assert_equal({ @quality.id => 5, @other_quality.id => 2 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
-    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
+    assert_equal rating.reload.current_rating_quality_set, score_with(rating, no_call_http)
   end
 
   test "a film with 28 qualities and three expressions fits the Ratings request guard" do
@@ -56,7 +56,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     rating = submit([ "Dread builds slowly.", "The sound stood out.", "I liked the atmosphere." ])
     http = Http.new { |payload| response(payload.fetch("questions")) }
 
-    set = assess(rating, http)
+    set = score_with(rating, http)
 
     assert_equal 140, JSON.parse(http.requests.sole.body).fetch("questions").size
     assert_equal 28, set.rating_qualities.count
@@ -75,7 +75,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       response(payload.fetch("questions")).merge("usage" => { "input_tokens" => JSON.generate(payload).bytesize / 2, "output_tokens" => 2 })
     end
 
-    set = assess(rating, http)
+    set = score_with(rating, http)
 
     assert_equal 1, http.requests.size
     sent = http.requests.map { |request| JSON.parse(request.body) }
@@ -105,20 +105,20 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       end
     end
 
-    set = assess(rating, http)
+    set = score_with(rating, http)
 
     assert_equal 2, phases.size
     assert_equal revision.id, set.rating_quality_assessment.taste_profile_revision_id
     assert_equal({ @quality.id => [ "rating_journal", 5 ], @other_quality.id => [ "glutton_profile", 3 ] },
       set.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
-    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
+    assert_equal rating.reload.current_rating_quality_set, score_with(rating, no_call_http)
   end
 
   test "a Profile policy change reuses journal evidence and invalidates only Profile groups" do
     rating = submit([ "Dread builds slowly." ])
     add_profile_evidence(@user)
     publish_profile
-    original = assess(rating, ratings_http { |questions:, **| response(questions) })
+    original = score_with(rating, ratings_http { |questions:, **| response(questions) })
     policy = Score::ProfileEvidenceJudge
     active = policy.method(:question_policy)
     candidate = active.call.merge("version" => "2")
@@ -129,7 +129,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
         assert state.key?(:taste_profile)
         response(questions, questions.keys.grep(/_reinforces$/).index_with(0.80))
       end
-      replacement = assess(rating, http)
+      replacement = score_with(rating, http)
       assert_equal 1, http.requests.size
       assert_equal original.rating_quality_assessment.journal_judgment_id, replacement.rating_quality_assessment.journal_judgment_id
       assert_equal [ 2, 2 ], original.rating_qualities.pluck(:score)
@@ -147,7 +147,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
           input: batch.input.merge("questions" => requested.except(missing)), provenance: batch.provenance,
           probabilities: batch.probabilities.except(missing))
       end
-      assert_equal replacement, assess(rating, no_call_http)
+      assert_equal replacement, score_with(rating, no_call_http)
     end
   ensure
     policy.define_singleton_method(:question_policy, active) if active
@@ -157,18 +157,18 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     rating = submit([ "Dread builds slowly." ])
     add_profile_evidence(@user)
     publish_profile
-    first = assess(rating, ratings_http { |questions:, **| response(questions) })
+    first = score_with(rating, ratings_http { |questions:, **| response(questions) })
     assert_equal 2, rating.rating_quality_judgments.count
     stub_const(Ratings::RatingQualityScores, :VERSION, "2") do
-      rescored = assess(rating, no_call_http)
+      rescored = score_with(rating, no_call_http)
       assert_equal first.rating_quality_assessment, rescored.rating_quality_assessment
       refute_equal first, rescored
       assert_equal "2", rescored.scoring_policy_version
       stub_const(Score::AssessRatingQualities, :VERSION, "2") do
-        recomposed = assess(rating, no_call_http)
+        recomposed = score_with(rating, no_call_http)
         refute_equal first.rating_quality_assessment, recomposed.rating_quality_assessment
         assert_equal first.rating_quality_assessment.profile_origins, recomposed.rating_quality_assessment.profile_origins
-        assert_equal recomposed, assess(rating, no_call_http)
+        assert_equal recomposed, score_with(rating, no_call_http)
         assert_equal recomposed, rating.reload.current_rating_quality_set
       end
     end
@@ -180,12 +180,46 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     assert_equal 2, rating.rating_qualities.count
   end
 
+  test "baseline scoring and replay need neither Judge configuration" do
+    rating = submit([])
+    stub_const(Score::JournalEvidenceJudge, :VERSION, "unavailable") do
+      stub_const(Score::ProfileEvidenceJudge, :VERSION, "unavailable") do
+        set = score_with(rating, no_call_http)
+        assert_equal [ Ratings::RatingQuality::ScoreSources::RATING ], set.rating_qualities.pluck(:score_source).uniq
+        assert_equal set, score_with(rating, no_call_http)
+      end
+    end
+  end
+
+  test "a required Profile policy must resolve even on replay, without a journal policy" do
+    rating = submit([])
+    2.times { add_profile_evidence(@user) }
+    publish_profile
+    stub_const(Score::JournalEvidenceJudge, :VERSION, "unavailable") do
+      stub_const(Score::ProfileEvidenceJudge, :VERSION, "unavailable") do
+        assert_raises(Errno::ENOENT) { score_with(rating, no_call_http) }
+        assert_nil rating.reload.current_rating_quality_set
+      end
+      first = score_with(rating, ratings_http { |questions:, **| response(questions) })
+      assert_equal first, score_with(rating, no_call_http)
+      stub_const(Score::ProfileEvidenceJudge, :VERSION, "unavailable") do
+        assert_raises(Errno::ENOENT) { score_with(rating, no_call_http) }
+        assert_equal first, rating.reload.current_rating_quality_set
+      end
+    end
+  end
+
   test "fully resolved journal ignores a later profile publication" do
     rating = submit([ "Dread and isolation were great." ])
-    first = assess(rating, ratings_http { |questions:, **| response(questions, questions.keys.grep(/_reinforces$/).index_with(0.9)) })
+    http = ratings_http { |questions:, **| response(questions, questions.keys.grep(/_reinforces$/).index_with(0.9)) }
+    first = stub_const(Score::ProfileEvidenceJudge, :VERSION, "unavailable") do
+      score_with(rating, http)
+    end
     add_profile_evidence(@user)
     publish_profile
-    assert_equal first, assess(rating, no_call_http)
+    stub_const(Score::ProfileEvidenceJudge, :VERSION, "unavailable") do
+      assert_equal first, score_with(rating, no_call_http)
+    end
     assert_nil first.rating_quality_assessment.taste_profile_revision_id
     assert_equal 1, rating.rating_quality_judgments.count
     assert_equal 1, rating.rating_quality_assessments.count
@@ -199,16 +233,16 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     http = ratings_http do |questions:, **|
       response(questions, { "notes_#{rating.id}_quality_#{@quality.id}_reinforces" => 0.91 })
     end
-    original = assess(rating, http).rating_quality_assessment
+    original = score_with(rating, http).rating_quality_assessment
     revised = @rating_film.revise_rating!(previous_rating_id: rating.id, value: "pretty_good", notes: "Uncertain.")
-    replacement = assess(revised, http).rating_quality_assessment
+    replacement = score_with(revised, http).rating_quality_assessment
     assert_equal [ @quality.id.to_s ], JSON.parse(http.requests.last.body).dig("state", "qualities").keys
     assert_equal 4, http.requests.count
     assert_equal 6, replacement.profile_origins.size
     assert_equal original.profile_origins, replacement.profile_origins.slice(*original.profile_origins.keys)
     assert_equal [ rating.id, revised.id ].sort, replacement.profile_judgments.pluck(:rating_id).sort
     changed = @rating_film.revise_rating!(previous_rating_id: revised.id, value: "garbage")
-    result = assess(changed, http)
+    result = score_with(changed, http)
     assert_equal 5, http.requests.count
     assert_equal 2, JSON.parse(http.requests.last.body).dig("state", "qualities").size
     assert_equal changed, result.rating_quality_assessment.profile_judgments.sole.rating
@@ -225,18 +259,18 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       response(questions, { "quality_#{@quality.id}_reinforces" => 0.80, "quality_#{@other_quality.id}_reinforces" => 0.79 })
     end
 
-    set = assess(rating, http)
+    set = score_with(rating, http)
 
     assert_equal revision.id, set.rating_quality_assessment.taste_profile_revision_id
     assert_equal({ @quality.id => -3, @other_quality.id => -1 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
 
     cleared = publish_profile
     assert_empty cleared.profile
-    cleared_set = assess(rating, no_call_http)
+    cleared_set = score_with(rating, no_call_http)
     assert_empty cleared_set.rating_quality_assessment.profile_origins
     assert_equal [ -1, -1 ], cleared_set.rating_qualities.pluck(:score)
     assert_equal [ -3, -1 ], set.rating_qualities.order(:quality_id).pluck(:score)
-    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
+    assert_equal rating.reload.current_rating_quality_set, score_with(rating, no_call_http)
 
     assert_nil Score::AcceptRatingQualityScores.call(rating:, assessment: set.rating_quality_assessment,
       expected_head: cleared_set.id, scoring_version: Ratings::RatingQualityScores::VERSION)
@@ -251,12 +285,12 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     newer_set = nil
     http = ratings_http do |questions:, **|
       cleared = publish_profile
-      newer_set = assess(rating, no_call_http)
+      newer_set = score_with(rating, no_call_http)
       assert_equal cleared.id, newer_set.rating_quality_assessment.taste_profile_revision_id
       response(questions, questions.keys.grep(/_reinforces\z/).index_with(0.99))
     end
 
-    result = assess(rating, http)
+    result = score_with(rating, http)
 
     assert_nil result
     assert_equal newer_set, rating.rating_quality_sets.sole
@@ -286,7 +320,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       end
     end
 
-    set = assess(rating, http)
+    set = score_with(rating, http)
 
     assert_equal({ @quality.id => 5, @other_quality.id => 0 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ "rating_journal" => 1, "glutton_profile" => 1, "rating" => 0 },
@@ -306,7 +340,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end
 
-    set = assess(rating, http)
+    set = score_with(rating, http)
 
     assert_equal({ @quality.id => [ "rating_journal", 3 ], @other_quality.id => [ "rating_journal", 0 ] },
       set.rating_qualities.pluck(:quality_id, :score_source, :score).to_h { |id, source, score| [ id, [ source, score ] ] })
@@ -324,7 +358,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end
 
-    set = assess(rating, http)
+    set = score_with(rating, http)
 
     assert_equal({ @quality.id => -5, @other_quality.id => 0 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
   end
@@ -343,7 +377,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       })
     end
 
-    set = assess(rating, http)
+    set = score_with(rating, http)
 
     assert_equal({ @quality.id => 3, @other_quality.id => 0 }, set.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal({ "rating_journal" => 2, "glutton_profile" => 0, "rating" => 0 },
@@ -364,24 +398,24 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       response(questions, probabilities)
     end
     older = stub_const(Ratings::QualityScoring::ScoreRatingQualities::JournalEvidenceJudge, :VERSION, "1") do
-      assess(rating, http)
+      score_with(rating, http)
     end
     assert_equal profile.id, older.rating_quality_assessment.taste_profile_revision_id
     assert_equal [ -1, 3 ], older.rating_qualities.pluck(:score).sort
 
     failed = ratings_http { raise Net::ReadTimeout }
     assert_raises Ratings::Errors::QualityAssessmentFailed do
-      assess(rating, failed)
+      score_with(rating, failed)
     end
     assert_equal older, rating.rating_quality_sets.sole
 
-    replacement = assess(rating, http)
+    replacement = score_with(rating, http)
     assert_equal profile.id, replacement.rating_quality_assessment.taste_profile_revision_id
     assert_equal 3, http.requests.count
     assert_equal older.rating_quality_assessment.profile_origins, replacement.rating_quality_assessment.profile_origins
     assert_equal({ @quality.id => 3, @other_quality.id => -1 }, replacement.rating_qualities.pluck(:quality_id, :score).to_h)
     assert_equal [ -1, 3 ], older.rating_qualities.pluck(:score).sort
-    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
+    assert_equal rating.reload.current_rating_quality_set, score_with(rating, no_call_http)
   end
 
   test "a changed journal policy queries the profile only for newly unresolved qualities" do
@@ -399,7 +433,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       response(questions, { supported => 0.90 })
     end
     older = stub_const(Ratings::QualityScoring::ScoreRatingQualities::JournalEvidenceJudge, :VERSION, "1") do
-      assess(rating, old_http)
+      score_with(rating, old_http)
     end
     http = ratings_http do |questions:, state:|
       if state.key?(:notes)
@@ -411,17 +445,17 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       end
     end
 
-    replacement = assess(rating, http)
+    replacement = score_with(rating, http)
 
     assert_equal 2, http.requests.count
     key = "quality_#{retained_quality.id}_reinforces"
     assert_equal older.rating_quality_assessment.profile_origins.fetch(key), replacement.rating_quality_assessment.profile_origins.fetch(key)
     assert_equal({ @quality.id => 3, @other_quality.id => 5, retained_quality.id => 3 }, replacement.rating_qualities.pluck(:quality_id, :score).to_h)
-    assert_equal rating.reload.current_rating_quality_set, assess(rating, no_call_http)
+    assert_equal rating.reload.current_rating_quality_set, score_with(rating, no_call_http)
   end
 
   test "no expressions produce baseline rows and an empty call history" do
-    set = assess(submit([]), no_call_http)
+    set = score_with(submit([]), no_call_http)
 
     assert_nil set.rating_quality_assessment.journal_judgment
     assert_empty set.rating_quality_assessment.profile_origins
@@ -440,7 +474,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     rating_film = Ratings::RatingFilm.create!(user: @user, film:)
     rating = rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: "A expression.")
 
-    assert_nil assess(rating, no_call_http)
+    assert_nil score_with(rating, no_call_http)
     assert_empty rating.rating_quality_assessments
     assert_empty rating.rating_qualities
   end
@@ -451,9 +485,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     failed = ratings_http { raise Net::ReadTimeout }
 
     assert_no_difference [ "Ratings::RatingQualityAssessment.count", "Ratings::RatingQuality.count" ] do
-      assert_equal :invalid_response, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, malformed_http) }.reason
+      assert_equal :invalid_response, assert_raises(Ratings::Errors::QualityAssessmentFailed) { score_with(rating, malformed_http) }.reason
       spans = capture_scoring_spans do
-        assert_equal :timeout, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, failed) }.reason
+        assert_equal :timeout, assert_raises(Ratings::Errors::QualityAssessmentFailed) { score_with(rating, failed) }.reason
       end
       operation = spans.find { |span| span.name == "score-rating-qualities" }
       assert_equal OpenTelemetry::Trace::Status::ERROR, operation.status.code
@@ -465,9 +499,9 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     rating = submit([])
     first = replacement = nil
     spans = capture_scoring_spans do
-      first = assess(rating, no_call_http)
-      assert_equal first, assess(rating, no_call_http)
-      stub_const(Ratings::RatingQualityScores, :VERSION, "2") { replacement = assess(rating, no_call_http) }
+      first = score_with(rating, no_call_http)
+      assert_equal first, score_with(rating, no_call_http)
+      stub_const(Ratings::RatingQualityScores, :VERSION, "2") { replacement = score_with(rating, no_call_http) }
     end
     operations = spans.select { |span| span.name == "score-rating-qualities" }.map(&:attributes)
     assert_equal %w[scored already_scored scored], operations.pluck("outcome")
@@ -479,7 +513,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
   test "unexpected native errors are private but local errors retain their identity" do
     rating = submit([ "Private notes." ])
     failure = assert_raises(Ratings::Errors::QualityAssessmentFailed) do
-      assess(rating, ratings_http { raise RuntimeError, "private provider response" })
+      score_with(rating, ratings_http { raise RuntimeError, "private provider response" })
     end
     assert_equal :unexpected_failure, failure.reason
     assert_nil failure.cause
@@ -491,7 +525,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
       end
     end
     stub_const(Foundation::AI::Compatibility, :SystemOneResponse, validator) do
-      error = assert_raises(KeyError) { assess(rating, ratings_http { |questions:, **| response(questions) }) }
+      error = assert_raises(KeyError) { score_with(rating, ratings_http { |questions:, **| response(questions) }) }
       assert_equal "local validation bug", error.message
     end
     assert_empty rating.rating_quality_judgments
@@ -506,7 +540,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     end
 
     spans = capture_scoring_spans do
-      assert_equal :stale_rating, assert_raises(Ratings::Errors::QualityAssessmentFailed) { assess(rating, http) }.reason
+      assert_equal :stale_rating, assert_raises(Ratings::Errors::QualityAssessmentFailed) { score_with(rating, http) }.reason
     end
     operation = spans.find { |span| span.name == "score-rating-qualities" }
     assert_equal "superseded", operation.attributes.fetch("outcome")
@@ -524,11 +558,11 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     winner = nil
     other_http = ratings_http { |questions:, **| response(questions) }
     http = ratings_http do |questions:, **|
-      winner = assess(rating, other_http)
+      winner = score_with(rating, other_http)
       response(questions, questions.keys.grep(/_reinforces\z/).index_with(0.99))
     end
 
-    actual = assess(rating, http)
+    actual = score_with(rating, http)
     assert_equal winner, actual
     assert_equal winner, rating.rating_quality_sets.sole
     assert_equal 1, rating.rating_quality_judgments.count
@@ -537,19 +571,19 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   test "a failed replacement rolls back members and head but retains the completed assessment" do
     rating = submit([ "A difficult film." ])
-    previous = assess(rating, ratings_http { |questions:, **| response(questions) })
+    previous = score_with(rating, ratings_http { |questions:, **| response(questions) })
     stub_const(Score::AssessRatingQualities, :VERSION, "2") do
       connection = Ratings::RatingQuality.connection
       connection.add_check_constraint(:rating_qualities, "quality_id <> #{@other_quality.id}",
         validate: false, name: "reject_second_quality_for_rollback_test")
       assert_no_difference [ "Ratings::RatingQualitySet.count", "Ratings::RatingQuality.count" ] do
-        assert_raises(ActiveRecord::StatementInvalid) { assess(rating, no_call_http) }
+        assert_raises(ActiveRecord::StatementInvalid) { score_with(rating, no_call_http) }
       end
       assert_equal previous, rating.reload.current_rating_quality_set
       pending = rating.rating_quality_assessments.order(:id).last
       assert_empty pending.rating_quality_sets
       connection.remove_check_constraint(:rating_qualities, name: "reject_second_quality_for_rollback_test")
-      assert_equal pending, assess(rating, no_call_http).rating_quality_assessment
+      assert_equal pending, score_with(rating, no_call_http).rating_quality_assessment
       assert_equal 2, rating.rating_quality_assessments.count
     end
   end
@@ -560,7 +594,7 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
     revision = publish_profile
     http = Http.new { |payload| response(payload.fetch("questions")) }
     set = nil
-    spans = capture_scoring_spans { set = assess(rating, http) }
+    spans = capture_scoring_spans { set = score_with(rating, http) }
     root = spans.find { |span| span.name == "score-rating-qualities" }
     judgments = spans.select { |span| span.name.start_with?("judgment ") }
     assert_equal 2, judgments.size
@@ -624,10 +658,6 @@ class Ratings::ScoreRatingQualitiesTest < ActiveSupport::TestCase
 
   def submit(expressions)
     @rating_film.submit_rating!(value: Ratings::Rating::Values::BRILLIANT, notes: expressions.join("\n\n").presence)
-  end
-
-  def assess(rating, http)
-    score_with(rating, http)
   end
 
   def no_call_http

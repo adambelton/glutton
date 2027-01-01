@@ -37,7 +37,9 @@ class RatingQualityScoresLiveTest < ActiveSupport::TestCase
     publish_rating_profile(submitted, profile) if profile.present?
     set = Ratings::QualityScoring::ScoreRatingQualities.call(rating_id: submitted.id, context:)
     member = set.rating_qualities.sole
-    source = { "rating_journal" => "journal", "glutton_profile" => "profile", "rating" => "rating" }.fetch(member.score_source)
+    sources = Ratings::RatingQuality::ScoreSources
+    source = { sources::RATING_JOURNAL => "journal", sources::GLUTTON_PROFILE => "profile",
+      sources::RATING => "rating" }.fetch(member.score_source)
     actual = { score: member.score, source: }
     pass = actual == expectation
     puts "#{pass ? 'PASS' : 'MISS'} #{id} expected #{expectation.inspect}, got #{actual.inspect}"

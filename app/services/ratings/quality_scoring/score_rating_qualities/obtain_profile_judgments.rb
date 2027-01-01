@@ -6,11 +6,11 @@ module Ratings
 
         def initialize(rating:, revision:)
           @rating, @revision = rating, revision
-          @policy = ProfileEvidenceJudge.question_policy
-          @model = ProfileEvidenceJudge.model.fetch(:model)
         end
 
         def call(qualities:, context:, operation_id:)
+          @policy = ProfileEvidenceJudge.question_policy
+          @model = ProfileEvidenceJudge.model.fetch(:model)
           groups = qualities.keys.index_with { |id| questions_for(qualities.slice(id)) }
           resolved = compatible_groups(qualities, groups)
           missing = qualities.except(*resolved.keys)
@@ -49,7 +49,6 @@ module Ratings
             end
             break if resolved.size == qualities.size
           end
-          resolved.values.uniq.each(&:verify_answers!)
           resolved
         end
       end

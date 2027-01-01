@@ -1,18 +1,8 @@
 require "test_helper"
+require_relative "../support/capturing_activity_exporter"
 
 class ActivityMonitoringExporterTest < ActiveSupport::TestCase
   GEN_AI = OpenTelemetry::SemConv::Incubating::GEN_AI
-  class CapturingExporter < ActivityMonitoring::Exporter
-    attr_reader :wire_payload
-
-    private
-
-    def send_bytes(bytes, timeout:)
-      @wire_payload = bytes
-      OpenTelemetry::SDK::Trace::Export::SUCCESS
-    end
-  end
-
   test "RubyLLM export keeps exception classification while redacting private values" do
     tracer_provider = OpenTelemetry::SDK::Trace::TracerProvider.new
     tracer = tracer_provider.tracer(ActivityMonitoring::Scopes::RUBY_LLM)
@@ -30,7 +20,7 @@ class ActivityMonitoringExporterTest < ActiveSupport::TestCase
     span.finish
     original = span.to_span_data
 
-    exporter = CapturingExporter.new(endpoint: "http://localhost:4318/v1/traces", compression: "none")
+    exporter = CapturingActivityExporter.new(endpoint: "http://localhost:4318/v1/traces", compression: "none")
     assert_equal OpenTelemetry::SDK::Trace::Export::SUCCESS, exporter.export([ original ])
 
     request = Opentelemetry::Proto::Collector::Trace::V1::ExportTraceServiceRequest.decode(exporter.wire_payload)

@@ -27,6 +27,10 @@ module Ratings
           @basis = incremental_basis(profile)
           prepare_request
           result, provenance = request_inference(context:)
+          # PostgreSQL JSONB cannot represent U+0000, even in escaped JSON.
+          if contains_null_character?(result) || contains_null_character?(provenance)
+            raise Errors::TasteProfileRefreshFailed.new(reason: :unstorable_response), cause: nil
+          end
           validate_result!(result)
           provenance["business_operation_id"] = business_operation_id
           provenance["trace_id"] = ActivityMonitoring.operation_correlation_id
@@ -129,6 +133,14 @@ module Ratings
           }
         end
 
+        def contains_null_character?(value)
+          case value
+          when String then value.include?("\0")
+          when Array then value.any? { |item| contains_null_character?(item) }
+          when Hash then value.each_value.any? { |item| contains_null_character?(item) }
+          end
+        end
+
         def validate_result!(result)
           profile, summary, conclusions = result.values_at("profile", "summary", "conclusions")
           return if profile.empty? && summary.empty? && conclusions.empty?
@@ -170,7 +182,7 @@ module Ratings
             raise Errors::TasteProfileRefreshFailed.new(reason: :input_limit)
           end
 
-          response = chat.generate
+          response = generate(chat)
           result, usage = TasteProfileSpecialist.parse_result(response)
           provenance = { "provider" => response.provider, "model" => response.model, "usage" => usage,
             "estimated_cost_usd" => TasteProfileSpecialist.estimated_cost(response),
@@ -182,6 +194,14 @@ module Ratings
         rescue RubyLLM::Error => error
           reason = error.response&.status&.between?(200, 299) ? :invalid_response : :provider_failure
           raise Errors::TasteProfileRefreshFailed.new(reason:), cause: nil
+        end
+
+        def generate(chat)
+          chat.generate
+        rescue RubyLLM::ConfigurationError, RubyLLM::ModelNotFoundError, RubyLLM::Error
+          raise
+        rescue StandardError
+          raise Errors::TasteProfileRefreshFailed.new(reason: :unexpected_failure), cause: nil
         end
       end
     end

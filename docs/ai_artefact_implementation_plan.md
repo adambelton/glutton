@@ -1,6 +1,6 @@
 # Glutton — AI artefact persistence and lifecycle implementation plan
 
-**Status:** Approved architectural specification for Slices 4B–4E. Slice 4A is complete.  
+**Status** Approved architectural specification. Slices 4A–4D completed. Slice 4E awaits maintainer review and acceptance of verification evidence for Increments 4 and 5.
 **Scope:** Registry film quality attribution, Ratings quality scoring and Glutton Profile synthesis  
 **Baseline:** RubyLLM migration complete through Increment 3C; retirement deployed at `99ca8021`; closeout PR #225 merged. Exploratory report reviewed repository state at `5e9e4fea`. The Slice 4A source inventory used `c6e6c07e` (#225), with the same tree as the exploratory baseline. Final verification incorporates the dependency maintenance merged in #227.
 
@@ -10,7 +10,7 @@ Normalise the existing AI workloads around independently meaningful, reusable do
 
 This is a continuation of the completed RubyLLM migration, not a second AI framework migration. The five maintainer decisions in this document supersede conflicting recommendations in the exploratory report and older architecture plans.
 
-Deliver one reviewable PR at a time (normal review PR for 4D), against the latest merged main. Every slice must be independently safe, tested and suitable for merge. Do not begin the next slice until the preceding slice has been reviewed and merged; do not merge or deploy autonomously. Report material design choices and deviations before implementing them. If a slice is too large to review or cannot safely be deployed as one unit, propose a smaller staged cutover with explicit invariants and obtain agreement. No slice may leave an unfinished behavioural change dependent on a later PR.
+Deliver one reviewable PR at a time, against the latest merged main. Every slice must be independently safe, tested and suitable for merge. Do not begin the next slice until the preceding slice has been reviewed and merged. Do not merge or deploy autonomously. Report material design choices and deviations before implementing them. If a slice is too large to review or cannot safely be deployed as one unit, propose a smaller staged cutover with explicit invariants and obtain agreement. No slice may leave an unfinished behavioural change dependent on a later PR.
 
 Use the existing task template and update the relevant working record, architecture documentation, implementation plan and maintainer reference in the owning slice. The specification is the review baseline; keep changes to it explicit rather than silently changing the target to match implementation.
 
@@ -48,6 +48,8 @@ Architectural layers describe the kind of work. Service names describe operation
 Apply [validity, compatibility and acceptance](ai_architecture_standardisation.md#validity-compatibility-and-acceptance) independently. A producer enforces its whole policy before persisting success, then decides whether that result fits later work when invoked. A consumer trusts that contract and enforces its own requirements. Persistence establishes validity alone. Keep failed execution attempts operational. Store each independently useful contribution with sufficient lineage, delegating reads to immutable dependencies. Registry selection and Ratings composition warrant persisted assessments. Profile citation projection is cheap to repeat and only publication consumes it. Deterministic paths can skip inference.
 
 ### D2 — Idempotent ownership and compatible reuse
+
+Validate complete answers before persistence. On reuse compare the required question groups and policy without repeating probability validation. Preserve complete Profile evidence snapshots even across incremental calls. Each captures its own historical context and supports independent reconstruction.
 
 Every independently persisted artefact has an owning operation responsible for compatible retrieval, production, validation and persistence. The public orchestrator admits a request, resolves dependencies in domain order, passes resolved inputs to consuming operations, and returns the resulting business artefact. Orchestration sits outside the producing layers and needs no persisted result of its own. Each producer receives its required inputs before checking compatibility. Consumers use the returned artefact regardless of how it was obtained.
 
@@ -217,9 +219,9 @@ The [Slice 4A cutover design](ai_artefact_cutover_design.md) records repository 
 
 ## 7. Slice 4D — Glutton Profile synthesis lifecycle
 
-**Status** Ready for review. Both migration gates rehearsed locally. Production remains subject to separate approval.
+**Status** [Production cutover complete](operations/profile_cutover.md#production-outcome) at `f60326a5`. The following scope and gates record the delivered change.
 
-**Scope update.** Include the post-4C naming audit in this PR. [Side-by-side contracts](ai_artefact_cutover_design.md#workload-comparison-for-4d) and [transition controls](operations/profile_cutover.md) cover the exact changes. Keep the original wire, versions, probability keys, scores, timestamps and catalogue export intact. Distinguish the two scoring jobs by rating and viewer scope. Both invoke the same capability for first and subsequent scoring. Do not add a one-to-one service for the viewer job. Slice 4E remains independent verification and formal closeout.
+**Scope update.** The post-4C naming audit preserved the wire format, versions, probability keys, scores, timestamps and catalogue export. Both the single-rating and viewer jobs invoke the same scoring capability for initial and subsequent work. Keep viewer iteration in the job. [Side-by-side contracts](ai_artefact_cutover_design.md#workload-comparison-for-4d) · [Transition controls](operations/profile_cutover.md)
 
 **Purpose:** Reuse a specialist result satisfying the complete inference contract independently of processing and publication while preserving Profile history and transactional user scoring.
 
@@ -260,7 +262,7 @@ The [Slice 4A cutover design](ai_artefact_cutover_design.md) records repository 
 - For each workload verify business history before and after retirement, the reason for each duplicate reference and each retained processing dependency, and the required diagrams. Resolve outstanding evidence and recovery decisions with the maintainer. No cross-domain cleanup sweep.
 - Run cross-domain regressions: Registry current set feeds Ratings; Profile publication requests user-scoped scoring; unaffected inference is reused; recommendation, activity, UI and admin reads remain as intended. No implicit reattribution from new history or profile changes.
 - Audit after cutovers for obsolete JSON duplication/writers/readers, provider-specific domain logic, direct OpenTelemetry, stale Foundation/Langfuse references, privacy/deletion/restore replay and migration compatibility. Remove obsolete paths only when evidence and rollback plan support it; note deferred cleanup.
-- Perform full local/repository CI, migration rehearsal and synthetic normal-path verification on the reviewed revision. Compare representative pre/post data counts and current visible state, old records and lineage. Document actual results and any gaps.
+- Run focused synthetic checks and full local and repository CI on the review candidate. Credit the verified populated [Registry](operations/registry_attribution_cutover.md#production-outcome), [Ratings](operations/ratings_scoring_cutover.md#production-outcome) and [Profile](operations/profile_cutover.md#production-outcome) migration and recovery evidence while schema and migration paths remain unchanged. Reassess rehearsal scope if either changes. Compare representative pre/post data counts and current visible state, old records and lineage. Document actual results and any gaps.
 - Update implementation plan, architecture standardisation, maintainer reference, relevant domain lifecycle/conventions, reconciliation guidance and Film Analysis proposal. Record decisions, concrete models/input contracts, policy mapping, acceptance rules, examples and operational recovery. Keep original closeout and historical evidence intact. Mark 4/5 complete only when every slice's applicable checks and approved verification gates are satisfied.
 - If hosted verification is warranted, propose minimal scenarios with explicit inference plan/expected cost, synthetic isolation, credential-safe preflight, expected state/telemetry, teardown and limitations. Separate approval required for paid inference, production merge/deployment, migration/operational actions and reconciliation. No new live call simply because this is a persistence refactor; existing live 3C verification is not invalidated by assumption.
 
@@ -282,7 +284,7 @@ Every AI implementation PR must identify the validity contract, compatibility de
 | Security/privacy | Owner/authorization checks, new private content retention, account deletion and restore replay, sampled logs/spans/job errors; no provider payload or credential capture |
 | Operations | Existing RubyLLM lifecycle/usage and ActivityMonitoring; no unexpected work, inference, reconciliation or changed rollout contracts |
 | Verification | Commands, tests/assertions and CI links, exact reviewed commit, failures or limitations and approved follow-ups |
-| Merge gate | Normal PR for 4D maintainer review; green required checks; all slice criteria addressed; no auto-merge/deploy; identify next slice only |
+| Merge gate | Normal PR for maintainer review with green checks and all slice criteria addressed. No automatic merge or deployment. Identify the next slice only. |
 
 Use normal Rails tests and fixtures, native/provider stubs and existing harnesses, rather than creating a general evaluation or live-test platform. Include tests capable of failing if an implementation accidentally dispatches inference instead of reusing an artefact, persists malformed results, changes accepted history or leaks private evidence. No policy fixture changes that alter actual production configurations.
 

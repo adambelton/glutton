@@ -1,6 +1,6 @@
 # AI artefact contracts and cutover design
 
-**Status** Approved cutover baseline for Slices 4B–4E. Slice 4A is complete. Review the implementation slices in sequence.  
+**Status** The 4A baseline records the starting point. [Registry](operations/registry_attribution_cutover.md#production-outcome), [Ratings](operations/ratings_scoring_cutover.md#production-outcome) and [Profile](operations/profile_cutover.md#production-outcome) completed their production cutovers. The combined verification awaits review.
 **Baseline** Merged main `c6e6c07e` (#225), with the same tree as exploratory baseline `5e9e4fea`. Production retirement was recorded at `99ca8021`. This review used source, migrations and tests. Production row counts, live constraints and job populations were outside the review.
 
 The [implementation specification](ai_artefact_implementation_plan.md) governs D1–D5. The exploratory report correctly identified Registry’s durable candidate, Ratings’ existing answer reuse and Profile’s immutable publication history. Its recommendations to defer independent judgment storage and keep Ratings and Profile proposals inside the application transaction are superseded by D1 and D4. Before 4C, Ratings reuse started from the latest *applied assessment*, which limits which earlier successes are visible. The plan’s reference to a prior source “evaluation” describes a legacy JSON key. New dependencies refer to the originating validated result. The earlier product and Registry guidance that omitted accepted-set history conflicts with D3. The revised guidance preserves historical scoring ownership and records retained Registry sets as agreed future behavior. [Product brief](product_brief.md#53-sources-accepted-changes-and-historical-scores) · [Registry requirements](film_quality_requirements.md#historical-score-records)
@@ -145,7 +145,7 @@ flowchart TD
   Job --> O[Public assignment capability]
   Direct[Explicit synchronous caller] --> O
   O --> Gate{Initial assignment eligible?}
-  Gate -->|Missing or already assigned| Stop[Job records removed or already assigned]
+  Gate -->|Missing or already assigned| Stop[Capability and job report removed or already assigned]
   Gate -->|Other admission error| Error[Report failure to caller or GoodJob]
   Gate -->|Yes| E[Capture source and vocabulary]
   E --> G{Compatible judgment?}
@@ -248,7 +248,7 @@ A set has a comparison clock. On generated sets it records acceptance and accomp
 
 Solid arrows are calls. Dotted arrows identify persisted outputs. The two checks share local question rendering, size limits, technical response validation and provenance formatting in `EvidenceJudgmentRequests`. Each native Judge owns its versioned question scope. Each check renders the requested IDs from that policy and requires the complete native response. The judgment validates equal nonempty groups across requested definitions and exact probability coverage. Reuse compares the recorded group in full, including extra questions. Neither model enumerates the Judge's questions. Only the native call translates and sanitises unexpected provider failures. Preparation, validation and accounting faults retain their own exceptions.
 
-As in Registry, full model validation belongs at creation. Lookups match stored inputs and dependencies without replaying model validations. Ratings additionally checks that a selected batch still has one valid probability per recorded ID. This detects damaged JSON even on a scoring-only replay that reads no individual probabilities. The assumption that private evidence is immutable does not let an incomplete batch become a fresh inference request.
+Each acquisition operation resolves its Judge policy and model when called. Validate complete responses before committing them. For reuse compare the applicable input, policy and full rendered question scope, trusting the probabilities already committed. An absent required question group is a compatibility miss. Do not repeat probability validation or use inference to repair database corruption.
 
 ```mermaid
 flowchart TD
@@ -283,7 +283,7 @@ sequenceDiagram
   O->>A: Current rating, film set, definitions, revision, checks and context
   opt Rating has a journal
     A->>J: Rating and complete definition scope
-    Note over J: Match full Judge scope or validate all requested answers and commit
+    Note over J: Resolve Judge policy here. Match scope or validate and commit a new batch
     J-->>A: Journal batch
   end
   alt Same journal basis and composition version
@@ -294,7 +294,7 @@ sequenceDiagram
   end
   opt Unresolved qualities and nonempty published Profile
     A->>P: Origin lineage, reaction, revision and unresolved definitions
-    Note over P: Match entire configured groups and check complete coverage on misses
+    Note over P: Resolve Judge policy here. Match whole groups and commit validated misses
     P-->>A: Original batch for each required group
   end
   alt Exact dependencies and composition already stored
@@ -325,7 +325,7 @@ A missing journal leaves all definitions unresolved. Fully resolved journal work
 
 ```mermaid
 flowchart TD
-  T[Submission, pending Profile request or authorised candidates] --> L[Serialise the rating in GoodJob and with advisory lock]
+  T[Submission, pending viewer scoring request or authorised candidates] --> L[Serialise the rating in GoodJob and with advisory lock]
   L --> G{Active owner and current rating?}
   G -->|No| X[Removed or superseded]
   G -->|Yes| Q{Current accepted qualities?}
@@ -362,7 +362,7 @@ flowchart TD
   K --> F
   M --> F
   R --> F
-  F --> U[Preserve pending request and revision for recovery]
+  F --> U[Keep current authority and any pending viewer request]
   U -.->|Authorised retry| O[Ordinary job resolves current inputs again]
   O --> J
   B -->|Complete or compatible| C[Continue remaining ratings]
@@ -633,7 +633,7 @@ Example: journal batch 11 commits, then profile fails. Retry reuses 11. Profile 
 
 ### Profile inference, synthesis and publication
 
-**Capture and compare.** Move the existing current-rating evidence query and projections from `RefreshTasteProfile` into its scoped `JournalEvidence` operation. Reuse `NoteComparison` for per-film text comparison and retained-note mapping. Journal text changes request work. On every invocation with sufficient evidence the inference operation compares by film, exact note text and relevant context (title, source evidence and source revision). Exclude rating IDs and release dates from this semantic comparison and retain the exact IDs in provenance. Preserve the distinct publication freshness check against live evidence, including source context. A change to Wikipedia evidence alone schedules nothing. The next invocation considers that change even if every journal is identical. Include changed film context in incremental requests. A material context change during processing can make the candidate stale.
+**Capture and compare.** `RefreshTasteProfile` uses `JournalEvidence` to capture the current journals. Keep the full evidence snapshot on each inference, including unchanged notes and their historical context. This intentional repetition preserves independent compatibility, citation provenance and reconstruction under the viewer’s deletion lifecycle. Reuse `NoteComparison` for per-film text comparison and retained-note mapping. Journal text changes request work. On every invocation with sufficient evidence the inference operation compares by film, exact note text and relevant context (title, source evidence and source revision). Exclude rating IDs and release dates from this semantic comparison and retain the exact IDs in provenance. Preserve the distinct publication freshness check against live evidence, including source context. A change to Wikipedia evidence alone schedules nothing. The next invocation considers that change even if every journal is identical. Include changed film context in incremental requests. A material context change during processing can make the candidate stale.
 
 **Resolve the inference.** `ObtainTasteProfileInference` searches the viewer’s `taste_profile_inferences` in stable ID order for equivalent evidence under the active model and policy. Reuse a full match regardless of publication. Index candidates by `(taste_profile_id, inference_policy_version, id)`. On a miss, rank same-policy candidates by count of continuously covered films, unchanged texts, fewest extra inputs and finally newest ID. Count a film only if its source still matches, the journal has never been withdrawn since that input and the current submission is at least as recent. Require the current minimum of continuous films (two under v2) and a nonblank narrative on the selected basis. This prevents an old partial match from bridging loss of sufficient coverage. A complete equivalent input can still reuse its result.
 
@@ -685,7 +685,7 @@ The [work management specification](ai_artefact_implementation_plan.md#35-work-m
 | Capability | Admission and completion | Recovery through existing entry points |
 | --- | --- | --- |
 | Registry initial assignment | Discovery or operator scheduling submits one `film_id:` per job. The synchronous loaders retain their budgets and result contracts. Acceptance commits selected membership. Zero matches leave the completed assessment unapplied, with existing warnings. | Retry through the assignment job or operator path. Resolve compatible judgment and assessment independently. Existing initial-only admission still applies. |
-| Ratings scoring | A saved rating, existing viewer scoring request, or authorised policy reconciliation admits applicable scoring. Accept the coherent set or finish with a valid no-op. Acknowledge the scoring request for its revision after applicable work completes. | Keep pending requests, job concurrency and rating freshness. If a Profile judgment or score write fails, retry through the existing job path and reuse earlier committed evidence or assessment. |
+| Ratings scoring | A saved rating, existing viewer scoring request, or authorised policy reconciliation admits applicable scoring. Accept the coherent set or finish with a valid no-op. Derive the viewer from the revision’s Profile when upserting the viewer request. Visit current ratings while the target is pending and acknowledge only that target after completion. | Keep pending requests, job concurrency and rating freshness. If a Profile judgment or score write fails, retry through the existing job path and reuse earlier committed evidence or assessment. |
 | Glutton Profile refresh | Changed journals create or supersede a `TasteProfileRefreshRequest` generation. Scheduled dispatch, authorised manual refresh and explicit reconciliation use the existing job. Policy-only reconciliation uses GoodJob and does not create a journal request. Acknowledge only the captured generation after publication or a valid no-op. | If processing fails after inference, GoodJob records the failed attempt and ActivityMonitoring provides visibility. The journal request remains outstanding. A later eligible dispatched execution reuses the inference. Preserve generation-specific acknowledgement and release the processing marker as today. Policy-only failures recover through GoodJob or the authorised reconciliation or operator entry point. |
 
 Persisting upstream work or finding a missing downstream artefact does not dispatch anything. Keep explicit external triggers, business effects at acceptance, and the existing task, job and request entry points. Verify failure, recovery and supersession through those entry points. [Profile refresh job](../app/jobs/ratings/refresh_taste_profile_job.rb) · [Scheduled dispatch](../app/services/ratings/taste_profiling/dispatch_pending_profile_refreshes.rb) · [Refresh request](../app/models/ratings/taste_profile_refresh_request.rb) · [User scoring job](../app/jobs/ratings/score_rating_qualities_for_user_job.rb)
@@ -715,6 +715,8 @@ flowchart TD
 ```
 
 ## Migration and release sequence
+
+The 4B–4D sequence records completed one-time gates. The estimates, rollback conditions and approval requirements below describe the original design. Use the linked production outcomes above for verified results. No retirement remains pending.
 
 Rails replays migrations and schema dumps are disabled. Check actual PostgreSQL catalogue constraints and row counts in the owning slice before sizing locks or validating a backfill. Inspect pending/retrying jobs by class and argument shape, without printing private content. Prefer bounded transactions for baseline creation and index/constraint validation. Add nullable columns and FK targets first, populate under a stable writer window, verify, then enforce required keys. Migration code uses SQL or migration-local storage declarations and cannot call Rails domain operations or jobs. No automatic reconciliation or inference.
 
@@ -772,6 +774,6 @@ Every production scenario starts via an eligible job, operator or ordinary appli
 | Outer policy checks can suppress eligible downstream work | Separate admission, stage compatibility and acceptance. Reconciliation can select candidate populations by applicability for inference, interpretation and scoring changes. Jobs resolve the actual dependencies after admission. |
 | Broken Film Analysis anchor | Link Film Analysis to the maintained artefact model and the increment’s own workflow design. |
 
-The maintainer approved equivalent journal compatibility through acceptance, the inference artefact name, the stable Profile parent and the work-management boundaries. Each owning slice must confirm exact constraints, lock ordering and a feasible approved release window from representative data. If a bounded cutover is infeasible, seek approval for an independently reviewed staged cutover.
+The maintainer approved equivalent journal compatibility through acceptance, the inference artefact name, the stable Profile parent and the work-management boundaries. For any future cutover, confirm constraints, lock ordering and a feasible approved window from representative data. If a bounded cutover is infeasible, seek approval for an independently reviewed staged cutover.
 
 [Reconciliation entry points](assessment_reruns.md#artefact-reconciliation) · [Slice review gates](ai_artefact_implementation_plan.md#9-common-slice-pr-review-checklist)

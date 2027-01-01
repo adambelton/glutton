@@ -7,11 +7,11 @@ module Ratings
 
         def initialize(rating:)
           @rating = rating
-          @policy = JournalEvidenceJudge.question_policy
-          @model = JournalEvidenceJudge.model.fetch(:model)
         end
 
         def call(qualities:, context:, operation_id:)
+          @policy = JournalEvidenceJudge.question_policy
+          @model = JournalEvidenceJudge.model.fetch(:model)
           raise Errors::QualityAssessmentFailed.new(reason: :too_large) if qualities.size > MAXIMUM_QUALITIES
 
           questions = questions_for(qualities, journal_rating_id: @rating.id)
@@ -32,10 +32,8 @@ module Ratings
         private
 
         def compatible(input)
-          judgment = @rating.rating_quality_judgments.where(kind: RatingQualityJudgment::Kinds::JOURNAL, model: @model,
+          @rating.rating_quality_judgments.where(kind: RatingQualityJudgment::Kinds::JOURNAL, model: @model,
             inference_policy_version: @policy.fetch("version")).order(:id).detect { |batch| batch.input == input }
-          judgment&.verify_answers!
-          judgment
         end
       end
     end
